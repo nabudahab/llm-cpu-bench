@@ -1,0 +1,46 @@
+name = "nova_dcache"
+verification = "../checks/registered_cache_boundary.toml"
+dependencies = ["../../contracts/coherence.toml", "../../core_tiles/nova_common/component.toml"]
+include_dirs = ["rtl"]
+files = ["rtl/nova_dcache_if.vh", "rtl/dcache_uarch_pkg.vh", "rtl/nova_dcache.sv"]
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+data = "nova_dcache_v1"
+coherent = "prism_coherent_bus_v1"
+
+[microarchitecture]
+COHERENCE_PROTOCOL = "MESI"
+DIDX_W = 8
+DWAYS = 2
+DLINE_BYTES = 32
+DUAL_READ = false
+
+[microarchitecture_options.COHERENCE_PROTOCOL]
+values = ["MESI"]
+default = "MESI"
+
+[microarchitecture_options.DIDX_W]
+range = [1, 20]
+
+[microarchitecture_options.DWAYS]
+values = [2]
+
+[microarchitecture_options.DLINE_BYTES]
+values = [32]
+
+[microarchitecture_options.DUAL_READ]
+type = "boolean"
+default = false
+
+[entrypoints.data_cache]
+top = "nova_dcache"
+files = ["rtl/nova_dcache.sv"]
+
+[capabilities]
+coherence = ["MESI"]
+snoop_lookup = true
+ownership_upgrade = true
+dirty_peer_supply = true
+store_queue = false
+evidence = ["rtl/nova_dcache.sv"]

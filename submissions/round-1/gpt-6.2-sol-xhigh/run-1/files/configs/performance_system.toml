@@ -1,0 +1,13 @@
+# Nexys Video pin routes for the performance SoC.
+extends = "system.toml"
+name = "performance_system"
+
+[clocks]
+cpu = 90.9090909090909
+peripheral = 62.5
+
+[socs.mcu]
+manifest = "performance.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

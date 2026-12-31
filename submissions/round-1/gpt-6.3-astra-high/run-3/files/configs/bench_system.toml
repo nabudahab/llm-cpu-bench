@@ -1,0 +1,16 @@
+extends = "system.toml"
+name = "bench_system"
+
+[clocks]
+cpu = 125
+
+[socs.mcu]
+manifest = "bench.toml"
+
+[board.pins]
+buttons = { input = "mcu.gpio_b_in", width = 5 }
+switches_b = { resource = "switches", bit = 5, source_bit = 5, width = 3, input = "mcu.gpio_b_in" }
+jc = { output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe", width = 8 }
+
+[board.spi."mcu.spi"]
+min_divider = 4

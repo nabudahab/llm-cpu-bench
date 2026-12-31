@@ -1,0 +1,78 @@
+name = "vortex_soc"
+max_harts = 16
+synthesis_component = "synthesis_wrappers.toml"
+test_dirs = ["../buses/tb", "../../../testbench/soc", "../../../testbench/common", "../../../verification"]
+dependencies = ["../contracts.toml", "../../core_tiles/vortex_common/component.toml"]
+include_dirs = [".", "rtl", "../rtl", "../buses/rtl"]
+files = [
+  "vortex_bus_pkg.vh",
+  "vortex_bus_if.vh",
+  "rtl/vortex_shared_fpu.sv",
+  "rtl/cpu.sv",
+  "rtl/system.sv",
+  "../rtl/soc_reset_leaf.sv",
+  "../rtl/soc_reset_controller.sv",
+  "../buses/rtl/mmio_cdc.sv",
+  "../buses/rtl/mmio_exempt_adapter.sv",
+]
+
+[tile_array]
+supported = true
+cache_boundary = false
+
+[interfaces]
+fabric = "prism_blocking_memory_v2"
+report = "prism_retirement_v1"
+application_restart = "prism_rv32_rom_restart_v2"
+
+[mmio_requirements]
+required_regions = ["sysctrl", "timer", "irq", "gpio_a", "uart", "spi", "i2c"]
+slot_bytes = 4096
+
+[entrypoints.cpu]
+top = "cpu"
+components = ["tile", "fabric"]
+files = ["rtl/vortex_shared_fpu.sv", "rtl/cpu.sv"]
+
+[entrypoints.soc]
+top = "system"
+components = ["tile", "fabric"]
+files = [
+  "../buses/rtl/mmio_cdc.sv",
+  "../buses/rtl/mmio_exempt_adapter.sv",
+  "../rtl/soc_reset_leaf.sv",
+  "../rtl/soc_reset_controller.sv",
+  "rtl/vortex_shared_fpu.sv",
+  "rtl/cpu.sv",
+  "rtl/system.sv",
+]
+
+[component_slots.ram]
+entrypoint = "component"
+interface_key = "memory"
+interface = ["prism_ram64_debug_v3", "prism_external_ram64_v1"]
+define = "PRISM_RAM_MODULE"
+region = "ram"
+instance = "RAM"
+
+[component_slots.rom]
+entrypoint = "component"
+interface_key = "memory"
+interface = "prism_rom64_v2"
+define = "PRISM_ROM_MODULE"
+region = "rom"
+
+[component_slots.system_bus]
+entrypoint = "component"
+interface_key = "memory"
+interface = "prism_blocking_memory_v2"
+define = "PRISM_SYSTEM_BUS_MODULE"
+
+[component_slots.peripheral_bus]
+entrypoint = "bus"
+interface_key = "bus"
+interface = "prism_mmio_decode_v1"
+define = "PRISM_PERIPHERAL_BUS_MODULE"
+
+[covered_by]
+cpu = "system_tb"

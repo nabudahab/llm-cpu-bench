@@ -1,0 +1,4 @@
+name = "velocity"
+core = "core.toml"
+instruction_cache = "../../caches/velocity/instruction/component.toml"
+data_cache = "../../caches/velocity/replica/component.toml"

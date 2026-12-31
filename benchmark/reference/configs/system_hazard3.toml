@@ -1,0 +1,17 @@
+# The Hazard3 comparison on a Nexys Video. The CPU clock is a target above what
+# the core reaches; fmax.tcl then sets the clock that the routed design meets.
+extends = "system_two_gpio.toml"
+name = "system_hazard3"
+
+[clocks] # MHz
+cpu = 55.55555555555556
+peripheral = 100
+
+[socs.mcu]
+manifest = "ref_hazard3.toml"
+clock = "cpu"
+peripheral_clock = "peripheral"
+
+[board.spi."mcu.spi"]
+min_divider = 4 # As in system_quad.toml.
+input_delay_ns = 5

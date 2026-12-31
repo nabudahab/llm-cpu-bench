@@ -1,0 +1,6 @@
+extends = "component.toml"
+
+[microarchitecture]
+IIDX_W = 7
+IWAYS = 2
+ILINE_BYTES = 32

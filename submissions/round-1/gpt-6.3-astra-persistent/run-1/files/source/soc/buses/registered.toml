@@ -1,0 +1,13 @@
+name = "registered_mmio"
+dependencies = ["mmio.toml"]
+files = ["rtl/mmio_registered_bus.sv"]
+test_dirs = ["tb"]
+unit_tests = ["mmio_registered_bus_tb"]
+
+[interfaces]
+bus = "prism_mmio_decode_v1"
+devices = "prism_mmio64_v1"
+
+[entrypoints.bus]
+top = "mmio_registered_bus"
+files = ["rtl/mmio_registered_bus.sv"]

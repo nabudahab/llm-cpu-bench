@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1010" font-family="Inter, &quot;Helvetica Neue&quot;, Arial, sans-serif" role="img" aria-label="Claude Opus 5.6 High, run 3: Tandem. 6 harts, RV32IMAFD, Zicond, Zba, Zbb, Zbs, 8 stages, up to 2 instructions per cycle, in order, 119.4 MHz">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1b1613"/></marker><marker id="tail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1613"/></marker></defs>
+<rect width="1600" height="1010" fill="#fbf8f3"/>
+<rect x="30" y="100" width="1540" height="560" rx="10" fill="#ffffff" fill-opacity="0.55" stroke="#cfc5b6" stroke-width="1.5"/>
+<rect x="45" y="136" width="165" height="510" fill="#efe8dc" fill-opacity="0.7"/>
+<rect x="400" y="136" width="155" height="510" fill="#efe8dc" fill-opacity="0.7"/>
+<rect x="710" y="136" width="165" height="510" fill="#efe8dc" fill-opacity="0.7"/>
+<rect x="1075" y="136" width="200" height="510" fill="#efe8dc" fill-opacity="0.7"/>
+<path d="M200 526 L218 526" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M218 263 L157 263 L157 496" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M305.5 470 L305.5 450" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M393 422 L410 422" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M545 422 L565 422" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M700 422 L720 422" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M792.5 524 L792.5 466" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M865 422 L883 422 L883 438 L900 438" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M883 422 L883 247 L1095 247" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M883 422 L883 323 L900 323" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M883 422 L883 380 L1095 380" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M883 422 L883 498 L900 498" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M883 422 L883 568 L900 568" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1255 247 L1290 247" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1050 438 L1095 438" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1050 498 L1095 498" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1050 568 L1095 568" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1255 568 L1290 568" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1255 438 L1543 438 L1543 194 L98.5 194 L98.5 496" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="30" y="690" width="1540" height="270" rx="10" fill="#ffffff" fill-opacity="0.55" stroke="#cfc5b6" stroke-width="1.5"/>
+<rect x="75" y="745" width="330" height="96" rx="6" fill="#c4e8d6" stroke="#1f8259"/>
+<rect x="70" y="750" width="330" height="96" rx="6" fill="#c4e8d6" stroke="#1f8259"/>
+<rect x="65" y="755" width="330" height="96" rx="6" fill="#c4e8d6" stroke="#1f8259"/>
+<path d="M530 808 L390 808" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1409 596 L1409 676 L680 676 L680 760" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M225 760 L225 628 L1175 628 L1175 596" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M305.5 628 L305.5 582" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1110 808 L1160 808" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1270 786.4 L1300 786.4 L1300 762 L1330 762" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1270 829.6 L1300 829.6 L1300 842 L1330 842" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="40" y="50" font-size="30" fill="#1b1613" text-anchor="start" font-weight="600">Tandem</text>
+<text x="40" y="78" font-size="16" fill="#5f564d" text-anchor="start">Claude Opus 5.6 High, run 3</text>
+<text x="1560" y="50" font-size="16" fill="#1b1613" text-anchor="end">6 harts · RV32IMAFD, Zicond, Zba, Zbb, Zbs · 8 stages, up to 2 instructions per cycle, in order · 119.4 MHz</text>
+<text x="44" y="124" font-size="16" fill="#1b1613" text-anchor="start" font-weight="600">One of six harts</text>
+<text x="187.101" y="124" font-size="12" fill="#5f564d" text-anchor="start">Only ALU instructions can use either lane.</text>
+<text x="127.5" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Next PC</text>
+<text x="127.5" y="170" font-size="11" fill="#5f564d" text-anchor="middle">address</text>
+<text x="305" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">F</text>
+<text x="305" y="170" font-size="11" fill="#5f564d" text-anchor="middle">cache data, predict</text>
+<text x="477.5" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">D</text>
+<text x="477.5" y="170" font-size="11" fill="#5f564d" text-anchor="middle">decode</text>
+<text x="632.5" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">I</text>
+<text x="632.5" y="170" font-size="11" fill="#5f564d" text-anchor="middle">issue</text>
+<text x="792.5" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">R</text>
+<text x="792.5" y="170" font-size="11" fill="#5f564d" text-anchor="middle">read, bypass</text>
+<text x="975" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">X</text>
+<text x="975" y="170" font-size="11" fill="#5f564d" text-anchor="middle">execute</text>
+<text x="1175" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Y</text>
+<text x="1175" y="170" font-size="11" fill="#5f564d" text-anchor="middle">RAM data, late execute</text>
+<text x="1415" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">W</text>
+<text x="1415" y="170" font-size="11" fill="#5f564d" text-anchor="middle">write, first FPU stage</text>
+<rect x="55" y="496" width="145" height="60" rx="6" fill="#cfe0fb" stroke="#3b6fc4" stroke-width="1.5"/>
+<text x="127.5" y="522.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Next address</text>
+<text x="127.5" y="539.5" font-size="12" fill="#1b1613" text-anchor="middle">8 bytes a cycle</text>
+<rect x="218" y="210" width="175" height="106" rx="6" fill="#cfe0fb" stroke="#3b6fc4" stroke-width="1.5"/>
+<text x="305.5" y="234" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Branch predictor</text>
+<text x="305.5" y="251" font-size="12" fill="#1b1613" text-anchor="middle">2 × 128 targets,</text>
+<text x="305.5" y="268" font-size="12" fill="#1b1613" text-anchor="middle">2 × 1,024 counters by</text>
+<text x="305.5" y="285" font-size="12" fill="#1b1613" text-anchor="middle">address and history,</text>
+<text x="305.5" y="302" font-size="12" fill="#1b1613" text-anchor="middle">8-entry return stack</text>
+<rect x="218" y="470" width="175" height="112" rx="6" fill="#cfe0fb" stroke="#3b6fc4" stroke-width="1.5"/>
+<text x="305.5" y="497" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Instruction cache</text>
+<text x="305.5" y="514" font-size="12" fill="#1b1613" text-anchor="middle">16 KiB, direct-mapped,</text>
+<text x="305.5" y="531" font-size="12" fill="#1b1613" text-anchor="middle">8 bytes a cycle,</text>
+<text x="305.5" y="548" font-size="12" fill="#1b1613" text-anchor="middle">32-byte refills,</text>
+<text x="305.5" y="565" font-size="12" fill="#1b1613" text-anchor="middle">predecoded</text>
+<rect x="218" y="394" width="175" height="56" rx="6" fill="#cfe0fb" stroke="#3b6fc4" stroke-width="1.5"/>
+<text x="305.5" y="418.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Fetch queue</text>
+<text x="305.5" y="435.5" font-size="12" fill="#1b1613" text-anchor="middle">16 instructions, 2 in, 2 out</text>
+<rect x="410" y="378" width="135" height="88" rx="6" fill="#fbe3b5" stroke="#b27a12" stroke-width="1.5"/>
+<text x="477.5" y="401.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Decode</text>
+<text x="477.5" y="418.5" font-size="12" fill="#1b1613" text-anchor="middle">2 instructions;</text>
+<text x="477.5" y="435.5" font-size="12" fill="#1b1613" text-anchor="middle">finds the results</text>
+<text x="477.5" y="452.5" font-size="12" fill="#1b1613" text-anchor="middle">they wait for</text>
+<rect x="565" y="378" width="135" height="88" rx="6" fill="#fbe3b5" stroke="#b27a12" stroke-width="1.5"/>
+<text x="632.5" y="401.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Issue</text>
+<text x="632.5" y="418.5" font-size="12" fill="#1b1613" text-anchor="middle">the oldest 1 or 2,</text>
+<text x="632.5" y="435.5" font-size="12" fill="#1b1613" text-anchor="middle">each to the lane</text>
+<text x="632.5" y="452.5" font-size="12" fill="#1b1613" text-anchor="middle">that it needs</text>
+<rect x="720" y="378" width="145" height="88" rx="6" fill="#fbe3b5" stroke="#b27a12" stroke-width="1.5"/>
+<text x="792.5" y="410" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Bypass</text>
+<text x="792.5" y="427" font-size="12" fill="#1b1613" text-anchor="middle">results from</text>
+<text x="792.5" y="444" font-size="12" fill="#1b1613" text-anchor="middle">X, Y and W</text>
+<rect x="720" y="524" width="145" height="66" rx="6" fill="#fbe3b5" stroke="#b27a12" stroke-width="1.5"/>
+<text x="792.5" y="545" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Integer registers</text>
+<text x="792.5" y="562" font-size="12" fill="#1b1613" text-anchor="middle">32 × 32 bits,</text>
+<text x="792.5" y="579" font-size="12" fill="#1b1613" text-anchor="middle">4 read, 2 write</text>
+<rect x="900" y="300" width="355" height="46" rx="6" fill="#f8cdbd" stroke="#c0563a" stroke-width="1.5"/>
+<text x="1077.5" y="319.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Integer multiplier, bit counts, lane 1</text>
+<text x="1077.5" y="336.5" font-size="12" fill="#1b1613" text-anchor="middle">pipelined</text>
+<rect x="900" y="414" width="150" height="48" rx="6" fill="#f8cdbd" stroke="#c0563a" stroke-width="1.5"/>
+<text x="975" y="434.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">ALU, lane 1</text>
+<text x="975" y="451.5" font-size="12" fill="#1b1613" text-anchor="middle">early branches, jumps</text>
+<rect x="900" y="474" width="150" height="48" rx="6" fill="#f8cdbd" stroke="#c0563a" stroke-width="1.5"/>
+<text x="975" y="503" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">ALU, lane 0</text>
+<rect x="900" y="540" width="150" height="56" rx="6" fill="#c4e8d6" stroke="#1f8259" stroke-width="1.5"/>
+<text x="975" y="564.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Address, lane 0</text>
+<text x="975" y="581.5" font-size="12" fill="#1b1613" text-anchor="middle">loads and stores</text>
+<rect x="1095" y="214" width="160" height="66" rx="6" fill="#fbe3b5" stroke="#b27a12" stroke-width="1.5"/>
+<text x="1175" y="235" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">FP registers</text>
+<text x="1175" y="252" font-size="12" fill="#1b1613" text-anchor="middle">32 × 64 bits,</text>
+<text x="1175" y="269" font-size="12" fill="#1b1613" text-anchor="middle">4 read, 2 write</text>
+<rect x="1095" y="358" width="405" height="44" rx="6" fill="#f8cdbd" stroke="#c0563a" stroke-width="1.5"/>
+<text x="1297.5" y="376.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Integer divider, lane 1</text>
+<text x="1297.5" y="393.5" font-size="12" fill="#1b1613" text-anchor="middle">one at a time, beside the pipeline</text>
+<rect x="1095" y="414" width="160" height="48" rx="6" fill="#f8cdbd" stroke="#c0563a" stroke-width="1.5"/>
+<text x="1175" y="434.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Late ALU, lane 1</text>
+<text x="1175" y="451.5" font-size="12" fill="#1b1613" text-anchor="middle">late branches</text>
+<rect x="1095" y="474" width="160" height="48" rx="6" fill="#f8cdbd" stroke="#c0563a" stroke-width="1.5"/>
+<text x="1175" y="503" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Late ALU, lane 0</text>
+<rect x="1095" y="540" width="160" height="56" rx="6" fill="#c4e8d6" stroke="#1f8259" stroke-width="1.5"/>
+<text x="1175" y="564.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Load data</text>
+<text x="1175" y="581.5" font-size="12" fill="#1b1613" text-anchor="middle">align, forward</text>
+<rect x="1290" y="206" width="238" height="118" rx="6" fill="#e3d2f5" stroke="#7d51b3" stroke-width="1.5"/>
+<text x="1409" y="236" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">FPU, lane 1, up to 6 stages</text>
+<text x="1409" y="253" font-size="12" fill="#1b1613" text-anchor="middle">pipelined single and double add,</text>
+<text x="1409" y="270" font-size="12" fill="#1b1613" text-anchor="middle">multiply, fused multiply-add,</text>
+<text x="1409" y="287" font-size="12" fill="#1b1613" text-anchor="middle">compare, convert; one at a time:</text>
+<text x="1409" y="304" font-size="12" fill="#1b1613" text-anchor="middle">divide, square root</text>
+<rect x="1290" y="474" width="238" height="56" rx="6" fill="#dcdcd8" stroke="#6d6a64" stroke-width="1.5"/>
+<text x="1409" y="490" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Slow unit</text>
+<text x="1409" y="507" font-size="12" fill="#1b1613" text-anchor="middle">runs alone: CSRs, fences, traps,</text>
+<text x="1409" y="524" font-size="12" fill="#1b1613" text-anchor="middle">atomics, device accesses</text>
+<rect x="1290" y="540" width="238" height="56" rx="6" fill="#c4e8d6" stroke="#1f8259" stroke-width="1.5"/>
+<text x="1409" y="564.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Store buffer</text>
+<text x="1409" y="581.5" font-size="12" fill="#1b1613" text-anchor="middle">8 entries, forwards to loads</text>
+<text x="137" y="380" font-size="11" fill="#5f564d" text-anchor="middle">next</text>
+<text x="375" y="188" font-size="11" fill="#5f564d" text-anchor="middle">redirect after a wrong prediction</text>
+<text x="44" y="714" font-size="16" fill="#1b1613" text-anchor="start" font-weight="600">Shared</text>
+<rect x="60" y="760" width="330" height="96" rx="6" fill="#c4e8d6" stroke="#1f8259" stroke-width="1.5"/>
+<text x="225" y="796" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">RAM copies</text>
+<text x="225" y="813" font-size="12" fill="#1b1613" text-anchor="middle">every hart reads its own 144 KiB copy:</text>
+<text x="225" y="830" font-size="12" fill="#1b1613" text-anchor="middle">fixed latency, no data cache, no misses</text>
+<rect x="530" y="760" width="300" height="96" rx="6" fill="#c4e8d6" stroke="#1f8259" stroke-width="1.5"/>
+<text x="680" y="787.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Store order</text>
+<text x="680" y="804.5" font-size="12" fill="#1b1613" text-anchor="middle">round robin over the harts; one store of</text>
+<text x="680" y="821.5" font-size="12" fill="#1b1613" text-anchor="middle">up to 8 bytes a cycle, to all copies;</text>
+<text x="680" y="838.5" font-size="12" fill="#1b1613" text-anchor="middle">an atomic holds back other harts</text>
+<rect x="910" y="760" width="200" height="96" rx="6" fill="#dcdcd8" stroke="#6d6a64" stroke-width="1.5"/>
+<text x="1010" y="787.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Device access</text>
+<text x="1010" y="804.5" font-size="12" fill="#1b1613" text-anchor="middle">for slow units and boot</text>
+<text x="1010" y="821.5" font-size="12" fill="#1b1613" text-anchor="middle">ROM fetches; round robin,</text>
+<text x="1010" y="838.5" font-size="12" fill="#1b1613" text-anchor="middle">one at a time</text>
+<rect x="1160" y="772" width="110" height="72" rx="6" fill="#ffffff" stroke="#6d6a64" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1215" y="813" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">System bus</text>
+<rect x="1330" y="740" width="210" height="44" rx="6" fill="#ffffff" stroke="#1f8259" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1435" y="767" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Boot ROM</text>
+<rect x="1330" y="806" width="210" height="72" rx="6" fill="#ffffff" stroke="#6d6a64" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1435" y="830" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Devices at 100 MHz</text>
+<text x="1435" y="847" font-size="12" fill="#1b1613" text-anchor="middle">UART, 2 GPIO, PWM,</text>
+<text x="1435" y="864" font-size="12" fill="#1b1613" text-anchor="middle">SPI, timer, interrupts</text>
+<text x="460" y="802" font-size="11" fill="#5f564d" text-anchor="middle">writes every copy</text>
+<text x="1300" y="671" font-size="11" fill="#5f564d" text-anchor="middle">stores of all harts</text>
+<text x="560" y="622" font-size="11" fill="#5f564d" text-anchor="middle">64-bit reads: loads on one port, instruction cache refills between stores on the other</text>
+<text x="60" y="912" font-size="13" fill="#5f564d" text-anchor="start">Each hart keeps a full copy of RAM, so a load always takes the same time. The six copies take 864 KiB of block RAM.</text>
+<text x="60" y="930" font-size="13" fill="#5f564d" text-anchor="start">A second ALU beside the load data lets an instruction issue right behind the load, or together with the ALU instruction, that it depends on.</text>
+<rect x="40" y="975" width="14" height="14" rx="3" fill="#cfe0fb" stroke="#3b6fc4"/>
+<text x="60" y="986" font-size="13" fill="#5f564d" text-anchor="start">Fetch and prediction</text>
+<rect x="214.13" y="975" width="14" height="14" rx="3" fill="#fbe3b5" stroke="#b27a12"/>
+<text x="234.13" y="986" font-size="13" fill="#5f564d" text-anchor="start">Decode, registers and issue</text>
+<rect x="436.88" y="975" width="14" height="14" rx="3" fill="#f8cdbd" stroke="#c0563a"/>
+<text x="456.88" y="986" font-size="13" fill="#5f564d" text-anchor="start">Integer execution</text>
+<rect x="595.28" y="975" width="14" height="14" rx="3" fill="#e3d2f5" stroke="#7d51b3"/>
+<text x="615.28" y="986" font-size="13" fill="#5f564d" text-anchor="start">Floating point</text>
+<rect x="724.95" y="975" width="14" height="14" rx="3" fill="#c4e8d6" stroke="#1f8259"/>
+<text x="744.95" y="986" font-size="13" fill="#5f564d" text-anchor="start">Loads, stores, caches and RAM</text>
+<rect x="969.6700000000001" y="975" width="14" height="14" rx="3" fill="#dcdcd8" stroke="#6d6a64"/>
+<text x="989.67" y="986" font-size="13" fill="#5f564d" text-anchor="start">Bus, devices, CSRs and traps</text>
+<rect x="1200.8700000000001" y="975" width="14" height="14" rx="3" fill="#ffffff" stroke="#5f564d" stroke-dasharray="4 2"/>
+<text x="1220.87" y="986" font-size="13" fill="#5f564d" text-anchor="start">White: unchanged from Prism</text>
+</svg>

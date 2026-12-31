@@ -1,0 +1,11 @@
+# Four-hart SoC for the Nexys Video performance build.
+extends = "duo.toml"
+name = "performance"
+tile = "../source/core_tiles/base/performance_tile.toml"
+num_tiles = 4
+memory = "performance_memory.toml"
+target_clock_mhz = 111.1111111111111
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

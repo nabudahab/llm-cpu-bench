@@ -1,0 +1,643 @@
+diff --git a/configs/nexys_performance.toml b/configs/nexys_performance.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e15fd3ea188f5416ef9dace3670d7b2981bdfe69
+--- /dev/null
++++ b/configs/nexys_performance.toml
+@@ -0,0 +1,9 @@
++extends = "duo.toml"
++name = "nexys_performance"
++tile = "../source/core_tiles/base/nexys_tile.toml"
++num_tiles = 4
++memory = "nexys_performance_memory.toml"
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/nexys_performance_memory.toml b/configs/nexys_performance_memory.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5bfe55f9abba54fdfe937a9f8ab5fef17dd85ead
+--- /dev/null
++++ b/configs/nexys_performance_memory.toml
+@@ -0,0 +1,2 @@
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/nexys_performance_system.toml b/configs/nexys_performance_system.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..62e7f0beb29cfae0659184bd7155faeb2530f6c6
+--- /dev/null
++++ b/configs/nexys_performance_system.toml
+@@ -0,0 +1,12 @@
++extends = "system.toml"
++name = "nexys_safe_system"
++
++[clocks]
++cpu = 90.9090909090909
++peripheral = 83.33333333333333
++
++[socs.mcu]
++manifest = "nexys_performance.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
+diff --git a/docs/configuration.md b/docs/configuration.md
+index f3f485fe5d7dc9c1cd83e11925e5a0b8f19dc01f..1b36b87fbda81e868f351c21f118c2ac1bc6b4d6 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -22,6 +22,12 @@ supplied files; `git restore configs/duo.toml configs/system.toml` returns to th
+ A recipe that edits a shared component file, which other SoCs also read, ends by
+ restoring that file with `git restore`.
+ 
++For a four-hart Nexys Video build, use
++[`configs/nexys_performance.toml`](../configs/nexys_performance.toml) and
++[`configs/nexys_performance_system.toml`](../configs/nexys_performance_system.toml).
++The SoC has 128 KiB of RAM, an 8 KiB instruction cache and a 4 KiB data cache per
++hart, and an eight-bit GPIO bank on Pmod JC.
++
+ Run every command from the repository root. After you edit your SoC manifest or a
+ component it uses, run the SoC checks:
+ 
+@@ -98,8 +104,11 @@ isa = "rv32imac_zicsr_zifencei"
+ | `a` | LR.W, SC.W and the AMOs | Base, Singlecycle |
+ | `c` | 16-bit compressed encodings | Base, Singlecycle |
+ | `e` in place of `i` | Sixteen integer registers instead of 32 | Base, Singlecycle |
++| `zba` | Shift-and-add instructions for address generation | Base |
++| `zbb` | Basic bit-manipulation instructions | Base |
+ 
+-Keep the letters in this order and keep `_zicsr_zifencei`, which adds
++Keep single-letter extensions in ISA order and put each named extension after an
++underscore. Keep `_zicsr_zifencei`, which adds
+ [CSR instructions](https://docs.riscv.org/reference/isa/v20260120/unpriv/zicsr.html#csrinsts)
+ and [FENCE.I](https://docs.riscv.org/reference/isa/v20260120/unpriv/zifencei.html#zifencei).
+ The SDK, the application build and Spike use the requested ISA. `make check`
+diff --git a/docs/cores.md b/docs/cores.md
+index b7c14917319cdb182d3d95f5b56079f300ad075f..eacee8f20e3972dc6850ec3c4a63a11c917a1fd1 100644
+--- a/docs/cores.md
++++ b/docs/cores.md
+@@ -13,7 +13,7 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
+ 
+ | Core | Execution | ISA options | Tiles and fabric |
+ | --- | --- | --- | --- |
+-| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A and C; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
++| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A, C, Zba and Zbb; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
+ | Singlecycle | One instruction at a time | RV32I or RV32E; optional A and C; Zicsr and Zifencei | Like Base |
+ | Hazard3 | Pinned upstream pipelined CPU with PMP and optional U mode | Configurable RV32I/E, M, A, C, B and [Z extensions](hazard3.md#native-cpu-reference) | Like Base |
+ 
+@@ -98,7 +98,7 @@ In `source/core_tiles/base/rtl/pipeline/units/csr_file.sv`, replace the `unsuppo
+ In the ALU operation enum in `core_uarch_pkg.vh`, add after `ALU_XOR`:
+ 
+ ```systemverilog
+-    ALU_NOR     = 4'b1000,
++    ALU_NOR     = 5'd8,
+ ```
+ 
+ In `source/core_tiles/common/rtl/pipeline/units/alu.sv`, add this ALU case:
+diff --git a/source/caches/instruction/nexys.toml b/source/caches/instruction/nexys.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69ea347fe6a0960f06e7181ba5a9e0d3143136d
+--- /dev/null
++++ b/source/caches/instruction/nexys.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++
++[microarchitecture]
++IIDX_W = 8
++ILINE_BYTES = 32
+diff --git a/source/caches/probed_data/nexys.toml b/source/caches/probed_data/nexys.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..679aa76b44ab54454d9c343b5c5aab17f9bd083a
+--- /dev/null
++++ b/source/caches/probed_data/nexys.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++
++[microarchitecture]
++DIDX_W = 6
++DLINE_BYTES = 32
+diff --git a/source/core_tiles/base/nexys_core.toml b/source/core_tiles/base/nexys_core.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f6e555f354f66694e474a9bea15e0665115cc2d
+--- /dev/null
++++ b/source/core_tiles/base/nexys_core.toml
+@@ -0,0 +1,6 @@
++extends = "core.toml"
++
++[microarchitecture]
++BHT_INDEX_W = 7
++BTB = "pc_tagged"
++BTB_INDEX_W = 7
+diff --git a/source/core_tiles/base/nexys_tile.toml b/source/core_tiles/base/nexys_tile.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..92382e6fa359416c3e9e90045f1b5fa857be6eb9
+--- /dev/null
++++ b/source/core_tiles/base/nexys_tile.toml
+@@ -0,0 +1,10 @@
++name = "base_nexys"
++core = "nexys_core.toml"
++instruction_cache = "../../caches/instruction/nexys.toml"
++data_cache = "../../caches/probed_data/nexys.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1
+diff --git a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+index bbd00aff522c58837691519ef1a13a24bbc9cc0e..35b966355c29dbb1f95843557eb45be74adccf4e 100644
+--- a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+@@ -13,6 +13,8 @@ package core_uarch_pkg;
+     parameter bit M_EXTENSION = `PRISM_ISA_M;
+     parameter bit A_EXTENSION = `PRISM_ISA_A;
+     parameter bit C_EXTENSION = `PRISM_ISA_C;
++    localparam bit ZBA_EXTENSION = `PRISM_ISA_ZBA;
++    localparam bit ZBB_EXTENSION = `PRISM_ISA_ZBB;
+     localparam int REGISTER_COUNT = E_EXTENSION ? 16 : 32;
+     localparam bit EVENT_COUNTERS = `PRISM_CORE_EVENT_COUNTERS;
+     localparam csridx_t CSR_CONTROL_TRANSFERS = 12'hfc0;
+@@ -41,7 +43,8 @@ package core_uarch_pkg;
+     localparam logic [25:0] ISA_EXTENSIONS = 26'(A_EXTENSION) | (26'(C_EXTENSION) << 2) |
+         (E_EXTENSION ? (26'd1 << 4) : (26'd1 << 8)) | (26'(M_EXTENSION) << 12);
+     localparam string ISA_MARCH = {"rv32", E_EXTENSION ? "e" : "i", M_EXTENSION ? "m" : "",
+-        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "", "_zicsr_zifencei"};
++        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "",
++        ZBA_EXTENSION ? "_zba" : "", ZBB_EXTENSION ? "_zbb" : "", "_zicsr_zifencei"};
+ 
+     // Low PC bits that instruction alignment keeps zero: 2-byte alignment
+     // with C, 4-byte alignment otherwise.
+@@ -141,19 +144,39 @@ package core_uarch_pkg;
+     localparam access_size_t ACCESS_BYTE = core_memory_pkg::ACCESS_BYTE;
+     localparam access_size_t ACCESS_HALF = core_memory_pkg::ACCESS_HALF;
+   // Encodings are shared by decode and the combinational ALU.
+-  parameter AOP_W     = 4;
++  parameter AOP_W     = 5;
+ 
+   typedef enum logic [AOP_W-1:0] {
+-    ALU_SLL     = 4'b0000, // Logical left shift
+-    ALU_SRL     = 4'b0001, // Logical right shift
+-    ALU_SRA     = 4'b0010, // Sign-filling right shift
+-    ALU_ADD     = 4'b0011,
+-    ALU_SUB     = 4'b0100,
+-    ALU_AND     = 4'b0101,
+-    ALU_OR      = 4'b0110,
+-    ALU_XOR     = 4'b0111,
+-    ALU_SLT     = 4'b1010, // Signed less-than, returned as 0/1
+-    ALU_SLTU    = 4'b1011 // Unsigned less-than, returned as 0/1
++    ALU_SLL = 5'd0, // Logical left shift
++    ALU_SRL = 5'd1, // Logical right shift
++    ALU_SRA = 5'd2, // Sign-filling right shift
++    ALU_ADD = 5'd3,
++    ALU_SUB = 5'd4,
++    ALU_AND = 5'd5,
++    ALU_OR = 5'd6,
++    ALU_XOR = 5'd7,
++    ALU_SLT = 5'd10, // Signed less-than, returned as 0/1
++    ALU_SLTU = 5'd11, // Unsigned less-than, returned as 0/1
++    ALU_SH1ADD = 5'd12, // Add rs2 to rs1 shifted left by one.
++    ALU_SH2ADD = 5'd13, // Add rs2 to rs1 shifted left by two.
++    ALU_SH3ADD = 5'd14, // Add rs2 to rs1 shifted left by three.
++    ALU_ANDN = 5'd15, // AND with complemented rs2.
++    ALU_ORN = 5'd16, // OR with complemented rs2.
++    ALU_XNOR = 5'd17,
++    ALU_CLZ = 5'd18, // Count leading zeros, including 32 for zero.
++    ALU_CTZ = 5'd19, // Count trailing zeros, including 32 for zero.
++    ALU_CPOP = 5'd20, // Count set bits.
++    ALU_MIN = 5'd21,
++    ALU_MINU = 5'd22,
++    ALU_MAX = 5'd23,
++    ALU_MAXU = 5'd24,
++    ALU_SEXTB = 5'd25, // Sign-extend byte.
++    ALU_SEXTH = 5'd26, // Sign-extend halfword.
++    ALU_ZEXTH = 5'd27, // Zero-extend halfword.
++    ALU_ROL = 5'd28, // Rotate left.
++    ALU_ROR = 5'd29, // Rotate right, with a register or immediate count.
++    ALU_ORCB = 5'd30, // Fill each byte with its OR reduction.
++    ALU_REV8 = 5'd31 // Reverse the order of the four bytes.
+   } aluop_t;
+ 
+   // Zmmul operation, equal to the instruction's funct3[1:0]. LOW returns
+diff --git a/source/core_tiles/base/rtl/pipeline/units/control.sv b/source/core_tiles/base/rtl/pipeline/units/control.sv
+index 46240552a5373c92e322b1f2dcab2659458f26e3..9e4b67dde703def7b170c1b5940875e57556d9a5 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/control.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/control.sv
+@@ -26,6 +26,127 @@ module control #(
+     end
+ 
+     logic illegal_instruction; // Each recognized encoding explicitly clears the default fault.
++    aluop_t bitmanip_op;
++    logic bitmanip_valid;
++
++    // Both bit-manipulation groups occupy otherwise reserved OP and OP-IMM encodings.
++    // RORI's top immediate bits select the operation and its low five are shamt.
++    always_comb begin : decode_bitmanip
++        bitmanip_op = ALU_ADD;
++        bitmanip_valid = 1'b0;
++        if (cif.instruction.r.opcode == RTYPE) begin
++            case ({cif.instruction.r.funct7, cif.instruction.r.funct3})
++                {7'h10, 3'h2}: begin // sh1add
++                    bitmanip_op = ALU_SH1ADD;
++                    bitmanip_valid = ZBA_EXTENSION;
++                end
++
++                {7'h10, 3'h4}: begin // sh2add
++                    bitmanip_op = ALU_SH2ADD;
++                    bitmanip_valid = ZBA_EXTENSION;
++                end
++
++                {7'h10, 3'h6}: begin // sh3add
++                    bitmanip_op = ALU_SH3ADD;
++                    bitmanip_valid = ZBA_EXTENSION;
++                end
++
++                {7'h20, 3'h7}: begin // andn
++                    bitmanip_op = ALU_ANDN;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h20, 3'h6}: begin // orn
++                    bitmanip_op = ALU_ORN;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h20, 3'h4}: begin // xnor
++                    bitmanip_op = ALU_XNOR;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h05, 3'h4}: begin // min
++                    bitmanip_op = ALU_MIN;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h05, 3'h5}: begin // minu
++                    bitmanip_op = ALU_MINU;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h05, 3'h6}: begin // max
++                    bitmanip_op = ALU_MAX;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h05, 3'h7}: begin // maxu
++                    bitmanip_op = ALU_MAXU;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h04, 3'h4}: begin // zext.h uses the PACK encoding with rs2=x0.
++                    bitmanip_op = ALU_ZEXTH;
++                    bitmanip_valid = ZBB_EXTENSION && cif.instruction.r.rs2 == 0;
++                end
++
++                {7'h30, 3'h1}: begin // rol
++                    bitmanip_op = ALU_ROL;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                {7'h30, 3'h5}: begin // ror
++                    bitmanip_op = ALU_ROR;
++                    bitmanip_valid = ZBB_EXTENSION;
++                end
++
++                default: begin
++                end
++            endcase
++        end
++        else if (cif.instruction.r.opcode == ITYPE && ZBB_EXTENSION) begin
++            bitmanip_valid = 1'b1;
++            casez ({cif.instruction.i.imm, cif.instruction.i.funct3})
++                {12'h600, 3'h1}: begin // clz
++                    bitmanip_op = ALU_CLZ;
++                end
++
++                {12'h601, 3'h1}: begin // ctz
++                    bitmanip_op = ALU_CTZ;
++                end
++
++                {12'h602, 3'h1}: begin // cpop
++                    bitmanip_op = ALU_CPOP;
++                end
++
++                {12'h604, 3'h1}: begin // sext.b
++                    bitmanip_op = ALU_SEXTB;
++                end
++
++                {12'h605, 3'h1}: begin // sext.h
++                    bitmanip_op = ALU_SEXTH;
++                end
++
++                {12'b0110000?????, 3'h5}: begin // rori
++                    bitmanip_op = ALU_ROR;
++                end
++
++                {12'h287, 3'h5}: begin // orc.b
++                    bitmanip_op = ALU_ORCB;
++                end
++
++                {12'h698, 3'h5}: begin // rev8
++                    bitmanip_op = ALU_REV8;
++                end
++
++                default: begin
++                    bitmanip_valid = 1'b0;
++                end
++            endcase
++        end
++    end
++
+     always_comb begin
+         // Zero is the disabled value of every control, including fields added
+         // to decode_control_t later.
+@@ -273,7 +394,7 @@ module control #(
+                 cif.control.writeback.source = R_IMMEDIATE;
+                 cif.control.writeback.write = 1'b1;
+                 cif.control.alu.register_a = 1'bx;
+-                cif.control.alu.op = aluop_t'(4'bx);
++                cif.control.alu.op = aluop_t'('x);
+             end
+ 
+             AUIPC: begin
+@@ -470,6 +591,11 @@ module control #(
+             end
+         endcase
+ 
++        if (bitmanip_valid) begin
++            cif.control.alu.op = bitmanip_op;
++            illegal_instruction = 1'b0;
++        end
++
+         if (E_EXTENSION &&
+             ((cif.control.read_rs1 && cif.instruction.r.rs1[4]) ||
+             (cif.control.read_rs2 && cif.instruction.r.rs2[4]) ||
+diff --git a/source/core_tiles/base/tb/units/control_tb_control_exception.svh b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+index 0c6437b9877e6402dca49ee6fccc65c00f49d4a4..f5770380915c1dc8ba2d1062ed14dc248b4e6fd6 100644
+--- a/source/core_tiles/base/tb/units/control_tb_control_exception.svh
++++ b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+@@ -91,7 +91,24 @@
+             check(32'h402081b3, 0, 0, 0); // sub x3,x1,x2
+             check(32'h4020d1b3, 0, 0, 0); // sra x3,x1,x2
+             check(32'h402091b3, 1, 8'd2, 32'h402091b3); // sll x3,x1,x2 with funct7 0x20
+-            check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // and x3,x1,x2 with funct7 0x20
++            if (ZBB_EXTENSION) begin
++                check(32'h4020f1b3, 0, 0, 0); // andn x3,x1,x2
++                check(32'h61f0d193, 0, 0, 0); // rori x3,x1,31
++                check(32'h0800c1b3, 0, 0, 0); // zext.h x3,x1
++            end
++            else begin
++                check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // andn x3,x1,x2
++                check(32'h61f0d193, 1, 8'd2, 32'h61f0d193); // rori x3,x1,31
++                check(32'h0800c1b3, 1, 8'd2, 32'h0800c1b3); // zext.h x3,x1
++            end
++            check(32'h6200d193, 1, 8'd2, 32'h6200d193); // rori x3,x1,32: shamt[5] set
++            check(32'h0820c1b3, 1, 8'd2, 32'h0820c1b3); // pack x3,x1,x2: rs2 must be x0 for Zbb
++            if (ZBA_EXTENSION) begin
++                check(32'h2020c1b3, 0, 0, 0); // sh2add x3,x1,x2
++            end
++            else begin
++                check(32'h2020c1b3, 1, 8'd2, 32'h2020c1b3); // sh2add x3,x1,x2
++            end
+             check(32'h00109193, 0, 0, 0); // slli x3,x1,1
+             check(32'h4010d193, 0, 0, 0); // srai x3,x1,1
+             check(32'h40109193, 1, 8'd2, 32'h40109193); // slli x3,x1,1 with imm[11:5] 0x20
+diff --git a/source/core_tiles/common/rtl/pipeline/units/alu.sv b/source/core_tiles/common/rtl/pipeline/units/alu.sv
+index 4c98463235216ccc9e8285fabe72ee3ecca93744..977dddc35b5db80faa9b69ee7762cb49bbe30fa9 100644
+--- a/source/core_tiles/common/rtl/pipeline/units/alu.sv
++++ b/source/core_tiles/common/rtl/pipeline/units/alu.sv
+@@ -9,6 +9,137 @@ module alu (
+     alu_if.alu aluif
+ );
+     import core_uarch_pkg::*;
++    import riscv_pkg::word_t;
++
++    logic signed_less;
++    logic unsigned_less;
++    word_t bitmanip_result;
++
++    assign unsigned_less = aluif.port_a < aluif.port_b;
++    assign signed_less = aluif.port_a[31] != aluif.port_b[31] ? aluif.port_a[31] : unsigned_less;
++
++    if (ZBB_EXTENSION) begin : basic_bitmanip
++        word_t leading_input;
++        word_t remaining_bits;
++        logic [4:0] count;
++        logic [4:0] rotate_right;
++        logic [63:0] rotation;
++        logic [15:0][1:0] pairs;
++        logic [7:0][2:0] nibbles;
++        logic [3:0][3:0] bytes;
++        logic [1:0][4:0] halves;
++        logic [5:0] population;
++        word_t or_combine;
++
++        // Reversal lets CTZ use the same binary search as CLZ. Each step
++        // discards an all-zero high half and appends its size to the count.
++        for (genvar bit_index = 0; bit_index < 32; bit_index++) begin : zero_search_input
++            assign leading_input[bit_index] = aluif.op == ALU_CTZ
++                ? aluif.port_a[31 - bit_index] : aluif.port_a[bit_index];
++        end
++        always_comb begin : count_zeros
++            remaining_bits = leading_input;
++            for (int group = 4; group >= 0; group--) begin
++                count[group] = (remaining_bits >> (32 - (1 << group))) == '0;
++                if (count[group]) begin
++                    remaining_bits = remaining_bits << (1 << group);
++                end
++            end
++        end
++
++        // Each node counts a group twice the width of its children.
++        for (genvar index = 0; index < 16; index++) begin : count_pairs
++            assign pairs[index] = 2'(aluif.port_a[2 * index]) + 2'(aluif.port_a[2 * index + 1]);
++        end
++        for (genvar index = 0; index < 8; index++) begin : count_nibbles
++            assign nibbles[index] = 3'(pairs[2 * index]) + 3'(pairs[2 * index + 1]);
++        end
++        for (genvar index = 0; index < 4; index++) begin : count_bytes
++            assign bytes[index] = 4'(nibbles[2 * index]) + 4'(nibbles[2 * index + 1]);
++            assign or_combine[8 * index +: 8] = {8{|aluif.port_a[8 * index +: 8]}};
++        end
++        for (genvar index = 0; index < 2; index++) begin : count_halves
++            assign halves[index] = 5'(bytes[2 * index]) + 5'(bytes[2 * index + 1]);
++        end
++        assign population = 6'(halves[0]) + 6'(halves[1]);
++
++        // The five-bit negation gives a right rotation by the equivalent
++        // amount modulo 32. Doubling the word supplies the wrapped bits.
++        assign rotate_right = aluif.op == ALU_ROL ? -aluif.port_b[4:0] : aluif.port_b[4:0];
++        assign rotation = {aluif.port_a, aluif.port_a} >> rotate_right;
++
++        always_comb begin : select_bitmanip_result
++            case (aluif.op)
++                ALU_ANDN: begin
++                    bitmanip_result = aluif.port_a & ~aluif.port_b;
++                end
++
++                ALU_ORN: begin
++                    bitmanip_result = aluif.port_a | ~aluif.port_b;
++                end
++
++                ALU_XNOR: begin
++                    bitmanip_result = aluif.port_a ~^ aluif.port_b;
++                end
++
++                ALU_CLZ, ALU_CTZ: begin
++                    bitmanip_result = aluif.port_a == '0 ? 32'd32 : word_t'(count);
++                end
++
++                ALU_CPOP: begin
++                    bitmanip_result = word_t'(population);
++                end
++
++                ALU_MIN: begin
++                    bitmanip_result = signed_less ? aluif.port_a : aluif.port_b;
++                end
++
++                ALU_MINU: begin
++                    bitmanip_result = unsigned_less ? aluif.port_a : aluif.port_b;
++                end
++
++                ALU_MAX: begin
++                    bitmanip_result = signed_less ? aluif.port_b : aluif.port_a;
++                end
++
++                ALU_MAXU: begin
++                    bitmanip_result = unsigned_less ? aluif.port_b : aluif.port_a;
++                end
++
++                ALU_SEXTB: begin
++                    bitmanip_result = {{24{aluif.port_a[7]}}, aluif.port_a[7:0]};
++                end
++
++                ALU_SEXTH: begin
++                    bitmanip_result = {{16{aluif.port_a[15]}}, aluif.port_a[15:0]};
++                end
++
++                ALU_ZEXTH: begin
++                    bitmanip_result = {16'b0, aluif.port_a[15:0]};
++                end
++
++                ALU_ROL, ALU_ROR: begin
++                    bitmanip_result = rotation[31:0];
++                end
++
++                ALU_ORCB: begin
++                    bitmanip_result = or_combine;
++                end
++
++                ALU_REV8: begin
++                    bitmanip_result = {aluif.port_a[7:0], aluif.port_a[15:8],
++                        aluif.port_a[23:16], aluif.port_a[31:24]};
++                end
++
++                default: begin
++                    bitmanip_result = '0;
++                end
++            endcase
++        end
++    end
++    else begin : without_basic_bitmanip
++        assign bitmanip_result = '0;
++    end
+ 
+     always_comb begin
+         case (aluif.op)
+@@ -46,15 +177,27 @@ module alu (
+             end
+ 
+             ALU_SLT: begin
+-                aluif.port_out = {31'b0, (aluif.port_a[31] != aluif.port_b[31]) ? aluif.port_a[31] : aluif.port_a < aluif.port_b};
++                aluif.port_out = word_t'(signed_less);
+             end
+ 
+             ALU_SLTU: begin
+-                aluif.port_out = {31'b0, aluif.port_a < aluif.port_b};
++                aluif.port_out = word_t'(unsigned_less);
++            end
++
++            ALU_SH1ADD: begin
++                aluif.port_out = ZBA_EXTENSION ? (aluif.port_a << 1) + aluif.port_b : '0;
++            end
++
++            ALU_SH2ADD: begin
++                aluif.port_out = ZBA_EXTENSION ? (aluif.port_a << 2) + aluif.port_b : '0;
++            end
++
++            ALU_SH3ADD: begin
++                aluif.port_out = ZBA_EXTENSION ? (aluif.port_a << 3) + aluif.port_b : '0;
+             end
+ 
+             default: begin
+-                aluif.port_out = 32'b0;
++                aluif.port_out = bitmanip_result;
+             end
+         endcase
+     end
+diff --git a/source/soc/buses/rtl/mmio_decode_bus.sv b/source/soc/buses/rtl/mmio_decode_bus.sv
+index ed63420789dc10ed784b15e6a27f9c238958397c..510fa71d4439feef01c7d4bc3792dae498045660 100644
+--- a/source/soc/buses/rtl/mmio_decode_bus.sv
++++ b/source/soc/buses/rtl/mmio_decode_bus.sv
+@@ -29,14 +29,15 @@ module mmio_decode_bus #(
+     logic [63:0] selected_data;
+     logic [32:0] decode_address;
+     logic [PORTS-1:0] selected;
++    logic any_selected;
+     logic [PORTS-1:0] device_ready;
+     logic [PORTS-1:0] device_error;
+     logic [63:0] device_read_data[PORTS];
+ 
+     // An enabled upper half selects offset +4 even for a malformed mixed-half
+     // mask. The selected device receives the original fields and checks them.
+-    assign decode_address = {1'b0, bus.address[31:3], 3'b0} +
+-        ((|bus.byte_enable[7:4]) ? 33'd4 : 33'd0);
++    assign decode_address = {1'b0, bus.address[31:3], |bus.byte_enable[7:4], 2'b0};
++    assign any_selected = |selected;
+     for (genvar device = 0; device < PORTS; device++) begin : devices
+         assign selected[device] = ENABLE_INTERNAL && device < NUM_DEVICES &&
+             SIZES[device] != 0 && decode_address >= {1'b0, BASES[device]} &&
+@@ -56,30 +57,31 @@ module mmio_decode_bus #(
+     // Internal windows win over the optional external fallback.
+     assign external_bus.clk = bus.clk;
+     assign external_bus.n_rst = bus.n_rst;
+-    assign external_bus.valid = bus.valid && !response_valid && ENABLE_EXTERNAL && !(|selected);
++    assign external_bus.valid = bus.valid && !response_valid && ENABLE_EXTERNAL && !any_selected;
+     assign external_bus.write = bus.write;
+     assign external_bus.address = bus.address;
+     assign external_bus.write_data = bus.write_data;
+     assign external_bus.byte_enable = bus.byte_enable;
+ 
+-    // Only the capture side sees live decode and device response fields.
++    // The windows are disjoint, so each selected response contributes to a
++    // parallel reduction on the capture side of the response registers.
+     always_comb begin
+-        selected_ready = 1'b1;
+-        selected_error = 1'b1;
++        selected_ready = |(device_ready & selected);
++        selected_error = |(device_error & selected);
+         selected_data = '0;
+-        if (|selected) begin
+-            for (int device = 0; device < PORTS; device++) begin
+-                if (selected[device]) begin
+-                    selected_ready = device_ready[device];
+-                    selected_error = device_error[device];
+-                    selected_data = device_read_data[device];
+-                end
+-            end
++        for (int device = 0; device < PORTS; device++) begin
++            selected_data |= device_read_data[device] & {64{selected[device]}};
+         end
+-        else if (ENABLE_EXTERNAL) begin
+-            selected_ready = external_bus.ready;
+-            selected_error = external_bus.error;
+-            selected_data = external_bus.read_data;
++        if (!any_selected) begin
++            if (ENABLE_EXTERNAL) begin
++                selected_ready = external_bus.ready;
++                selected_error = external_bus.error;
++                selected_data = external_bus.read_data;
++            end
++            else begin
++                selected_ready = 1'b1;
++                selected_error = 1'b1;
++            end
+         end
+     end
+ 

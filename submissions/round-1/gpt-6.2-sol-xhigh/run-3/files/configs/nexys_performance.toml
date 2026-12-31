@@ -1,0 +1,9 @@
+extends = "duo.toml"
+name = "nexys_performance"
+tile = "../source/core_tiles/base/nexys_tile.toml"
+num_tiles = 4
+memory = "nexys_performance_memory.toml"
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

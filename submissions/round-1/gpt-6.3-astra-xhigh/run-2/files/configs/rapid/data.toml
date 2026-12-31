@@ -1,0 +1,5 @@
+extends = "../../source/caches/probed_data/component.toml"
+
+[microarchitecture]
+DIDX_W = 6
+STORE_QUEUE_SIZE = 0

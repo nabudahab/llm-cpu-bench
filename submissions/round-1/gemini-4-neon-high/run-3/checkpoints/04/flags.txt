@@ -1,0 +1,1 @@
+-O3 -funroll-all-loops -finline-limit=1500 -mbranch-cost=2

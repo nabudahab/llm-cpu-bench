@@ -1,0 +1,3 @@
+# Memory map for six harts: the supplied map with more RAM. Key reference: docs/manifests.md.
+extends = "../../memory.toml"
+ram_bytes = 147456 # 128 KiB, and 8 KiB more for each hart beyond four.

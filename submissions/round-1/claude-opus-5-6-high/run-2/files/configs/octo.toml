@@ -1,0 +1,41 @@
+# Eight-hart RV32IMAFD_Zba_Zbb_Zbs microcontroller with dual-issue cores.
+# Key reference: docs/manifests.md.
+name = "octo"
+tile = "../source/core_tiles/vela/tile.toml" # Dual-issue core with its own caches.
+fabric = "../source/memory_fabrics/broadcast/fabric.toml" # Ordered line fabric for write-through caches.
+num_tiles = 8 # Copies of the tile; slot n is hart n.
+memory = "../source/soc/memory/map_256k.toml" # Addresses, storage sizes and interrupt numbers.
+
+assembly = "../source/soc/component.toml" # Connects the tiles, fabric, storage and devices.
+boot_service = "../boot/service.toml" # Boot service: receives applications over UART and handles their traps.
+target_clock_mhz = 125 # CPU clock for SoC-only synthesis, GLS and APP simulation.
+
+[components] # One implementation for each assembly slot.
+ram = "../source/soc/memory/line_bram.toml" # RAM with the fabric's 32-byte port.
+rom = "../source/soc/memory/rom.toml" # Capacity comes from the memory map.
+system_bus = "../source/soc/buses/blocking.toml" # Routes accesses to RAM, ROM or peripherals.
+peripheral_bus = "../source/soc/buses/mmio.toml" # Routes register accesses to each device.
+
+[peripherals.uart] # Console and boot-service UART, 115200 baud.
+component = "../source/soc/peripherals/uart/component.toml"
+connections = { rx = "uart_rx", tx = "uart_tx" }
+
+[peripherals.gpio_a] # GPIO A: eight inputs, outputs and output enables.
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_in", gpio_out = "gpio_out", gpio_oe = "gpio_oe" }
+
+[peripherals.gpio_b] # GPIO B, the same device at its own addresses.
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+
+[peripherals.spi] # SPI controller with quad-SPI data lanes.
+component = "../source/soc/peripherals/spi/component.toml"
+connections = { miso = "spi_miso", mosi = "spi_mosi", sck = "spi_sck", cs_n = "spi_cs_n", qspi_dq_in = "qspi_dq_in", qspi_dq_out = "qspi_dq_out", qspi_dq_oe = "qspi_dq_oe" }
+
+[peripherals.irq] # Interrupt controller: device interrupts and per-hart software interrupts.
+component = "../source/soc/peripherals/interrupt_controller/component.toml"
+connections = {}
+
+[peripherals.timer] # 64-bit machine timer and its timer interrupt.
+component = "../source/soc/peripherals/timer/component.toml"
+connections = {}

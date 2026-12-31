@@ -1,0 +1,14 @@
+# Low-latency BRAM with 1-cycle writes and sequential-beat read prefetcher.
+name = "fast_bram"
+dependencies = ["../contracts.toml", "../../memory_primitives/block_ram/component.toml"]
+files = ["rtl/fast_ram.sv"]
+
+[interfaces]
+memory = "prism_ram64_debug_v3"
+
+[capabilities]
+storage_primitive = "RAMB*"
+
+[entrypoints.component]
+top = "fast_ram"
+files = ["rtl/fast_ram.sv"]

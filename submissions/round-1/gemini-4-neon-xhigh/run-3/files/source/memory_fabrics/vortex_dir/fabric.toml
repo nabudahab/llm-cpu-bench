@@ -1,0 +1,43 @@
+name = "vortex_dir"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/stateful.toml"
+include_dirs = ["rtl", "../../soc/vortex_soc", "../../soc/memory/vortex_ram/rtl"]
+files = [
+  "../../soc/vortex_soc/vortex_bus_pkg.vh",
+  "../../soc/vortex_soc/vortex_bus_if.vh",
+  "../../soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv",
+  "rtl/vortex_dir_bank.sv",
+  "rtl/vortex_dir_fabric.sv",
+  "rtl/fabric_config.vh",
+]
+
+[interfaces]
+cache = "vortex_dir256_v1"
+memory = "prism_blocking_memory_v2"
+coherent = "vortex_dir256_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+
+[microarchitecture]
+BANKS = 2
+
+[microarchitecture_options.BANKS]
+values = [2]
+
+[entrypoints.fabric]
+top = "vortex_dir_fabric"
+files = ["rtl/vortex_dir_bank.sv", "rtl/vortex_dir_fabric.sv"]
+
+[capabilities]
+coherence = ["MESI"]
+parameterized_tiles = true
+arbitration = "round_robin"
+transaction_order = "directory_banked"
+dirty_peer_supply = true
+uncached_byte_masks = true
+coherent_line_bytes = 32
+coherent_line_sizes = [32]
+evidence = ["rtl/vortex_dir_bank.sv", "rtl/vortex_dir_fabric.sv"]
+limitations = ["Requires 32-byte line Vortex coherent tiles and 2-bank vortex_ram."]

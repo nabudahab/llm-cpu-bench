@@ -1,0 +1,14 @@
+extends = "system.toml"
+name = "quartet_video"
+
+[clocks]
+cpu = 111.11111111111111
+
+[socs.mcu]
+manifest = "quartet.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
+
+[board.spi."mcu.spi"]
+min_divider = 3 # Firmware selects at least three peripheral clocks per half-period on JA.

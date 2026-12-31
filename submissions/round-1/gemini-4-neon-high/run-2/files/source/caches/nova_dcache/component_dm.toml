@@ -1,0 +1,44 @@
+name = "nova_dcache_dm"
+dependencies = ["../../contracts/coherence.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_primitives/lut_ram/component.toml", "../../memory_fabrics/fast_snoop/fabric.toml"]
+include_dirs = ["rtl", "../../core_tiles/nova/rtl/packages", "../../core_tiles/nova/rtl/interfaces"]
+files = ["rtl/nova_dcache_pkg.vh", "rtl/nova_dcache.sv"]
+verification = "checks/boundary.toml"
+test_dirs = ["tb"]
+unit_tests = []
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+data = "nova_data_v1"
+coherent = "prism_coherent_bus_v1"
+
+[microarchitecture]
+COHERENCE_PROTOCOL = "MESI"
+DIDX_W = 8
+DWAYS = 1
+DLINE_BYTES = 64
+
+[microarchitecture_options.COHERENCE_PROTOCOL]
+values = ["MSI", "MESI"]
+default = "MESI"
+
+[microarchitecture_options.DIDX_W]
+range = [1, 14]
+
+[microarchitecture_options.DWAYS]
+values = [1, 2, 4]
+
+[microarchitecture_options.DLINE_BYTES]
+values = [8, 16, 32, 64]
+
+[entrypoints.data_cache]
+dependencies = ["../../contracts/coherence.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_primitives/lut_ram/component.toml"]
+top = "nova_dcache"
+files = ["rtl/nova_dcache.sv"]
+
+[capabilities]
+coherence = ["MSI", "MESI"]
+snoop_lookup = true
+ownership_upgrade = true
+dirty_peer_supply = true
+store_queue = false
+evidence = ["rtl/nova_dcache.sv"]

@@ -1,0 +1,11 @@
+extends = "duo.toml"
+name = "forge"
+tile = "../source/core_tiles/forge/tile.toml"
+fabric = "../source/memory_fabrics/broadcast/fabric.toml"
+num_tiles = 4
+memory = "../source/soc/forge_memory.toml"
+target_clock_mhz = 100
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

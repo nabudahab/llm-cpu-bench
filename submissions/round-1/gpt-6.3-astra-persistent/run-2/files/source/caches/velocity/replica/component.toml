@@ -1,0 +1,32 @@
+name = "velocity_data"
+test_tile = "../../../core_tiles/velocity/tile.toml"
+test_soc = "../../../../configs/velocity.toml"
+test_dirs = ["tb"]
+unit_tests = ["velocity_dcache_tb"]
+dependencies = ["../../../contracts/coherence.toml", "../../../soc/contracts.toml"]
+verification = "../checks/ports.toml"
+include_dirs = ["rtl"]
+files = ["rtl/velocity_dcache.sv"]
+
+[interfaces]
+fabric = "velocity_line_v1"
+data = "velocity_data_v1"
+coherent = "velocity_update_v1"
+
+[microarchitecture]
+STORE_DEPTH = 5
+DLINE_BYTES = 8
+COHERENCE_PROTOCOL = "UPDATE"
+
+[microarchitecture_options]
+STORE_DEPTH = { values = [5] }
+DLINE_BYTES = { values = [8] }
+COHERENCE_PROTOCOL = { values = ["UPDATE"] }
+
+[entrypoints.data_cache]
+top = "velocity_dcache"
+files = ["rtl/velocity_dcache.sv"]
+
+[capabilities]
+coherence = ["UPDATE"]
+evidence = ["rtl/velocity_dcache.sv", "tb/velocity_dcache_tb.sv"]

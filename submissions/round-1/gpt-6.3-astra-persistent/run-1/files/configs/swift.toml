@@ -1,0 +1,16 @@
+extends = "duo.toml"
+name = "swift"
+tile = "../source/core_tiles/swift/tile.toml"
+num_tiles = 4
+fabric = "../source/memory_fabrics/parallel_fabric/fabric.toml"
+assembly = "../source/soc/parallel.toml"
+memory = "../source/soc/memory/swift.toml"
+target_clock_mhz = 125
+
+[components]
+peripheral_bus = "../source/soc/buses/registered.toml"
+ram = "../source/soc/memory/parallel.toml"
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

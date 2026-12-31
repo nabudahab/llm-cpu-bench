@@ -1,0 +1,59 @@
+uarch = "rtl/packages/core_uarch_pkg.vh"
+isa = "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause"
+name = "vortex_s"
+retirement_stream = true
+dependencies = [
+  "../../contracts/coherence.toml",
+  "../../soc/contracts.toml",
+  "../vortex_common/component.toml",
+]
+include_dirs = [
+  "rtl",
+  "rtl/packages",
+  "../../soc/vortex_soc",
+  "../../caches/vortex_icache/rtl",
+  "../../caches/vortex_dcache/rtl",
+  "../../soc/memory/vortex_ram/rtl",
+]
+files = [
+  "rtl/packages/core_uarch_pkg.vh",
+  "rtl/vortex_bpu.sv",
+  "rtl/vortex_s_core.sv",
+  "rtl/vortex_s_tile.sv",
+  "../../soc/vortex_soc/vortex_bus_pkg.vh",
+  "../../soc/vortex_soc/vortex_bus_if.vh",
+  "../../soc/vortex_soc/vortex_tile_arb.sv",
+  "../../soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv",
+]
+
+[interfaces]
+instruction = "vortex_icache_v1"
+data = "vortex_dcache_v1"
+cache = "vortex_dir256_v1"
+report = "prism_retirement_v1"
+coherent = "vortex_dir256_v1"
+
+[entrypoints.tile]
+top = "vortex_s_tile"
+files = [
+  "rtl/vortex_bpu.sv",
+  "rtl/vortex_s_core.sv",
+  "rtl/vortex_s_tile.sv",
+  "../../soc/vortex_soc/vortex_tile_arb.sv",
+  "../../soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv",
+]
+
+[capabilities]
+validated_execution_contracts = ["prism_ram_upload_v1"]
+status = "implemented"
+xlen = 32
+compiler_abi = "ilp32d"
+benchmark_counters = true
+privilege_modes = ["m"]
+interrupt_inputs = ["software", "timer", "external"]
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+shared_memory_atomics = true
+evidence = ["rtl/vortex_s_core.sv", "rtl/vortex_s_tile.sv"]
+limitations = []

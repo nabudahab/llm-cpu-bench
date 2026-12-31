@@ -1,0 +1,82 @@
+diff --git a/configs/performance.toml b/configs/performance.toml
+new file mode 100644
+index 0000000..bb91217
+--- /dev/null
++++ b/configs/performance.toml
+@@ -0,0 +1,10 @@
++extends = "duo.toml"
++name = "performance"
++tile = "../source/core_tiles/base/performance_tile.toml"
++num_tiles = 4
++memory = "performance_memory.toml"
++target_clock_mhz = 103.8961038961039
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/performance_memory.toml b/configs/performance_memory.toml
+new file mode 100644
+index 0000000..5bfe55f
+--- /dev/null
++++ b/configs/performance_memory.toml
+@@ -0,0 +1,2 @@
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/performance_system.toml b/configs/performance_system.toml
+new file mode 100644
+index 0000000..2802eff
+--- /dev/null
++++ b/configs/performance_system.toml
+@@ -0,0 +1,14 @@
++extends = "system.toml"
++name = "performance_system"
++
++[clocks]
++cpu = 125
++
++[socs.mcu]
++manifest = "performance.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
++
++[board.spi."mcu.spi"]
++min_divider = 4
+diff --git a/source/caches/instruction/performance.toml b/source/caches/instruction/performance.toml
+new file mode 100644
+index 0000000..b6fc7c3
+--- /dev/null
++++ b/source/caches/instruction/performance.toml
+@@ -0,0 +1,6 @@
++extends = "component.toml"
++
++[microarchitecture]
++IIDX_W = 7
++IWAYS = 2
++ILINE_BYTES = 32
+diff --git a/source/caches/probed_data/performance.toml b/source/caches/probed_data/performance.toml
+new file mode 100644
+index 0000000..4d7ac08
+--- /dev/null
++++ b/source/caches/probed_data/performance.toml
+@@ -0,0 +1,4 @@
++extends = "component.toml"
++
++[microarchitecture]
++DIDX_W = 6
+diff --git a/source/core_tiles/base/performance_tile.toml b/source/core_tiles/base/performance_tile.toml
+new file mode 100644
+index 0000000..2ed41bf
+--- /dev/null
++++ b/source/core_tiles/base/performance_tile.toml
+@@ -0,0 +1,10 @@
++name = "performance"
++core = "core.toml"
++instruction_cache = "../../caches/instruction/performance.toml"
++data_cache = "../../caches/probed_data/performance.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1

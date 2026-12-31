@@ -1,0 +1,30 @@
+name = "vortex_icache"
+dependencies = [
+  "../../../contracts/coherence.toml",
+  "../../../memory_primitives/block_ram/component.toml",
+]
+include_dirs = ["../rtl", "../rtl/packages"]
+files = ["../rtl/vortex_icache.sv"]
+verification = "../../../caches/checks/cacheless_boundary.toml"
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+instruction = "prism_vortex_icache_v1"
+
+[microarchitecture]
+IIDX_W = 10
+IWAYS = 2
+ILINE_BYTES = 16
+
+[microarchitecture_options.IIDX_W]
+range = [4, 12]
+
+[microarchitecture_options.IWAYS]
+values = [1, 2]
+
+[microarchitecture_options.ILINE_BYTES]
+values = [8, 16, 32, 64]
+
+[entrypoints.instruction_cache]
+top = "vortex_icache"
+files = ["../rtl/vortex_icache.sv"]

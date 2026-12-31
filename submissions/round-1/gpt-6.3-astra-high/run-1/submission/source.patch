@@ -1,0 +1,1075 @@
+diff --git a/configs/bench.toml b/configs/bench.toml
+new file mode 100644
+index 0000000..2c10509
+--- /dev/null
++++ b/configs/bench.toml
+@@ -0,0 +1,8 @@
++extends = "duo.toml"
++name = "bench"
++num_tiles = 4
++memory = "bench_memory.toml"
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/bench_memory.toml b/configs/bench_memory.toml
+new file mode 100644
+index 0000000..5bfe55f
+--- /dev/null
++++ b/configs/bench_memory.toml
+@@ -0,0 +1,2 @@
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/bench_system.toml b/configs/bench_system.toml
+new file mode 100644
+index 0000000..3720785
+--- /dev/null
++++ b/configs/bench_system.toml
+@@ -0,0 +1,30 @@
++name = "bench_system"
++
++[clocks] # Frequencies in MHz.
++cpu = 90.9090909090909 # CPU, fabric, RAM and ROM clock.
++peripheral = 100 # Peripheral register and serial clock.
++
++[socs.mcu] # Instance name used in pin connections.
++manifest = "bench.toml"
++clock = "cpu"
++peripheral_clock = "peripheral"
++
++[board]
++platform = "nexys_video"
++
++[board.pins] # Resource name on the left; SoC signal on the right.
++uart_rx = { input = "mcu.uart_rx" } # J13 USB-UART into the SoC.
++uart_tx = { output = "mcu.uart_tx" } # SoC UART out through J13.
++leds = { output = "mcu.gpio_out" } # GPIO A output n drives LED n.
++switches = { input = "mcu.gpio_in" } # GPIO A input n reads switch n.
++sck = { resource = "ja", bit = 0, output = "mcu.spi_sck" } # SPI and QSPI on Pmod JA.
++cs = { resource = "ja", bit = 1, output = "mcu.spi_cs_n" }
++mosi = { resource = "ja", bit = 2, output = "mcu.spi_mosi" }
++miso = { resource = "ja", bit = 3, input = "mcu.spi_miso" }
++dq = { resource = "ja", bit = 4, input = "mcu.qspi_dq_in", output = "mcu.qspi_dq_out", enable = "mcu.qspi_dq_oe" }
++jb = { output = "mcu.pwm_out", enable = "mcu.pwm_oe", width = 8 } # PWM channels 0-7 on Pmod JB.
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
++
++[board.spi."mcu.spi"] # Return timing for SPI inputs on JA.
++min_divider = 3 # Firmware sets DIVIDER to at least 3 before transfer for SCK up to 16.7 MHz.
++input_delay_ns = 5 # Device clock-to-data delay plus SCK and data trace delays.
+diff --git a/docs/adc.md b/docs/adc.md
+index 49af773..f77b6aa 100644
+--- a/docs/adc.md
++++ b/docs/adc.md
+@@ -127,7 +127,7 @@ Refresh the SDK so the application sees `PRISM_ADC` in `prism_memory_map.h`:
+ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ ```
+ 
+-Expect `SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`. The refresh keeps your `main.c`.
++Expect `SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`. The refresh keeps your `main.c`.
+ 
+ CHANNEL resets to 3, the dedicated VP/VN input, which the Nexys Video binding ties
+ to zero. The example therefore writes 16 to CHANNEL to read VAUX0 on JXADC.
+diff --git a/docs/configuration.md b/docs/configuration.md
+index f3f485f..0cd8dcd 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -89,7 +89,7 @@ A core's `core.toml` sets its ISA in one
+ Your SoC manifest uses Base, whose `source/core_tiles/base/core.toml` contains:
+ 
+ ```toml
+-isa = "rv32imac_zicsr_zifencei"
++isa = "rv32imac_zba_zbb_zicond_zicsr_zifencei"
+ ```
+ 
+ | Letter | Adds | Cores |
+@@ -99,6 +99,17 @@ isa = "rv32imac_zicsr_zifencei"
+ | `c` | 16-bit compressed encodings | Base, Singlecycle |
+ | `e` in place of `i` | Sixteen integer registers instead of 32 | Base, Singlecycle |
+ 
++Base also accepts `_zba` for scaled address arithmetic, `_zbb` for bit
++manipulation and `_zicond` for conditional zero. Each suffix can be
++removed independently. To compare all three against Spike with the
++supplied Base settings, run
++
++```sh
++make sim configs/base.toml PROGRAM=verification/programs/integer_extensions.S
++```
++
++Expect the retirement records and final RAM to match Spike.
++
+ Keep the letters in this order and keep `_zicsr_zifencei`, which adds
+ [CSR instructions](https://docs.riscv.org/reference/isa/v20260120/unpriv/zicsr.html#csrinsts)
+ and [FENCE.I](https://docs.riscv.org/reference/isa/v20260120/unpriv/zifencei.html#zifencei).
+@@ -470,13 +481,13 @@ Cache geometry lives in the `[microarchitecture]` table of the cache's own
+ 
+ | Setting | Meaning | Accepted values, supplied value |
+ | --- | --- | --- |
+-| `IIDX_W` | Base-two logarithm of the instruction cache's set count | 1–28, 4 |
++| `IIDX_W` | Base-two logarithm of the instruction cache's set count | 1–28, 9 |
+ | `IWAYS` | Instruction cache lines per set | 1, 2, 4, 8; 1 |
+-| `ILINE_BYTES` | Instruction cache line size in bytes | 8, 16, 32, 64; 8 |
+-| `DIDX_W` | Base-two logarithm of the data cache's set count | 1–27, 3 |
++| `ILINE_BYTES` | Instruction cache line size in bytes | 8, 16, 32, 64; 16 |
++| `DIDX_W` | Base-two logarithm of the data cache's set count | 1–27, 6 for `probed_data`, 3 for `live_data` |
+ | `DWAYS` | Data cache lines per set | 1, 2, 4, 8; 2 |
+-| `DLINE_BYTES` | Data cache line size in bytes | 8, 16, 32, 64; 16 |
+-| `STORE_QUEUE_SIZE` | `probed_data` [store queue](memory.md#store-queue) entries; `0` removes the queue | 0–2147483647, 4 |
++| `DLINE_BYTES` | Data cache line size in bytes | 8, 16, 32, 64; 32 for `probed_data`, 16 for `live_data` |
++| `STORE_QUEUE_SIZE` | `probed_data` [store queue](memory.md#store-queue) entries; `0` removes the queue | 0–2147483647, 0 |
+ 
+ The `I` settings belong to `source/caches/instruction/component.toml` and the `D`
+ settings to `source/caches/live_data/component.toml` and
+@@ -716,8 +727,8 @@ names, to define `PRISM_RAM_BYTES` as `0x00020000` (128 KiB).
+ 
+ Change `rom_bytes` to resize ROM. Sizes are positive multiples of eight and fit
+ their reserved windows. RAM origin and size are also multiples of the data
+-cache's line size, 16 bytes as supplied, and ROM and RAM origins and sizes are
+-multiples of the instruction cache's line size, 8 bytes as supplied, so every
++cache's line size, 32 bytes in duo, and ROM and RAM origins and sizes are
++multiples of the instruction cache's line size, 16 bytes in duo, so every
+ cache line refills from installed storage. The boot service image
+ must fit in ROM. [Memory map rules](memory.md#memory-map-rules) list the other rules.
+ Follow [the rebuild table](#after-a-hardware-change). Every supplied SoC and test
+diff --git a/docs/cores.md b/docs/cores.md
+index b7c1491..ae244d2 100644
+--- a/docs/cores.md
++++ b/docs/cores.md
+@@ -13,7 +13,7 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
+ 
+ | Core | Execution | ISA options | Tiles and fabric |
+ | --- | --- | --- | --- |
+-| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A and C; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
++| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A, C, Zba, Zbb and Zicond; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
+ | Singlecycle | One instruction at a time | RV32I or RV32E; optional A and C; Zicsr and Zifencei | Like Base |
+ | Hazard3 | Pinned upstream pipelined CPU with PMP and optional U mode | Configurable RV32I/E, M, A, C, B and [Z extensions](hazard3.md#native-cpu-reference) | Like Base |
+ 
+@@ -30,7 +30,8 @@ manifest, such as `source/core_tiles/singlecycle/tile.toml`;
+ The tile manifest connects the core to instruction and data caches or to uncached
+ transports, and every supplied combination runs the [boot service](glossary.md).
+ 
+-The supplied Base core requests RV32IMAC (`isa = "rv32imac_zicsr_zifencei"` in
++The supplied Base core requests RV32IMAC with Zba, Zbb and Zicond
++(`isa = "rv32imac_zba_zbb_zicond_zicsr_zifencei"` in
+ `source/core_tiles/base/core.toml`), and `configs/duo.toml` runs two Base tiles on
+ the `atomic_snoop` fabric. To change the ISA, edit that `isa` line in place, as
+ [Choose ISA extensions](configuration.md#1-choose-isa-extensions) shows, and run
+@@ -254,7 +255,8 @@ Base holds instructions between IF, ID, EX, MEM and WB. The
+ WB forwards its departing GPR value to both decode read ports. EX takes results
+ from MEM and WB. Load, multiply, divide and atomic results forward only from WB,
+ so an immediately dependent instruction waits one bubble.
+-Ordinary instructions can retire every cycle.
++Ordinary instructions can retire every cycle. Zba, Zbb and Zicond compute
++their results in EX and use the same forwarding path as ADD.
+ 
+ During an instruction-fetch miss, the instruction in IF/ID still advances to
+ ID/EX when its dependencies and the downstream stages allow. IF/ID then stays
+@@ -270,8 +272,8 @@ Without C, a taken branch to a misaligned target produces a precise exception an
+ ### Branch prediction
+ 
+ [Choose the direction policy and target table](configuration.md#choose-base-branch-prediction)
+-independently. The default is a bimodal predictor with 16 two-bit counters
+-and 16 untagged targets. EX corrects wrong directions and targets when the
++independently. The default is a bimodal predictor with 128 two-bit counters
++and 128 PC-tagged targets. EX corrects wrong directions and targets when the
+ instruction advances. JALR always redirects in EX.
+ 
+ | `PREDICTOR` | Conditional branch | JAL |
+@@ -409,7 +411,7 @@ the reservation covers its address after the lock takes effect, then writes 0 to
+ otherwise it makes no access and writes 1 to rd. An AMO or a
+ successful SC holds MEM until the cache completes the locked write. A later
+ refill or write-back failure is reported through the [memory error path](memory.md#memory-errors).
+-LR uses the ordinary load path. Older stores to unrelated words can still be
++LR uses the ordinary load path. With a store queue enabled, older stores to unrelated words can still be
+ queued when LR completes. Base uses the same control sequence for every setting
+ of the `aq` and `rl` bits.
+ 
+diff --git a/docs/dma.md b/docs/dma.md
+index b6db08c..d5e3c11 100644
+--- a/docs/dma.md
++++ b/docs/dma.md
+@@ -163,7 +163,7 @@ Create or refresh your application with the addresses and register fields from y
+ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ ```
+ 
+-Expect `SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`; the refreshed SDK includes the DMA bindings.
++Expect `SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`. The refreshed SDK includes the DMA bindings.
+ Replace `local/blink/main.c` with:
+ 
+ ```c
+diff --git a/docs/firmware.md b/docs/firmware.md
+index 723592a..e244f8e 100644
+--- a/docs/firmware.md
++++ b/docs/firmware.md
+@@ -18,7 +18,7 @@ Create the application, or refresh the one that the
+ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ ```
+ 
+-Expect `SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`. A refresh keeps
++Expect `SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`. A refresh keeps
+ `main.c` and your other sources. The application holds:
+ 
+ | Path | Contents |
+@@ -257,7 +257,7 @@ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ make -C local/blink
+ ```
+ 
+-Expect `SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`, then a build with
++Expect `SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`, then a build with
+ the refreshed headers. Setup preserves `main.c` and other application sources.
+ It reports edited setup files before replacing anything; move the named files
+ aside, refresh the SDK and merge your settings afterward.
+diff --git a/docs/i2c.md b/docs/i2c.md
+index f30f4b0..36a3b5a 100644
+--- a/docs/i2c.md
++++ b/docs/i2c.md
+@@ -175,7 +175,7 @@ Refresh the SDK so the application sees `PRISM_I2C` in `prism_memory_map.h`:
+ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ ```
+ 
+-Expect `SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`. The refresh keeps your `main.c`.
++Expect `SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`. The refresh keeps your `main.c`.
+ 
+ The example reads the ADXL345 device ID. On a 3.3-V breakout, connect CS to its I/O supply
+ and SDO/ALT ADDRESS to ground for I2C address `0x53`. Register `0x00` returns `0xe5`.
+diff --git a/docs/integration.md b/docs/integration.md
+index 9069a6f..6137e53 100644
+--- a/docs/integration.md
++++ b/docs/integration.md
+@@ -521,7 +521,7 @@ Refresh the [blink application](nexys_video_quickstart.md#3-build-and-upload-bli
+ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ ```
+ 
+-Expect `SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`. The refreshed
++Expect `SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`. The refreshed
+ `sdk/target/prism_memory_map.h` names the device from its device name:
+ 
+ | Name | Value | Meaning |
+diff --git a/docs/memory.md b/docs/memory.md
+index 1cec045..e954ced 100644
+--- a/docs/memory.md
++++ b/docs/memory.md
+@@ -713,8 +713,9 @@ and the [RAM debug port](interfaces.md#physical-ram-debug-port) timing.
+ ## Caches and visibility
+ 
+ Your tile manifest chooses instruction and data caches independently of the core.
+-The supplied instruction cache holds 128 bytes in direct-mapped eight-byte lines.
+-The supplied data caches hold 256 bytes in two-way sets of sixteen-byte lines.
++The supplied instruction cache holds 8 KiB in direct-mapped 16-byte lines.
++The two-way `probed_data` cache holds 4 KiB in 32-byte lines.
++The two-way `live_data` cache holds 256 bytes in 16-byte lines.
+ [Change caches](configuration.md#change-caches) sets their sets, ways, line size
+ and store-queue depth or removes either cache. The instruction cache,
+ `live_data` and `probed_data` accept 1, 2, 4 or 8 ways and 8, 16, 32 or 64 bytes
+@@ -732,14 +733,14 @@ To signal a handoff, put the store that publishes the flag or starts the device
+ That store waits for the clean. A RAM debug read sees physical storage and can still see
+ old data at FENCE retirement. FENCE.I also invalidates instructions before refetch.
+ 
+-The `probed_data` cache combines a private store queue with MSI or MESI coherence;
++The `probed_data` cache combines an optional private store queue with MSI or MESI coherence;
+ [choose the coherence protocol](#choose-the-coherence-protocol) sets it per cache.
+ Under MESI, a load miss installs EXCLUSIVE when every peer misses, or SHARED when a peer holds the line.
+ Under MSI, every successful load refill installs SHARED.
+ Before a store merges into a line, the cache acquires sole ownership. A missing
+ line refills through `COHERENT_READ_EXCLUSIVE` and installs MODIFIED. A merge into
+ EXCLUSIVE or MODIFIED proceeds locally; a SHARED line first invalidates peers
+-with `COHERENT_UPGRADE`. A store can complete into the queue before these actions.
++with `COHERENT_UPGRADE`. With a queue enabled, a store can complete into it before these actions.
+ A completed write-back leaves the line EXCLUSIVE under MESI or SHARED under MSI.
+ A read snoop downgrades a resident line to SHARED, and an ownership snoop invalidates it.
+ The [coherent bus contract](interfaces.md#coherent-bus) defines these transfers.
+@@ -813,8 +814,8 @@ For fallible memory targets, also handle [dirty-line write failures](#memory-err
+ 
+ The `probed_data` data cache holds completed stores in a store queue of
+ `STORE_QUEUE_SIZE` entries; [cache configuration](configuration.md#change-caches) sets the depth,
+-and zero removes the queue.
+-A store that misses completes into the queue instead of waiting for its refill.
++and the supplied depth of zero makes each cacheable store wait for ownership.
++With a positive depth, a store that misses completes into the queue instead of waiting for its refill.
+ Every queued store has completed, so a trap never discards one.
+ Queued stores stay private to their hart: snoops inspect only resident lines.
+ The cache drains the queue in order while it serves no access, and a queued store
+diff --git a/docs/nexys_video_quickstart.md b/docs/nexys_video_quickstart.md
+index a1726ea..4884ba8 100644
+--- a/docs/nexys_video_quickstart.md
++++ b/docs/nexys_video_quickstart.md
+@@ -97,7 +97,7 @@ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ with the registers of every installed device, the linker script and runtime for
+ duo's memory map, PlatformIO and Make build files, editor settings and a starter
+ `main.c`. It then runs PlatformIO once to prepare the application. Expect
+-`SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`. If that preparation fails,
++`SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`. If that preparation fails,
+ the command prints `PlatformIO setup failed; inspect …/local/blink/sdk/setup.log`;
+ that file holds PlatformIO's output.
+ 
+diff --git a/docs/watchdog.md b/docs/watchdog.md
+index bcd150e..e0eeeab 100644
+--- a/docs/watchdog.md
++++ b/docs/watchdog.md
+@@ -163,7 +163,7 @@ Refresh the SDK so the application sees `PRISM_WATCHDOG` in `prism_memory_map.h`
+ make sdk configs/duo.toml OUTPUT_DIR=local/blink
+ ```
+ 
+-Expect `SDK: …/local/blink (base, rv32imac_zicsr_zifencei)`. The refresh keeps your `main.c`.
++Expect `SDK: …/local/blink (base, rv32imac_zba_zbb_zicond_zicsr_zifencei)`. The refresh keeps your `main.c`.
+ 
+ This example sets GPIO A's EXEMPT bit, so GPIO A keeps its OUTPUT through a
+ watchdog reset, and the LEDs count the resets in binary. Replace `local/blink/main.c` with:
+diff --git a/source/caches/instruction/component.toml b/source/caches/instruction/component.toml
+index e7d90c9..284490e 100644
+--- a/source/caches/instruction/component.toml
++++ b/source/caches/instruction/component.toml
+@@ -13,9 +13,9 @@ instruction = "prism_core_instruction_v1"
+ 
+ [microarchitecture]
+ REPLACEMENT_POLICY = "TREE_PLRU"
+-IIDX_W = 4
++IIDX_W = 9
+ IWAYS = 1
+-ILINE_BYTES = 8
++ILINE_BYTES = 16
+ 
+ [microarchitecture_options.REPLACEMENT_POLICY]
+ values = ["TREE_PLRU", "LRU", "FIFO", "RANDOM"]
+diff --git a/source/caches/probed_data/component.toml b/source/caches/probed_data/component.toml
+index 5ee3d26..39e06aa 100644
+--- a/source/caches/probed_data/component.toml
++++ b/source/caches/probed_data/component.toml
+@@ -15,10 +15,10 @@ coherent = "prism_coherent_bus_v1"
+ [microarchitecture]
+ REPLACEMENT_POLICY = "TREE_PLRU"
+ COHERENCE_PROTOCOL = "MESI"
+-DIDX_W = 3
++DIDX_W = 6
+ DWAYS = 2
+-DLINE_BYTES = 16
+-STORE_QUEUE_SIZE = 4
++DLINE_BYTES = 32
++STORE_QUEUE_SIZE = 0
+ 
+ [microarchitecture_options.REPLACEMENT_POLICY]
+ values = ["TREE_PLRU", "LRU", "FIFO", "RANDOM"]
+diff --git a/source/caches/probed_data/rtl/dcache.sv b/source/caches/probed_data/rtl/dcache.sv
+index 18432dc..5f5a173 100644
+--- a/source/caches/probed_data/rtl/dcache.sv
++++ b/source/caches/probed_data/rtl/dcache.sv
+@@ -82,16 +82,11 @@ module dcache #(
+             `PRISM_MEMORY_MAP_SOURCE, `PRISM_RAM_BYTES, DLINE_BYTES);
+     end
+ 
+-    // State and a flip-flop copy of the packed BRAM tag. Snoops compare the
+-    // copy, so they never compete with EX probes for the tag read.
+-    typedef struct packed {
+-        cache_state_t state;
+-        logic [DTAG_W-1:0] tag; // Meaningful while state != INVALID.
+-    } cache_metadata_frame_t;
+-    typedef struct packed {
+-        cache_metadata_frame_t [DWAYS-1:0] frames;
+-    } cache_metadata_set_t;
+-    cache_metadata_set_t [NUM_SETS-1:0] metadata;
++    // State gates both tag copies. Snoops and write-backs read the
++    // distributed copy independently of the synchronous probe port.
++    cache_state_t [DWAYS-1:0] line_state [NUM_SETS];
++    logic [DTAG_W-1:0] line_tag [DWAYS][NUM_SETS];
++    logic [DWAYS-1:0][DTAG_W-1:0] writeback_tags;
+ 
+     localparam int DATA_INDEX_W = DIDX_W + $clog2(LINE_BEATS); // Set and beat within the line.
+     localparam line_beat_t LAST_BEAT = line_beat_t'(LINE_BEATS - 1);
+@@ -382,8 +377,8 @@ module dcache #(
+ 
+     assign snoop_addr = daddr_t'(snoop_address_r);
+     for (genvar way = 0; way < DWAYS; way++) begin : snoop_lookup_ways
+-        assign snoop_hit[way] = metadata[snoop_addr.idx].frames[way].state != INVALID &&
+-            metadata[snoop_addr.idx].frames[way].tag == snoop_addr.tag;
++        assign snoop_hit[way] = line_state[snoop_addr.idx][way] != INVALID &&
++            line_tag[way][snoop_addr.idx] == snoop_addr.tag;
+     end
+     assign snoop_hit_way = matching_way(snoop_hit);
+     assign snoop_request = snoop_command_r == SNOOP_READ || snoop_command_r == SNOOP_INVALIDATE;
+@@ -432,7 +427,7 @@ module dcache #(
+                 if (!(|snoop_hit)) begin
+                     snoop_report <= SNOOP_MISS;
+                 end
+-                else if (metadata[snoop_addr.idx].frames[snoop_hit_way].state == MODIFIED) begin
++                else if (line_state[snoop_addr.idx][snoop_hit_way] == MODIFIED) begin
+                     snoop_report <= SNOOP_DIRTY;
+                 end
+                 else begin
+@@ -552,7 +547,7 @@ module dcache #(
+     logic [DWAYS-1:0] flush_modified;
+     way_t flush_candidate;
+     for (genvar way = 0; way < DWAYS; way++) begin : flush_candidates
+-        assign flush_modified[way] = metadata[flush_idx].frames[way].state == MODIFIED;
++        assign flush_modified[way] = line_state[flush_idx][way] == MODIFIED;
+     end
+     assign flush_pending = |flush_modified;
+     always_comb begin
+@@ -747,7 +742,7 @@ module dcache #(
+             DCACHE_WB_LOW, DCACHE_WB_HIGH: begin
+                 memory_request_n.write = 1'b1;
+                 memory_request_n.request = COHERENT_WRITEBACK;
+-                memory_request_n.address = beat_address(metadata[wb_set].frames[wb_way].tag, wb_set, request_beat);
++                memory_request_n.address = beat_address(writeback_tags[wb_way], wb_set, request_beat);
+                 memory_request_n.write_data = victim_words[request_beat];
+             end
+ 
+@@ -849,7 +844,7 @@ module dcache #(
+         logic usable_way;
+         logic event_override;
+         logic snapshot_match; // The way's tag matches, before the line state qualifies it.
+-        assign way_state = metadata[addr.idx].frames[way].state;
++        assign way_state = line_state[addr.idx][way];
+         assign valid_way = way_state != INVALID;
+         assign usable_way = dcache.write_enable ? way_state == EXCLUSIVE || way_state == MODIFIED : valid_way;
+         // A write event on the probe edge replaces this way's raw tag.
+@@ -1230,7 +1225,7 @@ module dcache #(
+             logic owned_way;
+             logic event_override;
+             logic event_tag_hit;
+-            assign way_state = metadata[head_addr.idx].frames[way].state;
++            assign way_state = line_state[head_addr.idx][way];
+             assign valid_way = way_state != INVALID;
+             assign owned_way = way_state == EXCLUSIVE || way_state == MODIFIED;
+             assign event_override = service_write_matches && write_event_way == way_t'(way);
+@@ -1401,8 +1396,8 @@ module dcache #(
+     logic [DWAYS-1:0] demand_valid;
+     logic [DWAYS-1:0] drain_valid;
+     for (genvar way = 0; way < DWAYS; way++) begin : validity
+-        assign demand_valid[way] = metadata[addr.idx].frames[way].state != INVALID;
+-        assign drain_valid[way] = metadata[head_addr.idx].frames[way].state != INVALID;
++        assign demand_valid[way] = line_state[addr.idx][way] != INVALID;
++        assign drain_valid[way] = line_state[head_addr.idx][way] != INVALID;
+     end
+ 
+     update_t update_kind;
+@@ -1453,8 +1448,8 @@ module dcache #(
+         .update_way(update_way)
+     );
+ 
+-    assign demand_dirty = metadata[addr.idx].frames[demand_victim_way].state == MODIFIED;
+-    assign drain_dirty = metadata[head_addr.idx].frames[drain_victim_way].state == MODIFIED;
++    assign demand_dirty = line_state[addr.idx][demand_victim_way] == MODIFIED;
++    assign drain_dirty = line_state[head_addr.idx][drain_victim_way] == MODIFIED;
+     assign start_dirty = start_demand ? demand_dirty : drain_dirty;
+     assign head_tags_ready = service_valid && DIDX_W'(service_index_r >> $clog2(LINE_BEATS)) == head_addr.idx;
+     assign head_data_ready = service_valid && service_index_r ==
+@@ -1761,7 +1756,7 @@ module dcache #(
+ 
+ `ifndef SYNTHESIS
+     // Benches inspect lines and the held tag comparisons. Each frame pairs its
+-    // state with the register tag copy, which changes with the state when a
++    // state with the distributed tag copy, which changes with the state when a
+     // line installs; the data words are the packed BRAM words, which a refill
+     // replaces beat by beat.
+     logic [DWAYS-1:0] probe_matches;
+@@ -1771,15 +1766,15 @@ module dcache #(
+     end
+     for (genvar set_idx = 0; set_idx < NUM_SETS; set_idx++) begin : inspection_sets
+         for (genvar way = 0; way < DWAYS; way++) begin : ways
+-            assign cache[set_idx].frames[way].state = metadata[set_idx].frames[way].state;
+-            assign cache[set_idx].frames[way].tag = metadata[set_idx].frames[way].tag;
++            assign cache[set_idx].frames[way].state = line_state[set_idx][way];
++            assign cache[set_idx].frames[way].tag = line_tag[way][set_idx];
+             for (genvar word_idx = 0; word_idx < (DLINE_BYTES / 4); word_idx++) begin : words
+                 assign cache[set_idx].frames[way].data[word_idx] =
+                     storage_ways[way].data_banks[word_idx % 2].storage.records.storage[set_idx * LINE_BEATS + word_idx / 2][31:0];
+-                // Every installed word carries the register tag copy; partial
++                // Every installed word carries the distributed tag copy; partial
+                 // refills remain controller-owned until installation or invalidation.
+                 always @(posedge clk) begin
+-                    if (n_rst && state == DCACHE_IDLE && metadata[set_idx].frames[way].state != INVALID) begin
++                    if (n_rst && state == DCACHE_IDLE && line_state[set_idx][way] != INVALID) begin
+                         assert (storage_ways[way].data_banks[word_idx % 2].storage.records.storage[set_idx * LINE_BEATS + word_idx / 2][32 +: DTAG_W] ==
+                             cache[set_idx].frames[way].tag)
+                         else begin
+@@ -1792,6 +1787,17 @@ module dcache #(
+     end
+ `endif
+ 
++    // Only installation changes a tag. Reset invalidates the state so
++    // the tag array needs one indexed write port and no reset network.
++    for (genvar way = 0; way < DWAYS; way++) begin : shadow_tags
++        assign writeback_tags[way] = line_tag[way][wb_set];
++        always_ff @(posedge clk) begin
++            if (fill_complete && beat_high && victim_way == way_t'(way)) begin
++                line_tag[way][miss_addr.idx] <= miss_addr.tag;
++            end
++        end
++    end
++
+     for (genvar set_idx = 0; set_idx < NUM_SETS; set_idx++) begin : cache_sets
+         for (genvar way = 0; way < DWAYS; way++) begin : ways
+             wire selected_fill = fill_complete && miss_addr.idx == DIDX_W'(set_idx) && victim_way == way_t'(way);
+@@ -1803,59 +1809,57 @@ module dcache #(
+             // merges or grants, so their updates take effect last.
+             always_ff @(posedge clk or negedge n_rst) begin : metadata_registers
+                 if (!n_rst) begin
+-                    metadata[set_idx].frames[way].state <= INVALID;
+-                    metadata[set_idx].frames[way].tag <= '0;
++                    line_state[set_idx][way] <= INVALID;
+                 end
+                 else begin
+                     // Memory now holds the line, and no other cache does.
+                     if (writeback_complete && wb_set == DIDX_W'(set_idx) && wb_way == way_t'(way)) begin
+-                        metadata[set_idx].frames[way].state <= CLEAN_STATE;
++                        line_state[set_idx][way] <= CLEAN_STATE;
+                     end
+ 
+                     // A failed write-back drops the line. Memory keeps whichever
+                     // beats it accepted; the next access to the line refills it.
+                     if (failed_writeback && wb_set == DIDX_W'(set_idx) && wb_way == way_t'(way)) begin
+-                        metadata[set_idx].frames[way].state <= INVALID;
++                        line_state[set_idx][way] <= INVALID;
+                     end
+ 
+                     // A failed refill may already have replaced the low words.
+                     if (failed_fill && miss_addr.idx == DIDX_W'(set_idx) && victim_way == way_t'(way)) begin
+-                        metadata[set_idx].frames[way].state <= INVALID;
++                        line_state[set_idx][way] <= INVALID;
+                     end
+ 
+                     // Every merge requires sole ownership, including head drains.
+                     if (selected_store) begin
+-                        metadata[set_idx].frames[way].state <= MODIFIED;
++                        line_state[set_idx][way] <= MODIFIED;
+                     end
+ 
+                     // A store's line has been dropped everywhere else; a
+                     // load's line is clean-exclusive only if no other cache
+                     // reported it.
+                     if (selected_fill && beat_high) begin
+-                        metadata[set_idx].frames[way].tag <= miss_addr.tag;
+                         if (miss_write) begin
+-                            metadata[set_idx].frames[way].state <= MODIFIED;
++                            line_state[set_idx][way] <= MODIFIED;
+                         end
+                         else if (coherence.shared) begin
+-                            metadata[set_idx].frames[way].state <= SHARED;
++                            line_state[set_idx][way] <= SHARED;
+                         end
+                         else begin
+-                            metadata[set_idx].frames[way].state <= CLEAN_STATE;
++                            line_state[set_idx][way] <= CLEAN_STATE;
+                         end
+                     end
+ 
+                     // On the edge after the grant, selected_store merges a queued head.
+                     // At depth zero this edge acquires the line for the held store to write in IDLE.
+                     if (selected_upgrade && !QUEUED) begin
+-                        metadata[set_idx].frames[way].state <= OWNED_STATE;
++                        line_state[set_idx][way] <= OWNED_STATE;
+                     end
+ 
+                     if (selected_snoop && snoop_share) begin
+-                        metadata[set_idx].frames[way].state <= SHARED;
++                        line_state[set_idx][way] <= SHARED;
+                     end
+ 
+                     if (selected_snoop && snoop_drop) begin
+-                        metadata[set_idx].frames[way].state <= INVALID;
++                        line_state[set_idx][way] <= INVALID;
+                     end
+                 end
+             end
+@@ -1955,7 +1959,7 @@ module dcache #(
+ 
+     // The bypassed snapshot must agree with the installed line on a hit.
+     always @(posedge clk) if (n_rst && cache_access) begin
+-        assert (metadata[addr.idx].frames[hit_way].state != INVALID &&
++        assert (line_state[addr.idx][hit_way] != INVALID &&
+             cache[addr.idx].frames[hit_way].tag == addr.tag)
+         else begin
+             $fatal(1, "Synchronous tag snapshot lost alignment with MEM request");
+@@ -1964,9 +1968,9 @@ module dcache #(
+ 
+     // A store writes only a line this cache owns alone.
+     always @(posedge clk) if (n_rst && store_write) begin
+-        assert (metadata[store_set].frames[store_way].state == EXCLUSIVE ||
+-            metadata[store_set].frames[store_way].state == MODIFIED ||
+-            (upgrade_merge && metadata[store_set].frames[store_way].state == SHARED))
++        assert (line_state[store_set][store_way] == EXCLUSIVE ||
++            line_state[store_set][store_way] == MODIFIED ||
++            (upgrade_merge && line_state[store_set][store_way] == SHARED))
+         else begin
+             $fatal(1, "Store or drain merge into a line without ownership");
+         end
+@@ -1996,7 +2000,7 @@ module dcache #(
+         for (genvar way = 0; way < DWAYS; way++) begin : ways
+             always @(posedge clk) begin
+                 if (n_rst && COHERENCE_PROTOCOL == MSI) begin
+-                    assert (metadata[set_idx].frames[way].state != EXCLUSIVE)
++                    assert (line_state[set_idx][way] != EXCLUSIVE)
+                     else begin
+                         $fatal(1, "MSI cache holds an EXCLUSIVE line in set %0d way %0d", set_idx, way);
+                     end
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7..af46f8d 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -1,5 +1,5 @@
+ uarch = "rtl/packages/core_uarch_pkg.vh"
+-isa = "rv32imac_zicsr_zifencei"
++isa = "rv32imac_zba_zbb_zicond_zicsr_zifencei"
+ name = "base"
+ retirement_stream = true
+ dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml", "../common/component.toml", "../common/register_file/component.toml", "../common/reservation_set/component.toml", "../common/compressed_control/component.toml", "../../memory_primitives/lut_ram/component.toml"]
+@@ -54,10 +54,10 @@ data_cache_instance = "data_cache"
+ [microarchitecture]
+ EVENT_COUNTERS = false
+ PREDICTOR = "bimodal"
+-BHT_INDEX_W = 4
++BHT_INDEX_W = 7
+ BHT_COUNTER_BITS = 2
+-BTB = "untagged"
+-BTB_INDEX_W = 4
++BTB = "pc_tagged"
++BTB_INDEX_W = 7
+ DIV_BITS = 3
+ AMO_ALU_CYCLES = 1
+ RESERVATION_BYTES = 4
+diff --git a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+index bbd00af..4268ae0 100644
+--- a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+@@ -13,6 +13,9 @@ package core_uarch_pkg;
+     parameter bit M_EXTENSION = `PRISM_ISA_M;
+     parameter bit A_EXTENSION = `PRISM_ISA_A;
+     parameter bit C_EXTENSION = `PRISM_ISA_C;
++    localparam bit ZBA_EXTENSION = `PRISM_ISA_ZBA;
++    localparam bit ZBB_EXTENSION = `PRISM_ISA_ZBB;
++    localparam bit ZICOND_EXTENSION = `PRISM_ISA_ZICOND;
+     localparam int REGISTER_COUNT = E_EXTENSION ? 16 : 32;
+     localparam bit EVENT_COUNTERS = `PRISM_CORE_EVENT_COUNTERS;
+     localparam csridx_t CSR_CONTROL_TRANSFERS = 12'hfc0;
+@@ -41,7 +44,9 @@ package core_uarch_pkg;
+     localparam logic [25:0] ISA_EXTENSIONS = 26'(A_EXTENSION) | (26'(C_EXTENSION) << 2) |
+         (E_EXTENSION ? (26'd1 << 4) : (26'd1 << 8)) | (26'(M_EXTENSION) << 12);
+     localparam string ISA_MARCH = {"rv32", E_EXTENSION ? "e" : "i", M_EXTENSION ? "m" : "",
+-        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "", "_zicsr_zifencei"};
++        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "",
++        ZBA_EXTENSION ? "_zba" : "", ZBB_EXTENSION ? "_zbb" : "",
++        ZICOND_EXTENSION ? "_zicond" : "", "_zicsr_zifencei"};
+ 
+     // Low PC bits that instruction alignment keeps zero: 2-byte alignment
+     // with C, 4-byte alignment otherwise.
+@@ -156,6 +161,14 @@ package core_uarch_pkg;
+     ALU_SLTU    = 4'b1011 // Unsigned less-than, returned as 0/1
+   } aluop_t;
+ 
++    // EXT_NONE selects the shared ALU. ROR and RORI share a rotate path.
++    typedef enum logic [4:0] {
++        EXT_NONE, EXT_SH1ADD, EXT_SH2ADD, EXT_SH3ADD, EXT_CZERO_EQZ, EXT_CZERO_NEZ,
++        EXT_ANDN, EXT_ORN, EXT_XNOR, EXT_MIN, EXT_MAX, EXT_MINU, EXT_MAXU,
++        EXT_ROL, EXT_ROR, EXT_ZEXT_H, EXT_CLZ, EXT_CTZ, EXT_CPOP,
++        EXT_SEXT_B, EXT_SEXT_H, EXT_ORC_B, EXT_REV8
++    } integer_extension_t;
++
+   // Zmmul operation, equal to the instruction's funct3[1:0]. LOW returns
+   // product bits [31:0]; the others return bits [63:32] with the named
+   // rs1/rs2 signedness (S = signed, U = unsigned).
+diff --git a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+index e1d7912..1c76d76 100644
+--- a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+@@ -41,6 +41,7 @@ package datapath_packets_pkg;
+ 
+     typedef struct packed {
+         aluop_t op;
++        integer_extension_t extension;
+         logic register_a; // Select rs1 when set, instruction PC when clear.
+         logic immediate_b; // Select decoded immediate when set, rs2 when clear.
+     } alu_control_t;
+diff --git a/source/core_tiles/base/rtl/pipeline/datapath.sv b/source/core_tiles/base/rtl/pipeline/datapath.sv
+index d6dd24f..8352b2c 100644
+--- a/source/core_tiles/base/rtl/pipeline/datapath.sv
++++ b/source/core_tiles/base/rtl/pipeline/datapath.sv
+@@ -1105,7 +1105,140 @@ module datapath #(
+     assign aluif.op = idex_r.control.alu.op;
+     assign aluif.port_a = idex_r.control.alu.register_a ? operand_a : idex_r.instruction.pc;
+     assign aluif.port_b = idex_r.control.alu.immediate_b ? idex_r.imm : operand_b;
+-    assign execute_result.alu_out = aluif.port_out;
++    // Successive halves locate the first set bit. The all-zero input
++    // has a count of 32, one beyond the largest bit index.
++    function automatic word_t leading_zeros(input word_t value);
++        word_t shifted;
++        word_t count;
++        count = '0;
++        shifted = value;
++        for (int size = 16; size > 0; size = size / 2) begin
++            if ((shifted >> (32 - size)) == 0) begin
++                count = count + size;
++                shifted = shifted << size;
++            end
++        end
++        return value == 0 ? 32'd32 : count;
++    endfunction
++
++    function automatic word_t population(input word_t value);
++        logic [7:0][2:0] groups;
++        logic [3:0][3:0] bytes;
++        logic [1:0][4:0] halves;
++        for (int n = 0; n < 8; n++) begin
++            groups[n] = 3'(value[4*n]) + 3'(value[4*n+1]) + 3'(value[4*n+2]) + 3'(value[4*n+3]);
++        end
++        for (int n = 0; n < 4; n++) begin
++            bytes[n] = {1'b0, groups[2*n]} + {1'b0, groups[2*n+1]};
++        end
++        for (int n = 0; n < 2; n++) begin
++            halves[n] = {1'b0, bytes[2*n]} + {1'b0, bytes[2*n+1]};
++        end
++        return word_t'(halves[0]) + word_t'(halves[1]);
++    endfunction
++
++    // Both rotate directions use the same doubled word. Negation in
++    // five bits converts a left distance to a right distance modulo 32.
++    word_t reversed_bits;
++    logic [4:0] rotate_distance;
++    assign rotate_distance = idex_r.control.alu.extension == EXT_ROL ? -operand_b[4:0] : aluif.port_b[4:0];
++    for (genvar bit_index = 0; bit_index < 32; bit_index++) begin : reverse_input
++        assign reversed_bits[bit_index] = operand_a[31-bit_index];
++    end
++
++    always_comb begin : integer_result
++        case (idex_r.control.alu.extension)
++            EXT_SH1ADD: begin
++                execute_result.alu_out = (operand_a << 1) + operand_b;
++            end
++
++            EXT_SH2ADD: begin
++                execute_result.alu_out = (operand_a << 2) + operand_b;
++            end
++
++            EXT_SH3ADD: begin
++                execute_result.alu_out = (operand_a << 3) + operand_b;
++            end
++
++            EXT_CZERO_EQZ: begin
++                execute_result.alu_out = operand_b == 0 ? '0 : operand_a;
++            end
++
++            EXT_CZERO_NEZ: begin
++                execute_result.alu_out = operand_b != 0 ? '0 : operand_a;
++            end
++
++            EXT_ANDN: begin
++                execute_result.alu_out = operand_a & ~operand_b;
++            end
++
++            EXT_ORN: begin
++                execute_result.alu_out = operand_a | ~operand_b;
++            end
++
++            EXT_XNOR: begin
++                execute_result.alu_out = operand_a ^~ operand_b;
++            end
++
++            EXT_MIN: begin
++                execute_result.alu_out = $signed(operand_a) < $signed(operand_b) ? operand_a : operand_b;
++            end
++
++            EXT_MAX: begin
++                execute_result.alu_out = $signed(operand_a) > $signed(operand_b) ? operand_a : operand_b;
++            end
++
++            EXT_MINU: begin
++                execute_result.alu_out = operand_a < operand_b ? operand_a : operand_b;
++            end
++
++            EXT_MAXU: begin
++                execute_result.alu_out = operand_a > operand_b ? operand_a : operand_b;
++            end
++
++            EXT_ROL, EXT_ROR: begin
++                execute_result.alu_out = word_t'({operand_a, operand_a} >> rotate_distance);
++            end
++
++            EXT_ZEXT_H: begin
++                execute_result.alu_out = {16'b0, operand_a[15:0]};
++            end
++
++            EXT_CLZ: begin
++                execute_result.alu_out = leading_zeros(operand_a);
++            end
++
++            EXT_CTZ: begin
++                execute_result.alu_out = leading_zeros(reversed_bits);
++            end
++
++            EXT_CPOP: begin
++                execute_result.alu_out = population(operand_a);
++            end
++
++            EXT_SEXT_B: begin
++                execute_result.alu_out = {{24{operand_a[7]}}, operand_a[7:0]};
++            end
++
++            EXT_SEXT_H: begin
++                execute_result.alu_out = {{16{operand_a[15]}}, operand_a[15:0]};
++            end
++
++            EXT_ORC_B: begin
++                for (int n = 0; n < 4; n++) begin
++                    execute_result.alu_out[8*n +: 8] = {8{|operand_a[8*n +: 8]}};
++                end
++            end
++
++            EXT_REV8: begin
++                execute_result.alu_out = {operand_a[7:0], operand_a[15:8], operand_a[23:16], operand_a[31:24]};
++            end
++
++            default: begin
++                execute_result.alu_out = aluif.port_out;
++            end
++        endcase
++    end
+ 
+     // Zmmul: the product of the forwarded rs1/rs2 values is captured with the
+     // EX/MEM payload, so a held MEM packet keeps its own captured product and
+diff --git a/source/core_tiles/base/rtl/pipeline/units/control.sv b/source/core_tiles/base/rtl/pipeline/units/control.sv
+index 4624055..c7e645b 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/control.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/control.sv
+@@ -88,6 +88,117 @@ module control #(
+                     end
+                 endcase
+ 
++                // OP extensions use the ordinary rs1/rs2 forwarding path.
++                case ({cif.instruction.raw[31:25], cif.instruction.raw[14:12]})
++                    {7'h10, 3'd2}: begin
++                        if (ZBA_EXTENSION) begin
++                            cif.control.alu.extension = EXT_SH1ADD;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h10, 3'd4}: begin
++                        if (ZBA_EXTENSION) begin
++                            cif.control.alu.extension = EXT_SH2ADD;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h10, 3'd6}: begin
++                        if (ZBA_EXTENSION) begin
++                            cif.control.alu.extension = EXT_SH3ADD;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h07, 3'd5}: begin
++                        if (ZICOND_EXTENSION) begin
++                            cif.control.alu.extension = EXT_CZERO_EQZ;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h07, 3'd7}: begin
++                        if (ZICOND_EXTENSION) begin
++                            cif.control.alu.extension = EXT_CZERO_NEZ;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h20, 3'd7}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_ANDN;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h20, 3'd6}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_ORN;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h20, 3'd4}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_XNOR;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h05, 3'd4}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_MIN;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h05, 3'd6}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_MAX;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h05, 3'd5}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_MINU;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h05, 3'd7}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_MAXU;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h30, 3'd1}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_ROL;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h30, 3'd5}: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.extension = EXT_ROR;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    {7'h04, 3'd4}: begin
++                        if (ZBB_EXTENSION && cif.instruction.r.rs2 == '0) begin
++                            cif.control.alu.extension = EXT_ZEXT_H;
++                            illegal_instruction = 1'b0;
++                        end
++                    end
++
++                    default: begin
++                    end
++                endcase
++
+                 // M-extension funct3[2] selects divide versus multiply;
+                 // M_EXTENSION enables the full group.
+                 if (cif.instruction.r.funct7 == MULDIV) begin
+@@ -154,6 +265,54 @@ module control #(
+                         ;
+                     end
+                 endcase
++
++                // RORI encodes its shift in imm[4:0]. Unary operations
++                // use all twelve immediate bits to select the operation.
++                if (ZBB_EXTENSION) begin
++                    case ({cif.instruction.i.imm, cif.instruction.raw[14:12]})
++                        {12'h600, 3'd1}: begin
++                            cif.control.alu.extension = EXT_CLZ;
++                            illegal_instruction = 1'b0;
++                        end
++
++                        {12'h601, 3'd1}: begin
++                            cif.control.alu.extension = EXT_CTZ;
++                            illegal_instruction = 1'b0;
++                        end
++
++                        {12'h602, 3'd1}: begin
++                            cif.control.alu.extension = EXT_CPOP;
++                            illegal_instruction = 1'b0;
++                        end
++
++                        {12'h604, 3'd1}: begin
++                            cif.control.alu.extension = EXT_SEXT_B;
++                            illegal_instruction = 1'b0;
++                        end
++
++                        {12'h605, 3'd1}: begin
++                            cif.control.alu.extension = EXT_SEXT_H;
++                            illegal_instruction = 1'b0;
++                        end
++
++                        {12'h287, 3'd5}: begin
++                            cif.control.alu.extension = EXT_ORC_B;
++                            illegal_instruction = 1'b0;
++                        end
++
++                        {12'h698, 3'd5}: begin
++                            cif.control.alu.extension = EXT_REV8;
++                            illegal_instruction = 1'b0;
++                        end
++
++                        default: begin
++                            if (cif.instruction.raw[31:25] == 7'h30 && cif.instruction.i.funct3 == SRLI_SRAI) begin
++                                cif.control.alu.extension = EXT_ROR;
++                                illegal_instruction = 1'b0;
++                            end
++                        end
++                    endcase
++                end
+             end
+ 
+             LOAD: begin
+diff --git a/source/core_tiles/base/tb/units/control_tb_control_exception.svh b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+index 0c6437b..86a4c94 100644
+--- a/source/core_tiles/base/tb/units/control_tb_control_exception.svh
++++ b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+@@ -91,7 +91,17 @@
+             check(32'h402081b3, 0, 0, 0); // sub x3,x1,x2
+             check(32'h4020d1b3, 0, 0, 0); // sra x3,x1,x2
+             check(32'h402091b3, 1, 8'd2, 32'h402091b3); // sll x3,x1,x2 with funct7 0x20
+-            check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // and x3,x1,x2 with funct7 0x20
++            if (ZBB_EXTENSION) begin
++                check(32'h4020f1b3, 0, 0, 0); // andn x3,x1,x2
++                assert (cif.control.alu.extension == EXT_ANDN && cif.control.read_rs1 &&
++                    cif.control.read_rs2 && cif.control.writeback.write)
++                else begin
++                    $fatal(1, "ANDN must read both operands and write its result");
++                end
++            end
++            else begin
++                check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // andn x3,x1,x2 without Zbb
++            end
+             check(32'h00109193, 0, 0, 0); // slli x3,x1,1
+             check(32'h4010d193, 0, 0, 0); // srai x3,x1,1
+             check(32'h40109193, 1, 8'd2, 32'h40109193); // slli x3,x1,1 with imm[11:5] 0x20
+diff --git a/verification/programs/integer_extensions.S b/verification/programs/integer_extensions.S
+new file mode 100644
+index 0000000..9267037
+--- /dev/null
++++ b/verification/programs/integer_extensions.S
+@@ -0,0 +1,43 @@
++// Compare the RV32 Zba, Zbb and Zicond results with Spike. Each input
++// also sets the rotate distance, including zero and negative multiples of 32.
++.global _start
++_start:
++    la s0, inputs
++    la s1, inputs_end
++loop:
++    lw a0, 0(s0)
++    addi a1, a0, -1
++    sh1add a2, a0, a1
++    sh2add a2, a2, a1
++    sh3add a2, a2, a0
++    czero.eqz a3, a2, a0
++    czero.nez a4, a2, a0
++    andn a2, a0, a1
++    orn a3, a0, a1
++    xnor a4, a2, a3
++    min a2, a0, a1
++    max a3, a0, a1
++    minu a2, a0, a1
++    maxu a3, a0, a1
++    rol a2, a1, a0
++    ror a3, a2, a0
++    rori a4, a3, 31
++    rori a5, a0, 0
++    zext.h a2, a0
++    sext.b a3, a0
++    sext.h a4, a0
++    clz a2, a0
++    ctz a3, a0
++    cpop a4, a0
++    orc.b a5, a0
++    rev8 a5, a5
++    rev8 a5, a0
++    addi s0, s0, 4
++    bne s0, s1, loop
++    csrwi mie, 0
++    wfi
++.balign 4
++inputs:
++    .word 0, 1, -1, 2, 15, 16, 31, 32, -32
++    .word 0x80000000, 0x7fffffff, 0xf0010080, 0x0080ff10, 0x01234567
++inputs_end:

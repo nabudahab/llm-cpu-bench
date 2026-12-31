@@ -1,0 +1,9 @@
+extends = "core.toml"
+name = "fast"
+test_tile = "parallel.toml"
+isa = "rv32imac_zba_zbb_zicond_zicsr_zifencei"
+
+[microarchitecture]
+BHT_INDEX_W = 8
+BTB_INDEX_W = 8
+BTB = "trained"

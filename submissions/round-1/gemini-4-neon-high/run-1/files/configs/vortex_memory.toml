@@ -1,0 +1,4 @@
+# Memory map for the Vortex SoC: 128 KiB RAM, 8 KiB ROM.
+extends = "../source/soc/memory.toml"
+rom_bytes = 8192
+ram_bytes = 131072

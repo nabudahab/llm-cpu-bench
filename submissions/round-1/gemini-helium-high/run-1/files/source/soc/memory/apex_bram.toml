@@ -1,0 +1,15 @@
+name = "apex_bram"
+dependencies = ["../contracts.toml", "../../memory_primitives/block_ram/component.toml", "../../core_tiles/apex/core.toml"]
+files = ["rtl/apex_ram.sv"]
+test_dirs = []
+unit_tests = []
+
+[interfaces]
+memory = "prism_ram64_debug_v3"
+
+[capabilities]
+storage_primitive = "RAMB*"
+
+[entrypoints.component]
+top = "apex_ram"
+files = ["rtl/apex_ram.sv"]

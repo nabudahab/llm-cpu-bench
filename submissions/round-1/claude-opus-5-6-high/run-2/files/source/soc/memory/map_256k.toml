@@ -1,0 +1,3 @@
+# The supplied address map with 256 KiB of RAM, the smallest that line_bram.toml builds.
+extends = "../memory.toml"
+ram_bytes = 262144

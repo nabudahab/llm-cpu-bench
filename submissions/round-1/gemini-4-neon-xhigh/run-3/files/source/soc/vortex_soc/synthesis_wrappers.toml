@@ -1,0 +1,17 @@
+name = "vortex_synthesis_wrappers"
+include_dirs = ["rtl", "../synthesis_wrappers/rtl"]
+
+[entrypoints.tile]
+top = "tile_synthesis_top"
+files = ["rtl/vortex_tile_synthesis_top.sv"]
+
+[entrypoints.cpu]
+top = "cpu_synthesis_top"
+files = ["../synthesis_wrappers/rtl/cpu_synthesis_top.sv"]
+
+[entrypoints.soc]
+top = "synthesis_top"
+files = ["../synthesis_wrappers/rtl/synthesis_top.sv"]
+
+[covered_by]
+synthesis_top = "system_tb"

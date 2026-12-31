@@ -1,0 +1,843 @@
+{
+  "schema_version": 1,
+  "soc": "velocity",
+  "hart_count": 4,
+  "tile": "velocity",
+  "core": "velocity",
+  "isa": "rv32imafdb",
+  "extensions": 4395,
+  "interfaces": {
+    "instruction": "velocity_fetch_v1",
+    "data": "velocity_data_v1",
+    "cache": "velocity_line_v1",
+    "coherent": "velocity_snoop_v1",
+    "report": "prism_retirement_v1"
+  },
+  "harts": [
+    {
+      "hart": 0,
+      "core": "velocity",
+      "march": "rv32imafdb_zicond_zicsr_zifencei",
+      "misa": 1073746219,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    },
+    {
+      "hart": 1,
+      "core": "velocity",
+      "march": "rv32imafdb_zicond_zicsr_zifencei",
+      "misa": 1073746219,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    },
+    {
+      "hart": 2,
+      "core": "velocity",
+      "march": "rv32imafdb_zicond_zicsr_zifencei",
+      "misa": 1073746219,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    },
+    {
+      "hart": 3,
+      "core": "velocity",
+      "march": "rv32imafdb_zicond_zicsr_zifencei",
+      "misa": 1073746219,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    }
+  ],
+  "hardware": {
+    "compiler_abi": "ilp32d",
+    "status": "implemented",
+    "xlen": 32,
+    "privilege_modes": [
+      "m"
+    ],
+    "shared_memory_atomics": true,
+    "interrupt_inputs": [
+      "software",
+      "timer",
+      "external"
+    ],
+    "benchmark_counters": true,
+    "instruction_access_faults": true,
+    "data_access_faults": true,
+    "mmio": "implemented",
+    "validated_execution_contracts": [
+      "prism_ram_upload_v1"
+    ],
+    "validated_timer_wfi_resume": true,
+    "evidence": [
+      "/work/prism/source/core_tiles/velocity/rtl/core_tile.sv",
+      "/work/prism/source/core_tiles/velocity/rtl/velocity_execute.sv",
+      "/work/prism/source/core_tiles/velocity/rtl/velocity_decode.sv",
+      "/work/prism/source/core_tiles/velocity/rtl/velocity_csrs.sv",
+      "/work/prism/source/core_tiles/velocity/rtl/velocity_float.sv",
+      "/work/prism/source/core_tiles/velocity/rtl/velocity_fregs.sv",
+      "/work/prism/source/caches/velocity/data/rtl/velocity_dcache.sv",
+      "/work/prism/source/memory_fabrics/velocity/rtl/velocity_bus.sv"
+    ],
+    "limitations": [
+      "The paired issue pipeline has no scalar Prism retirement stream."
+    ],
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "b",
+      "zicond",
+      "zicsr",
+      "zifencei",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zba",
+      "zbb",
+      "zbs"
+    ],
+    "custom_extensions": [],
+    "compiler_march": "rv32imafdb_zicond_zicsr_zifencei",
+    "native_march": "rv32imafdb_zicond_zicsr_zifencei",
+    "reservation_bytes": 4
+  },
+  "compiler": {
+    "march": "rv32imafdb_zicond_zicsr_zifencei",
+    "abi": "ilp32d"
+  },
+  "capability_evidence": "source review across all tiles; per-slot hardware and cache capabilities are in tiles",
+  "runtime": {
+    "name": "ram_app",
+    "stack_bytes": 2048,
+    "linker": "/work/prism/boot/linker.ld",
+    "required_native_extensions": [],
+    "emulated_extensions": [],
+    "application_abi": "prism_ram_app_v4",
+    "sources": [
+      "/work/prism/boot/image.S",
+      "/work/prism/boot/irq.c"
+    ],
+    "headers": [
+      "/work/prism/boot/image.h",
+      "/work/prism/boot/trap.h",
+      "/work/prism/firmware/include/trap_causes.h"
+    ],
+    "profile": "/work/prism/boot/runtime.toml"
+  },
+  "execution": {
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "b",
+      "zicond",
+      "zicsr",
+      "zifencei",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zba",
+      "zbb",
+      "zbs"
+    ],
+    "status": "implemented"
+  },
+  "reference_simulator_isa": "rv32imafdb_zicond_zicsr_zifencei",
+  "peripherals": [
+    {
+      "name": "uart",
+      "component": "uart",
+      "base": 1073872896,
+      "bytes": 24,
+      "interrupt": "uart"
+    },
+    {
+      "name": "gpio_a",
+      "component": "gpio",
+      "base": 1073807360,
+      "bytes": 40,
+      "interrupt": "gpio_a"
+    },
+    {
+      "name": "pwm",
+      "component": "pwm",
+      "base": 1074069504,
+      "bytes": 128,
+      "interrupt": "pwm"
+    },
+    {
+      "name": "spi",
+      "component": "spi",
+      "base": 1073938432,
+      "bytes": 60,
+      "interrupt": "spi"
+    },
+    {
+      "name": "irq",
+      "component": "irq",
+      "base": 1073750016,
+      "bytes": 384
+    },
+    {
+      "name": "timer",
+      "component": "timer",
+      "base": 1073745920,
+      "bytes": 16,
+      "interrupt": "timer"
+    },
+    {
+      "name": "gpio_b",
+      "component": "gpio",
+      "base": 1073811456,
+      "bytes": 40,
+      "interrupt": "gpio_b"
+    }
+  ],
+  "memory_map": {
+    "schema_version": 1,
+    "source": "source/soc/velocity.toml",
+    "hart_count": 4,
+    "storage": {
+      "rom": {
+        "base": 0,
+        "bytes": 4096,
+        "reserved_bytes": 65536
+      },
+      "ram": {
+        "base": 2147483648,
+        "bytes": 262144,
+        "reserved_bytes": 536870912
+      }
+    },
+    "mmio": {
+      "base": 1073741824,
+      "bytes": 268435456,
+      "peripheral_stride": 4096,
+      "regions": {
+        "sysctrl": {
+          "base": 1073741824,
+          "bytes": 4096
+        },
+        "timer": {
+          "base": 1073745920,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/timer/component.toml"
+        },
+        "irq": {
+          "base": 1073750016,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/interrupt_controller/component.toml"
+        },
+        "gpio_a": {
+          "base": 1073807360,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/gpio/component.toml"
+        },
+        "gpio_b": {
+          "base": 1073811456,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/gpio/component.toml"
+        },
+        "uart": {
+          "base": 1073872896,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/uart/component.toml"
+        },
+        "spi": {
+          "base": 1073938432,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/spi/component.toml"
+        },
+        "i2c": {
+          "base": 1074003968,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/i2c/component.toml"
+        },
+        "pwm": {
+          "base": 1074069504,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/pwm/component.toml"
+        },
+        "watchdog": {
+          "base": 1074135040,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/watchdog/component.toml"
+        },
+        "adc": {
+          "base": 1074200576,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/adc/component.toml"
+        },
+        "dma": {
+          "base": 1074266112,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/dma/component.toml"
+        },
+        "accelerator_0": {
+          "base": 1074790400,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 0 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_1": {
+          "base": 1074794496,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 1 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_2": {
+          "base": 1074798592,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 2 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_3": {
+          "base": 1074802688,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 3 command/control reservation; hardware and register contract are undefined."
+        }
+      }
+    },
+    "interrupts": {
+      "gpio_a": 0,
+      "gpio_b": 1,
+      "uart": 2,
+      "spi": 3,
+      "pwm": 4,
+      "i2c": 5,
+      "watchdog": 6,
+      "adc": 7,
+      "dma": 8,
+      "accelerator_0": 16,
+      "accelerator_1": 17,
+      "accelerator_2": 18,
+      "accelerator_3": 19
+    },
+    "dma_requests": {
+      "uart_tx": 1,
+      "uart_rx": 2,
+      "spi_tx": 3,
+      "spi_rx": 4,
+      "i2c_tx": 5,
+      "i2c_rx": 6,
+      "adc_sample": 7
+    },
+    "exempt": {
+      "gpio_a": {
+        "bit": 0,
+        "region": "gpio_a"
+      },
+      "gpio_b": {
+        "bit": 1,
+        "region": "gpio_b"
+      },
+      "uart": {
+        "bit": 2,
+        "region": "uart"
+      },
+      "spi": {
+        "bit": 3,
+        "region": "spi"
+      },
+      "pwm": {
+        "bit": 4,
+        "region": "pwm"
+      },
+      "i2c": {
+        "bit": 5,
+        "region": "i2c"
+      },
+      "adc": {
+        "bit": 7,
+        "region": "adc"
+      },
+      "timer": {
+        "bit": 9,
+        "region": "timer"
+      }
+    },
+    "mmio_semantics": "address reservations; device presence is not declared by this map"
+  },
+  "artifacts": {
+    "header": "/work/prism/build/objects/velocity-bc904bedaf/tile-array/generated/prism_memory_map.h",
+    "harts_header": "/work/prism/build/objects/velocity-bc904bedaf/tile-array/generated/prism_harts.h",
+    "linker_regions": "/work/prism/build/objects/velocity-bc904bedaf/tile-array/generated/memory.ld",
+    "runtime_linker": "/work/prism/build/objects/velocity-bc904bedaf/tile-array/generated/runtime.ld"
+  },
+  "limitations": [
+    "MMIO map entries describe reservations; the peripherals list identifies installed controllers.",
+    "Boot-service compatibility is separate and is not established by compiler ISA selection.",
+    "Runtime startup, section placement, libraries and compiler overrides belong to the firmware project.",
+    "All harts share a reset vector; only hart 0 enters main. Secondary harts run software_irq_handler on MSIP.",
+    "Timer and external interrupt levels reach every hart; firmware controls their per-hart enables."
+  ],
+  "tiles": [
+    {
+      "slot": 0,
+      "hart_id": 0,
+      "tile": "/work/prism/source/core_tiles/velocity/tile.toml",
+      "core": "/work/prism/source/core_tiles/velocity/core.toml",
+      "core_name": "velocity",
+      "isa": "rv32imafdb",
+      "extensions": 4395,
+      "data_cache": "/work/prism/source/caches/velocity/data/component.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_decode.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_execute.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_divider.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_csrs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float_fast.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_madd.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_root_divide.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_round.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_fregs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_predictor.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/core_tile.sv",
+        "/work/prism/source/caches/velocity/instruction/rtl/velocity_icache.sv",
+        "/work/prism/source/caches/velocity/data/rtl/velocity_dcache.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "privilege_modes": [
+          "m"
+        ],
+        "shared_memory_atomics": true,
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "benchmark_counters": true,
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "validated_timer_wfi_resume": true,
+        "evidence": [
+          "rtl/core_tile.sv",
+          "rtl/velocity_execute.sv",
+          "rtl/velocity_decode.sv",
+          "rtl/velocity_csrs.sv",
+          "rtl/velocity_float.sv",
+          "rtl/velocity_fregs.sv",
+          "../../caches/velocity/data/rtl/velocity_dcache.sv",
+          "../../memory_fabrics/velocity/rtl/velocity_bus.sv"
+        ],
+        "limitations": [
+          "The paired issue pipeline has no scalar Prism retirement stream."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "native_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "dirty_peer_supply": true,
+        "evidence": [
+          "rtl/velocity_dcache.sv",
+          "tb/velocity_dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "velocity_snoop_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    },
+    {
+      "slot": 1,
+      "hart_id": 1,
+      "tile": "/work/prism/source/core_tiles/velocity/tile.toml",
+      "core": "/work/prism/source/core_tiles/velocity/core.toml",
+      "core_name": "velocity",
+      "isa": "rv32imafdb",
+      "extensions": 4395,
+      "data_cache": "/work/prism/source/caches/velocity/data/component.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_decode.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_execute.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_divider.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_csrs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float_fast.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_madd.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_root_divide.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_round.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_fregs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_predictor.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/core_tile.sv",
+        "/work/prism/source/caches/velocity/instruction/rtl/velocity_icache.sv",
+        "/work/prism/source/caches/velocity/data/rtl/velocity_dcache.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "privilege_modes": [
+          "m"
+        ],
+        "shared_memory_atomics": true,
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "benchmark_counters": true,
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "validated_timer_wfi_resume": true,
+        "evidence": [
+          "rtl/core_tile.sv",
+          "rtl/velocity_execute.sv",
+          "rtl/velocity_decode.sv",
+          "rtl/velocity_csrs.sv",
+          "rtl/velocity_float.sv",
+          "rtl/velocity_fregs.sv",
+          "../../caches/velocity/data/rtl/velocity_dcache.sv",
+          "../../memory_fabrics/velocity/rtl/velocity_bus.sv"
+        ],
+        "limitations": [
+          "The paired issue pipeline has no scalar Prism retirement stream."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "native_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "dirty_peer_supply": true,
+        "evidence": [
+          "rtl/velocity_dcache.sv",
+          "tb/velocity_dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "velocity_snoop_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    },
+    {
+      "slot": 2,
+      "hart_id": 2,
+      "tile": "/work/prism/source/core_tiles/velocity/tile.toml",
+      "core": "/work/prism/source/core_tiles/velocity/core.toml",
+      "core_name": "velocity",
+      "isa": "rv32imafdb",
+      "extensions": 4395,
+      "data_cache": "/work/prism/source/caches/velocity/data/component.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_decode.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_execute.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_divider.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_csrs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float_fast.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_madd.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_root_divide.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_round.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_fregs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_predictor.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/core_tile.sv",
+        "/work/prism/source/caches/velocity/instruction/rtl/velocity_icache.sv",
+        "/work/prism/source/caches/velocity/data/rtl/velocity_dcache.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "privilege_modes": [
+          "m"
+        ],
+        "shared_memory_atomics": true,
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "benchmark_counters": true,
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "validated_timer_wfi_resume": true,
+        "evidence": [
+          "rtl/core_tile.sv",
+          "rtl/velocity_execute.sv",
+          "rtl/velocity_decode.sv",
+          "rtl/velocity_csrs.sv",
+          "rtl/velocity_float.sv",
+          "rtl/velocity_fregs.sv",
+          "../../caches/velocity/data/rtl/velocity_dcache.sv",
+          "../../memory_fabrics/velocity/rtl/velocity_bus.sv"
+        ],
+        "limitations": [
+          "The paired issue pipeline has no scalar Prism retirement stream."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "native_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "dirty_peer_supply": true,
+        "evidence": [
+          "rtl/velocity_dcache.sv",
+          "tb/velocity_dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "velocity_snoop_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    },
+    {
+      "slot": 3,
+      "hart_id": 3,
+      "tile": "/work/prism/source/core_tiles/velocity/tile.toml",
+      "core": "/work/prism/source/core_tiles/velocity/core.toml",
+      "core_name": "velocity",
+      "isa": "rv32imafdb",
+      "extensions": 4395,
+      "data_cache": "/work/prism/source/caches/velocity/data/component.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_decode.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_execute.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_divider.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_csrs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float_fast.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_madd.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_root_divide.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_round.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_float.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_fregs.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/velocity_predictor.sv",
+        "/work/prism/source/core_tiles/velocity/rtl/core_tile.sv",
+        "/work/prism/source/caches/velocity/instruction/rtl/velocity_icache.sv",
+        "/work/prism/source/caches/velocity/data/rtl/velocity_dcache.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "privilege_modes": [
+          "m"
+        ],
+        "shared_memory_atomics": true,
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "benchmark_counters": true,
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "validated_timer_wfi_resume": true,
+        "evidence": [
+          "rtl/core_tile.sv",
+          "rtl/velocity_execute.sv",
+          "rtl/velocity_decode.sv",
+          "rtl/velocity_csrs.sv",
+          "rtl/velocity_float.sv",
+          "rtl/velocity_fregs.sv",
+          "../../caches/velocity/data/rtl/velocity_dcache.sv",
+          "../../memory_fabrics/velocity/rtl/velocity_bus.sv"
+        ],
+        "limitations": [
+          "The paired issue pipeline has no scalar Prism retirement stream."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "native_march": "rv32imafdb_zicond_zicsr_zifencei",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "dirty_peer_supply": true,
+        "evidence": [
+          "rtl/velocity_dcache.sv",
+          "tb/velocity_dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "velocity_snoop_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    }
+  ],
+  "cores": [
+    "velocity",
+    "velocity",
+    "velocity",
+    "velocity"
+  ]
+}

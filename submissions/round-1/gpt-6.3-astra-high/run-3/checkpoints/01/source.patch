@@ -1,0 +1,632 @@
+diff --git a/configs/bench.toml b/configs/bench.toml
+new file mode 100644
+index 0000000..31b1f41
+--- /dev/null
++++ b/configs/bench.toml
+@@ -0,0 +1,11 @@
++extends = "duo.toml"
++name = "bench"
++num_tiles = 4
++tile = "../source/core_tiles/base/parallel.toml"
++fabric = "../source/memory_fabrics/parallel/fabric.toml"
++memory = "../source/soc/bench_memory.toml"
++target_clock_mhz = 100
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/bench_system.toml b/configs/bench_system.toml
+new file mode 100644
+index 0000000..7bda00b
+--- /dev/null
++++ b/configs/bench_system.toml
+@@ -0,0 +1,32 @@
++name = "bench_system"
++
++[clocks] # Frequencies in MHz.
++cpu = 125
++peripheral = 100 # Peripheral register and serial clock.
++
++[socs.mcu] # Instance name used in pin connections.
++manifest = "bench.toml"
++clock = "cpu"
++peripheral_clock = "peripheral"
++
++[board]
++platform = "nexys_video"
++
++[board.pins] # Resource name on the left; SoC signal on the right.
++buttons = { input = "mcu.gpio_b_in", width = 5 }
++switches_b = { resource = "switches", bit = 5, source_bit = 5, width = 3, input = "mcu.gpio_b_in" }
++jc = { output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe", width = 8 }
++uart_rx = { input = "mcu.uart_rx" } # J13 USB-UART into the SoC.
++uart_tx = { output = "mcu.uart_tx" } # SoC UART out through J13.
++leds = { output = "mcu.gpio_out" } # GPIO A output n drives LED n.
++switches = { input = "mcu.gpio_in" } # GPIO A input n reads switch n.
++sck = { resource = "ja", bit = 0, output = "mcu.spi_sck" } # SPI and QSPI on Pmod JA.
++cs = { resource = "ja", bit = 1, output = "mcu.spi_cs_n" }
++mosi = { resource = "ja", bit = 2, output = "mcu.spi_mosi" }
++miso = { resource = "ja", bit = 3, input = "mcu.spi_miso" }
++dq = { resource = "ja", bit = 4, input = "mcu.qspi_dq_in", output = "mcu.qspi_dq_out", enable = "mcu.qspi_dq_oe" }
++jb = { output = "mcu.pwm_out", enable = "mcu.pwm_oe", width = 8 } # PWM channels 0-7 on Pmod JB.
++
++[board.spi."mcu.spi"] # Return timing for SPI inputs on JA.
++min_divider = 4
++input_delay_ns = 5 # Device clock-to-data delay plus SCK and data trace delays.
+diff --git a/source/caches/instruction/component.toml b/source/caches/instruction/component.toml
+index e7d90c9..284490e 100644
+--- a/source/caches/instruction/component.toml
++++ b/source/caches/instruction/component.toml
+@@ -13,9 +13,9 @@ instruction = "prism_core_instruction_v1"
+ 
+ [microarchitecture]
+ REPLACEMENT_POLICY = "TREE_PLRU"
+-IIDX_W = 4
++IIDX_W = 9
+ IWAYS = 1
+-ILINE_BYTES = 8
++ILINE_BYTES = 16
+ 
+ [microarchitecture_options.REPLACEMENT_POLICY]
+ values = ["TREE_PLRU", "LRU", "FIFO", "RANDOM"]
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7..1266685 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -1,5 +1,5 @@
+ uarch = "rtl/packages/core_uarch_pkg.vh"
+-isa = "rv32imac_zicsr_zifencei"
++isa = "rv32ima_zicsr_zifencei"
+ name = "base"
+ retirement_stream = true
+ dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml", "../common/component.toml", "../common/register_file/component.toml", "../common/reservation_set/component.toml", "../common/compressed_control/component.toml", "../../memory_primitives/lut_ram/component.toml"]
+@@ -54,10 +54,10 @@ data_cache_instance = "data_cache"
+ [microarchitecture]
+ EVENT_COUNTERS = false
+ PREDICTOR = "bimodal"
+-BHT_INDEX_W = 4
++BHT_INDEX_W = 6
+ BHT_COUNTER_BITS = 2
+ BTB = "untagged"
+-BTB_INDEX_W = 4
++BTB_INDEX_W = 6
+ DIV_BITS = 3
+ AMO_ALU_CYCLES = 1
+ RESERVATION_BYTES = 4
+diff --git a/source/core_tiles/base/parallel.toml b/source/core_tiles/base/parallel.toml
+new file mode 100644
+index 0000000..820b9fd
+--- /dev/null
++++ b/source/core_tiles/base/parallel.toml
+@@ -0,0 +1,10 @@
++name = "parallel"
++core = "core.toml"
++instruction_cache = "../../caches/instruction/component.toml"
++data_cache = "../../caches/uncached/component.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1
+diff --git a/source/memory_fabrics/parallel/fabric.toml b/source/memory_fabrics/parallel/fabric.toml
+new file mode 100644
+index 0000000..cc3a6cb
+--- /dev/null
++++ b/source/memory_fabrics/parallel/fabric.toml
+@@ -0,0 +1,31 @@
++name = "parallel"
++dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
++verification = "../atomic_snoop/checks/stateful.toml"
++include_dirs = ["rtl", "../atomic_snoop/rtl"]
++files = ["rtl/parallel_bus.sv"]
++
++[interfaces]
++cache = "prism_cache_fabric_v1"
++memory = "prism_blocking_memory_v2"
++coherent = "prism_coherent_bus_v1"
++
++[integration]
++tile_array = true
++tile_count_parameter = "NUM_TILES"
++
++[microarchitecture]
++PARALLEL_RAM = 1
++
++[microarchitecture_options.PARALLEL_RAM]
++values = [1]
++
++[entrypoints.fabric]
++top = "parallel_bus"
++files = ["rtl/parallel_bus.sv"]
++
++[capabilities]
++parameterized_tiles = true
++arbitration = "round_robin"
++coherent_line_bytes = 8
++uncached_byte_masks = true
++evidence = ["rtl/parallel_bus.sv"]
+diff --git a/source/memory_fabrics/parallel/rtl/parallel_bus.sv b/source/memory_fabrics/parallel/rtl/parallel_bus.sv
+new file mode 100644
+index 0000000..f6e6276
+--- /dev/null
++++ b/source/memory_fabrics/parallel/rtl/parallel_bus.sv
+@@ -0,0 +1,216 @@
++`include "cache_fabric_if.vh"
++`include "coherent_bus_if.vh"
++`include "memory_port_if.vh"
++`include "memory_map_pkg.vh"
++
++// NUM_TILES nonallocating data ports share one masked writer and each get a
++// synchronous RAM reader. Fetches and non-RAM data use the blocking port.
++// All channels share clk. Asynchronous active-low n_rst cancels pending work.
++// A store completes at arbitration. A load samples RAM on its first eligible
++// edge and completes one cycle later. Within an edge, loads precede the store.
++// Lock requests compete with stores and reserve the writer until release.
++module parallel_bus #(
++    parameter int NUM_TILES = 4
++) (
++    input logic clk,
++    input logic n_rst,
++    cache_fabric_if.fabric cache_bus[NUM_TILES],
++    coherent_bus_if.bus coherent[NUM_TILES],
++    memory_port_if.requester ramif
++);
++    import memory_bus_pkg::*;
++    import coherence_pkg::*;
++    import memory_map_pkg::*;
++    import riscv_pkg::*;
++
++    typedef logic [NUM_TILES-1:0] ports_t;
++    ports_t stores;
++    ports_t locks;
++    ports_t locked;
++    ports_t contenders;
++    ports_t grant;
++    ports_t winner;
++    ports_t priority_mask;
++    ports_t read_done;
++    ports_t peripherals;
++    ports_t fetches;
++    ports_t slow_owner;
++    ports_t slow_priority;
++    ports_t slow_grant;
++    logic fetching;
++    word_t [NUM_TILES-1:0] addresses;
++    word_t [NUM_TILES-1:0] pcs;
++    beat_t [NUM_TILES-1:0] payloads;
++    byte_mask_t [NUM_TILES-1:0] masks;
++
++    // The mask selects slots above the last winner. Wrap only if none ask.
++    function automatic ports_t arbitrate(input ports_t requests, input ports_t mask);
++        ports_t preferred;
++        preferred = requests & mask;
++        if (|preferred) begin
++            return preferred & -preferred;
++        end
++        return requests & -requests;
++    endfunction
++
++    function automatic ports_t following(input ports_t selected);
++        return ~(selected | (selected - 1'b1));
++    endfunction
++
++    assign contenders = stores | locks;
++    assign grant = (|locked) ? locked : arbitrate(contenders, priority_mask);
++    assign winner = grant & stores;
++
++    // A requester drops lock after the write or a failed reservation check.
++    // Leave the next turn to waiting peers, including other lock requests.
++    always_ff @(posedge clk or negedge n_rst) begin
++        if (!n_rst) begin
++            locked <= '0;
++            priority_mask <= '1;
++        end
++        else begin
++            locked <= grant & locks;
++            if (|grant) begin
++                priority_mask <= following(grant);
++            end
++        end
++    end
++
++    word_t write_address;
++    beat_t write_data;
++    byte_mask_t write_mask;
++    ports_t write_owner;
++    word_t broadcast_address;
++    beat_t bypass_data;
++
++    always_comb begin
++        write_address = '0;
++        write_data = '0;
++        write_mask = '0;
++        for (int i = 0; i < NUM_TILES; i++) begin
++            if (winner[i]) begin
++                write_address |= addresses[i];
++                write_data |= payloads[i];
++                write_mask |= masks[i];
++            end
++        end
++    end
++
++    // The physical write follows the grant by one edge. Notify peers on
++    // that edge so a simultaneous LR (ordered before this store) reserves
++    // first and then observes the invalidation through uncached_data.
++    always_ff @(posedge clk or negedge n_rst) begin
++        if (!n_rst) begin
++            ramif.store_mask <= '0;
++            write_owner <= '0;
++        end
++        else begin
++            ramif.store_mask <= write_mask;
++            write_owner <= winner;
++        end
++    end
++
++    always_ff @(posedge clk) begin
++        ramif.store_address <= write_address - RAM_BASE;
++        ramif.store_data <= write_data;
++        broadcast_address <= write_address;
++        bypass_data <= ramif.store_data;
++    end
++
++    // A separate round robin captures one slow request. Within a tile the
++    // data channel goes first. The tile holds both requests until completion.
++    assign slow_grant = arbitrate(peripherals | fetches, slow_priority);
++    assign ramif.valid = |slow_owner;
++    always_ff @(posedge clk or negedge n_rst) begin
++        if (!n_rst) begin
++            slow_owner <= '0;
++            slow_priority <= '1;
++            fetching <= 1'b0;
++            ramif.operation <= MEMORY_INVALID;
++            ramif.address <= '0;
++            ramif.byte_enable <= '0;
++            ramif.write_data <= '0;
++        end
++        else if (ramif.valid) begin
++            if (ramif.complete) begin
++                slow_owner <= '0;
++            end
++        end
++        else if (|slow_grant) begin
++            slow_owner <= slow_grant;
++            slow_priority <= following(slow_grant);
++            for (int i = 0; i < NUM_TILES; i++) begin
++                if (slow_grant[i]) begin
++                    fetching <= !peripherals[i];
++                    ramif.write_data <= payloads[i];
++                    if (peripherals[i]) begin
++                        ramif.operation <= writes[i] ? MEMORY_WRITE : MEMORY_READ;
++                        ramif.address <= addresses[i];
++                        ramif.byte_enable <= masks[i];
++                    end
++                    else begin
++                        ramif.operation <= MEMORY_FETCH;
++                        ramif.address <= pcs[i];
++                        ramif.byte_enable <= '1;
++                    end
++                end
++            end
++        end
++    end
++
++    ports_t writes;
++    for (genvar i = 0; i < NUM_TILES; i++) begin : clients
++        logic installed;
++        logic load;
++        logic slow_done;
++        byte_mask_t forward_mask;
++        beat_t forwarded;
++
++        assign pcs[i] = cache_bus[i].instruction_address;
++        assign fetches[i] = cache_bus[i].instruction_read;
++        assign addresses[i] = cache_bus[i].data_address;
++        assign writes[i] = cache_bus[i].data_write;
++        assign payloads[i] = cache_bus[i].data_write_data;
++        assign masks[i] = cache_bus[i].data_mask;
++        assign installed = is_reservable(addresses[i]);
++        assign peripherals[i] = !installed && (cache_bus[i].data_read || writes[i]);
++        assign stores[i] = installed && writes[i];
++        assign locks[i] = coherent[i].lock;
++        assign load = installed && cache_bus[i].data_read && !read_done[i] &&
++            (!(|locked) || locked[i]);
++        assign ramif.load_address[i] = addresses[i] - RAM_BASE;
++
++        always_ff @(posedge clk or negedge n_rst) begin
++            if (!n_rst) begin
++                read_done[i] <= 1'b0;
++            end
++            else begin
++                read_done[i] <= load;
++            end
++        end
++
++        // Read-first RAM returns the old bytes on a collision. The store
++        // granted on the preceding edge is already visible to this load.
++        always_ff @(posedge clk) begin
++            forward_mask <= addresses[i] == broadcast_address ? ramif.store_mask : '0;
++        end
++        for (genvar lane = 0; lane < BEAT_BYTES; lane++) begin : lanes
++            assign forwarded[lane*8 +: 8] = forward_mask[lane] ?
++                bypass_data[lane*8 +: 8] : ramif.loads[i][lane*8 +: 8];
++        end
++
++        assign slow_done = slow_owner[i] && ramif.complete;
++        assign cache_bus[i].instruction_wait = !(slow_done && fetching);
++        assign cache_bus[i].instruction_error = ramif.error;
++        assign cache_bus[i].instruction_data = ramif.read_data;
++        assign cache_bus[i].data_wait = !(winner[i] || read_done[i] || (slow_done && !fetching));
++        assign cache_bus[i].data_read_data = read_done[i] ? forwarded : ramif.read_data;
++        assign cache_bus[i].data_error = slow_done && !fetching && ramif.error;
++
++        assign coherent[i].shared = 1'b0;
++        assign coherent[i].upgrade_wait = 1'b1;
++        assign coherent[i].lock_wait = !locked[i];
++        assign coherent[i].snoop_command = (|write_owner) && !write_owner[i] ? SNOOP_INVALIDATE : SNOOP_NONE;
++        assign coherent[i].snoop_address = broadcast_address;
++    end
++endmodule
+diff --git a/source/soc/bench_memory.toml b/source/soc/bench_memory.toml
+new file mode 100644
+index 0000000..f19990c
+--- /dev/null
++++ b/source/soc/bench_memory.toml
+@@ -0,0 +1,80 @@
++# Key reference: docs/manifests.md.
++# Address/capacity input for RTL, linker regions, software headers and images.
++# *_bytes is installed storage; *_reserved_bytes is the decoded address window.
++rom_base = 0x00000000
++rom_bytes = 4096
++rom_reserved_bytes = 0x10000
++ram_base = 0x80000000
++ram_bytes = 131072
++ram_reserved_bytes = 0x20000000
++
++# External-controller source bit indices; claim/completion ID = source + 1.
++# SoC peripheral interrupt bindings select which sources drive these bits.
++[interrupts]
++gpio_a = 0
++gpio_b = 1
++uart = 2
++spi = 3
++pwm = 4
++i2c = 5
++watchdog = 6
++adc = 7
++dma = 8
++# WIP aggregated completion/error identities; see docs/roadmap.md.
++accelerator_0 = 16
++accelerator_1 = 17
++accelerator_2 = 18
++accelerator_3 = 19
++
++# DMA request numbers, the values of a channel's CONTROL.REQUEST; 0 means unpaced.
++# SoC peripheral dma_requests bindings select which outputs drive these lines.
++[dma_requests]
++uart_tx = 1
++uart_rx = 2
++spi_tx = 3
++spi_rx = 4
++i2c_tx = 5
++i2c_rx = 6
++adc_sample = 7
++
++# Each identity names one block at region + offset (default zero).
++# A set EXEMPT bit preserves device state across a watchdog reset.
++[exempt]
++gpio_a = { bit = 0, region = "gpio_a" }
++gpio_b = { bit = 1, region = "gpio_b" }
++uart = { bit = 2, region = "uart" }
++spi = { bit = 3, region = "spi" }
++pwm = { bit = 4, region = "pwm" }
++i2c = { bit = 5, region = "i2c" }
++adc = { bit = 7, region = "adc" }
++timer = { bit = 9, region = "timer" }
++
++[mmio]
++base = 0x40000000
++bytes = 0x10000000
++peripheral_stride = 0x1000
++
++# Address reservations supply BASE/BYTES and optional register-layout exports.
++# SoC [peripherals] entries install devices within these ranges.
++[mmio.regions]
++sysctrl = { base = 0x40000000, bytes = 0x1000 }
++timer = { base = 0x40001000, bytes = 0x1000, registers = "peripherals/timer/component.toml" }
++irq = { base = 0x40002000, bytes = 0x1000, registers = "peripherals/interrupt_controller/component.toml" }
++gpio_a = { base = 0x40010000, bytes = 0x1000, registers = "peripherals/gpio/component.toml" }
++# Both GPIO banks use the same software register type.
++gpio_b = { base = 0x40011000, bytes = 0x1000, registers = "peripherals/gpio/component.toml" }
++uart = { base = 0x40020000, bytes = 0x1000, registers = "peripherals/uart/component.toml" }
++spi = { base = 0x40030000, bytes = 0x1000, registers = "peripherals/spi/component.toml" }
++i2c = { base = 0x40040000, bytes = 0x1000, registers = "peripherals/i2c/component.toml" }
++pwm = { base = 0x40050000, bytes = 0x1000, registers = "peripherals/pwm/component.toml" }
++
++watchdog = { base = 0x40060000, bytes = 0x1000, registers = "peripherals/watchdog/component.toml" }
++adc = { base = 0x40070000, bytes = 0x1000, registers = "peripherals/adc/component.toml" }
++dma = { base = 0x40080000, bytes = 0x1000, registers = "peripherals/dma/component.toml" }
++
++# WIP command/control reservations; see docs/roadmap.md for the accelerator concept.
++# These slots reserve addresses without installing devices or defining registers.
++accelerator_0 = { base = 0x40100000, bytes = 0x1000, status = "WIP", description = "Accelerator slot 0 command/control reservation; hardware and register contract are undefined." }
++accelerator_1 = { base = 0x40101000, bytes = 0x1000, status = "WIP", description = "Accelerator slot 1 command/control reservation; hardware and register contract are undefined." }
++accelerator_2 = { base = 0x40102000, bytes = 0x1000, status = "WIP", description = "Accelerator slot 2 command/control reservation; hardware and register contract are undefined." }
++accelerator_3 = { base = 0x40103000, bytes = 0x1000, status = "WIP", description = "Accelerator slot 3 command/control reservation; hardware and register contract are undefined." }
+diff --git a/source/soc/interfaces/memory_port_if.vh b/source/soc/interfaces/memory_port_if.vh
+index b2fe6ac..f5af2f3 100644
+--- a/source/soc/interfaces/memory_port_if.vh
++++ b/source/soc/interfaces/memory_port_if.vh
+@@ -14,7 +14,16 @@
+ // beat, including consecutive requests with identical fields.
+ // During reset the requester holds valid low. Reset may discard a response
+ // after a target side effect. Forward progress requires target completion.
+-interface memory_port_if;
++// With READERS > 0, the parallel RAM fabric also drives one physical beat
++// address per load port and one shared write. All use byte offsets into RAM.
++// Each rising edge samples every read and commits store_mask lanes. loads
++// returns the pre-write beats in the following cycle. The fabric forwards
++// overlapping bytes and drives store_mask low in reset. Keep the blocking
++// port read-only on RAM while the parallel writer runs.
++interface memory_port_if #(
++    parameter int READERS = 0,
++    localparam int PORTS = READERS > 0 ? READERS : 1
++);
+     import memory_bus_pkg::*;
+     import riscv_pkg::*;
+ 
+@@ -27,12 +36,22 @@ interface memory_port_if;
+     logic error;
+     beat_t read_data;
+ 
++    word_t [PORTS-1:0] load_address;
++    beat_t [PORTS-1:0] loads;
++    byte_mask_t store_mask;
++    word_t store_address;
++    beat_t store_data;
++
+     modport requester (
++        output load_address, store_mask, store_address, store_data,
++        input loads,
+         output valid, operation, address, byte_enable, write_data,
+         input complete, error, read_data
+     );
+ 
+     modport target (
++        input load_address, store_mask, store_address, store_data,
++        output loads,
+         input valid, operation, address, byte_enable, write_data,
+         output complete, error, read_data
+     );
+diff --git a/source/soc/memory/rtl/ram.sv b/source/soc/memory/rtl/ram.sv
+index bdb56b2..0e4e8a2 100644
+--- a/source/soc/memory/rtl/ram.sv
++++ b/source/soc/memory/rtl/ram.sv
+@@ -3,6 +3,8 @@
+ `include "soc_config_pkg.vh"
+ `include "memory_port_if.vh"
+ 
++// READERS adds independent synchronous loads and a shared masked store
++// alongside the blocking port. See memory_port_if.vh for collision ordering.
+ // One-command synchronous RAM target (memory_port_if.vh) with a 32-bit physical
+ // debug port. The memory map supplies RAM_BYTES. The first clk edge seeing a
+ // valid request while idle captures it. With LAT in 1..16, a read completes LAT
+@@ -32,6 +34,7 @@ module ram (
+     import memory_bus_pkg::*;
+ 
+     // BAD fills read_data outside a successful response.
++    parameter int READERS = 0;
+     parameter BAD = 32'hBAD1BAD1,
+         LAT = 1;
+     parameter string MEM_INIT_FILE = "meminit.mem";
+@@ -118,9 +121,35 @@ module ram (
+ 
+     assign debug_address_valid = 32'(dbg_addr) < WORD_DEPTH;
+     assign debug_write_selected = dbg_write && reset_active && debug_address_valid && write_lanes == '0;
+-    assign storage_write_address = debug_write_selected ? BEAT_ADDR_W'(dbg_addr >> 1) : write_address;
+-    assign storage_write_payload = debug_write_selected ? {dbg_data_in, dbg_data_in} : write_payload;
+-    assign storage_write_lanes = debug_write_selected ? (dbg_addr[0] ? 8'hf0 : 8'h0f) : write_lanes;
++    logic parallel_write;
++    logic [READERS+1:0][BEAT_ADDR_W-1:0] read_addresses;
++    beat_t [READERS+1:0] read_beats;
++
++    assign parallel_write = READERS > 0 && |ramif.store_mask;
++    always_comb begin
++        storage_write_address = write_address;
++        storage_write_payload = write_payload;
++        storage_write_lanes = write_lanes;
++        if (debug_write_selected) begin
++            storage_write_address = BEAT_ADDR_W'(dbg_addr >> 1);
++            storage_write_payload = {dbg_data_in, dbg_data_in};
++            storage_write_lanes = dbg_addr[0] ? 8'hf0 : 8'h0f;
++        end
++        else if (parallel_write) begin
++            storage_write_address = BEAT_ADDR_W'(ramif.store_address >> 3);
++            storage_write_payload = ramif.store_data;
++            storage_write_lanes = ramif.store_mask;
++        end
++    end
++
++    assign read_addresses[0] = BEAT_ADDR_W'(ramif.address >> 3);
++    assign read_addresses[1] = BEAT_ADDR_W'(dbg_addr >> 1);
++    assign q = read_beats[0];
++    assign debug_beat = read_beats[1];
++    for (genvar port = 0; port < READERS; port++) begin : load_ports
++        assign read_addresses[port+2] = BEAT_ADDR_W'(ramif.load_address[port] >> 3);
++        assign ramif.loads[port] = read_beats[port+2];
++    end
+ 
+     // The loader shares the bus write path. Read port 0 serves the bus. A reset
+     // glitch can spoil its read, but cannot change storage, and the requester
+@@ -129,7 +158,7 @@ module ram (
+     block_ram #(
+         .WIDTH(8*BEAT_BYTES),
+         .WORDS(BEAT_DEPTH),
+-        .READ_PORTS(2),
++        .READ_PORTS(READERS + 2),
+         .WRITE_LANES(BEAT_BYTES),
+         .INIT_FILE(MEM_INIT_FILE),
+         .INIT_WIDTH(32)
+@@ -138,9 +167,9 @@ module ram (
+         .write_enable(storage_write_lanes),
+         .write_address(storage_write_address),
+         .write_data(storage_write_payload),
+-        .read_enable({debug_address_valid, capture_read}),
+-        .read_address({BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)}),
+-        .read_data({debug_beat, q})
++        .read_enable({{READERS{1'b1}}, debug_address_valid, capture_read}),
++        .read_address(read_addresses),
++        .read_data(read_beats)
+     );
+ 
+     always_ff @(posedge clk) begin
+diff --git a/source/soc/rtl/system.sv b/source/soc/rtl/system.sv
+index 0e91f5b..e966488 100644
+--- a/source/soc/rtl/system.sv
++++ b/source/soc/rtl/system.sv
+@@ -1,4 +1,5 @@
+ `include "tile_selection.vh"
++`include "fabric_config.vh"
+ `include "riscv_pkg.vh"
+ `include "memory_bus_pkg.vh"
+ `include "memory_map_pkg.vh"
+@@ -220,7 +221,23 @@ module system #(
+         end
+     end
+ 
+-    memory_port_if ramif(), physical_ramif(), romif(), rom_storageif();
++`ifdef PRISM_FABRIC_PARALLEL_RAM
++    localparam int READERS = NUM_HARTS;
++`else
++    localparam int READERS = 0;
++`endif
++    memory_port_if #(.READERS(READERS)) ramif();
++    memory_port_if #(.READERS(READERS)) physical_ramif();
++    memory_port_if romif();
++    memory_port_if rom_storageif();
++
++    // The fast ports bypass address decoding in the peripheral router.
++    // The fabric admits only installed RAM and supplies physical offsets.
++    assign physical_ramif.load_address = ramif.load_address;
++    assign physical_ramif.store_mask = ramif.store_mask;
++    assign physical_ramif.store_address = ramif.store_address;
++    assign physical_ramif.store_data = ramif.store_data;
++    assign ramif.loads = physical_ramif.loads;
+     mmio_if cpu_mmio(), peripherals();
+     if (ASYNC_PERIPHERALS) begin : peripheral_crossing
+         mmio_cdc bridge (.cpu(cpu_mmio), .peripheral_clk(peripheral_clk),
+@@ -309,7 +326,12 @@ module system #(
+         .ramif(physical_ramif)
+     );
+ `else
+-    `PRISM_RAM_MODULE #(.MEM_INIT_FILE(MEM_INIT_FILE), .LAT(RAM_LAT)) RAM (
++    `PRISM_RAM_MODULE #(
++`ifdef PRISM_FABRIC_PARALLEL_RAM
++        .READERS(READERS),
++`endif
++        .MEM_INIT_FILE(MEM_INIT_FILE), .LAT(RAM_LAT)
++    ) RAM (
+         .clk(clk),
+         .n_rst(ram_n_rst),
+         .ramif(physical_ramif),

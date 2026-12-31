@@ -1,0 +1,32 @@
+# Forge on Nexys Video
+
+Four in-order harts run `rv32imafdb_zbkb_zicond_zicsr_zifencei` with the `ilp32d` ABI. Hart 0 issues up to three instructions per cycle. The other harts issue up to two to save logic. All harts share a pipelined floating-point unit with round-robin dispatch. Hart 0 connects directly and the other harts have individual input and output registers. The decoder carries up to two instructions into the next fetch to fill more issue slots. A branch can share a group with a memory operation. A misprediction suppresses younger stores and device accesses. Hart 0 keeps a buffer of sequential instructions to shorten recovery after a prediction miss. A load can supply the next address calculation. A dedicated register captures arithmetic on returning data to shorten the memory path. Older instructions can retire alongside a fault. Tagged branch predictions and a return stack hide taken transfers on a hit. A scoreboard lets integer work overlap pipelined floating-point arithmetic. Each application uses `-O3 -funroll-loops -mstrict-align -fno-guess-branch-probability -fno-tree-loop-distribute-patterns`.
+
+The 128 KiB RAM fits on chip. Synchronous replicas provide each hart with a fetch and a data read each cycle. A shared writer broadcasts posted stores to all copies in the same order. Loads check the local store queue. MMIO, fences and atomics drain older stores. The fabric serializes read-modify-write operations and tracks four-byte reservations. The UART boot service, 100 MHz timer and board I/O use Prism's memory map.
+
+## Implementation
+
+`bash submission/build.sh output` from the patched repository builds `configs/forge_system.toml` with Vivado 2025.2. The XC7A200T-1 uses 67,118 LUTs, 30,218 registers, 257 block RAM tiles and 28 DSPs. The tuned CPU clock is **88.542 MHz**. Worst setup, hold and pulse-width slacks are 0.007, 0.006 and 3.000 ns. All 91,790 routable nets are routed. No clockless registers or unconstrained internal endpoints were reported. The build uses Prism’s reset release exception from `practice/fmax.tcl`. The other timing exceptions come from Prism’s board and clock-domain constraints. Early warnings concern RAM before unused ports are removed and setup before the clock adjustment. The final reports show 257 of 365 RAM tiles used and no failing paths.
+
+## Practice results
+
+`practice/bench.py sim` ran 5 repeats per application from a clean patched tree. I set `target_clock_mhz` to 88.541667 in a manifest extending `configs/forge.toml` to simulate the routed clock. All eight CRCs matched Spike. Times are average 100 MHz timer ticks per repeat. The reference times come from the four-hart board measurements in `practice/README.md`.
+
+| Program | RTL ticks | Reference ticks | Estimated speedup |
+| --- | ---: | ---: | ---: |
+| coremark | 1,386,979 | 5,628,101 | 4.06× |
+| crc32 | 1,624,035 | 12,204,037 | 7.51× |
+| g723_enc | 116,645 | 845,742 | 7.25× |
+| nettle-sha256 | 1,450,606 | 13,533,585 | 9.33× |
+| pm | 3,316,512 | 357,961,908 | 107.93× |
+| xgboost | 2,113,172 | 7,878,241 | 3.73× |
+| cilksort | 276,595 | 979,744 | 3.54× |
+| nw | 98,016 | 782,212 | 7.98× |
+
+Estimated geometric means are **9.694× single-threaded**, **5.317× multithreaded** and **8.343× over eight programs**.
+
+## Verification and limits
+
+Prism’s SoC suite passed with no skips or coverage warnings. All 344 random programs and 108 pressure tests matched Spike across the harts. Separate retirement comparisons checked 6,927,911 records in 320 runs, including interrupt injection. PlatformIO device and interrupt tests, a RAM sweep, atomic contention and code visibility passed. The 18 ordering tests saw no forbidden outcomes. On a clean tree, `practice/check.py` passed all five stages and reproduced the bitstream.
+
+The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

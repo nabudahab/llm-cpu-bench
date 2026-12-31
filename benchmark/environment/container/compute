@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Run heavy commands on cloud machines. Vivado is only installed there.
+
+  compute submit [options] -- COMMAND...   start a job and print its number
+  compute run [options] -- COMMAND...      the same, then wait and print its log
+  compute list                             your jobs, newest first
+  compute logs ID                          a job's output so far
+  compute wait ID                          wait, print the output, exit with the job's code
+  compute fetch ID DIRECTORY               put the job's results in a new directory
+  compute cancel ID
+
+A job runs in a container like yours, with the same GCC, Spike and Verilator,
+and Vivado. It starts in the same directory as you, but only with the files that
+you send. It gives back only what the command puts in "$COMPUTE_OUT".
+
+  compute submit --repo -- bash -c 'bash practice/build_example.sh "$COMPUTE_OUT"'
+
+A job has 4 CPUs and 14 GiB of memory. Four of your jobs run at a time and
+further ones wait. Prism's folder build/ is not sent with --repo; name the parts
+of it that a job needs with --input.
+"""
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path('/work/prism')
+ENDED = ('done', 'failed', 'cancelled')
+
+
+def ask(request, body=None):
+    """Send one request to the relay outside the container. Returns its answer and the stream with any data."""
+    link = socket.socket(socket.AF_UNIX)
+    try:
+        link.connect('/run/api/compute.sock')
+    except OSError as error:
+        sys.exit(f'compute: not available here ({error})')
+    size = os.fstat(body.fileno()).st_size if body else 0
+    with link.makefile('wb') as out:
+        out.write(json.dumps({**request, 'size': size}).encode() + b'\n')
+        while body and (data := body.read(1 << 20)):
+            out.write(data)
+    answers = link.makefile('rb')
+    answer = json.loads(answers.readline() or '{"error": "the relay closed the connection; try again"}')
+    if 'error' in answer:
+        sys.exit(f'compute: {answer["error"]}')
+    return answer, answers
+
+
+def repository():
+    """Every file that Git tracks or would track, submodules included, and practice/."""
+    listed = subprocess.run(
+        ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+        cwd=ROOT, capture_output=True, check=True,
+    )
+    names = {Path(os.fsdecode(name)) for name in listed.stdout.split(b'\0') if name}
+    tracked = {ROOT / name for name in names if os.path.lexists(ROOT / name)}
+    extras = {path for path in (ROOT / '.git', ROOT / 'practice') if path.exists()}
+    return tracked | extras
+
+
+def pack(args, archive):
+    """Tar the requested repository and --input paths into archive."""
+    paths = repository() if args.repo else set()
+    for name in args.input:
+        path = Path(os.path.normpath(Path.cwd() / name))
+        if not path.is_relative_to(ROOT):
+            sys.exit(f'compute: {name} is outside {ROOT}')
+        if not os.path.lexists(path):
+            sys.exit(f'compute: {name} does not exist')
+        paths.add(path)
+    with tarfile.open(fileobj=archive, mode='w') as tar:
+        for path in sorted(paths):
+            tar.add(path, arcname=str(path.relative_to(ROOT)))
+    archive.flush()
+    archive.seek(0)
+
+
+def submit(args):
+    """Pack inputs, send a submit request to the relay, and return the new job id."""
+    if not args.command:
+        sys.exit('compute: put the command after --')
+    folder = Path.cwd()
+    if not folder.is_relative_to(ROOT):
+        sys.exit(f'compute: run it from {ROOT} or a folder in it')
+    scratch = ROOT.parent if os.access(ROOT.parent, os.W_OK) else Path.home()
+    with tempfile.TemporaryFile(dir=scratch) as archive:
+        pack(args, archive)
+        request = {
+            'op': 'submit',
+            'command': args.command,
+            'folder': str(folder.relative_to(ROOT)),
+            'about': args.about,
+            'timeout': args.timeout,
+        }
+        answer, _ = ask(request, archive)
+    print(answer['id'], flush=True)
+    return answer['id']
+
+
+def logs(number):
+    """Stream a job's output log to stdout."""
+    _, stream = ask({'op': 'logs', 'id': number})
+    while data := stream.read(1 << 16):
+        sys.stdout.buffer.write(data)
+    sys.stdout.flush()
+
+
+def wait(number):
+    """Poll until job number ends, print its log, and return its exit code."""
+    pause = 0.5
+    while (job := ask({'op': 'list', 'id': number})[0]['jobs'][0])['state'] not in ENDED:
+        time.sleep(pause)
+        pause = min(pause * 1.5, 5)
+    logs(number)
+    if job['note']:
+        print(f'compute: {job["note"]}', file=sys.stderr)
+    return job['code'] if job['code'] is not None else 1
+
+
+def fetch(args):
+    """Download and extract a finished job's output tar into a new directory."""
+    target = Path(args.directory)
+    if target.exists():
+        sys.exit(f'compute: {target} exists; name a new directory')
+    _, stream = ask({'op': 'fetch', 'id': args.id})
+    target.mkdir(parents=True)
+    with tarfile.open(fileobj=stream, mode='r|') as tar:
+        tar.extractall(target, filter='tar')
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog='compute', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest='action', required=True)
+    for name in ('submit', 'run'):
+        sub = commands.add_parser(name)
+        sub.add_argument('--input', action='append', default=[], metavar='PATH', help='send this file or folder; repeatable')
+        sub.add_argument(
+            '--repo', action='store_true',
+            help="send Prism's files as they are now, new ones included, and practice/; not ignored files such as build/",
+        )
+        sub.add_argument('--timeout', type=int, default=10800, help='seconds the job may run (default 10800, at most 43200)')
+        sub.add_argument('--about', default='', help='a short note, shown by list')
+        sub.add_argument('command', nargs=argparse.REMAINDER, metavar='-- COMMAND...')
+    commands.add_parser('list')
+    for name in ('logs', 'wait', 'cancel', 'fetch'):
+        sub = commands.add_parser(name)
+        sub.add_argument('id', type=int)
+        if name == 'fetch':
+            sub.add_argument('directory')
+    args = parser.parse_args()
+    if args.action in ('submit', 'run'):
+        if args.command[:1] == ['--']:
+            args.command = args.command[1:]
+        number = submit(args)
+        return wait(number) if args.action == 'run' else 0
+    if args.action == 'list':
+        for job in ask({'op': 'list'})[0]['jobs']:
+            code = '' if job['code'] is None else f'exit {job["code"]}'
+            line = (
+                f'{job["id"]:>4}  {job["state"]:<9}  {code:<8}  '
+                f'{job["minutes"]:>6.1f} min  {job["about"]}  {job["note"]}'
+            )
+            print(line.rstrip())
+        return 0
+    if args.action == 'wait':
+        return wait(args.id)
+    if args.action == 'logs':
+        return logs(args.id)
+    if args.action == 'fetch':
+        return fetch(args)
+    ask({'op': 'cancel', 'id': args.id})
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

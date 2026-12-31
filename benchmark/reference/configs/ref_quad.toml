@@ -1,0 +1,6 @@
+# The reference: four Base harts (RV32IMAC) on Prism's coherent bus, with
+# 128 KiB of RAM and configs/base.toml's devices plus a second GPIO bank.
+extends = "ref_two_gpio.toml"
+name = "ref_quad"
+fabric = "../source/memory_fabrics/atomic_snoop/fabric.toml"
+num_tiles = 4

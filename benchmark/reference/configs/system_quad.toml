@@ -1,0 +1,17 @@
+# The reference system on a Nexys Video. The CPU clock is a target above what the
+# routed design reaches; fmax.tcl then sets the fastest clock that it meets.
+extends = "system_two_gpio.toml"
+name = "system_quad"
+
+[clocks] # MHz
+cpu = 111.1111111111111
+peripheral = 100
+
+[socs.mcu]
+manifest = "ref_quad.toml"
+clock = "cpu"
+peripheral_clock = "peripheral"
+
+[board.spi."mcu.spi"]
+min_divider = 4 # SPI clocks up to 12.5 MHz; with 2, the return path misses timing when the CPU clock is pushed.
+input_delay_ns = 5

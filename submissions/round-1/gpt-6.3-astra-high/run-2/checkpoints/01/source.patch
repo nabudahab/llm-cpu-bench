@@ -1,0 +1,563 @@
+diff --git a/configs/bench.toml b/configs/bench.toml
+new file mode 100644
+index 0000000..2ce4986
+--- /dev/null
++++ b/configs/bench.toml
+@@ -0,0 +1,9 @@
++extends = "duo.toml"
++name = "bench"
++tile = "../source/core_tiles/base/bench_tile.toml"
++memory = "../source/soc/bench.toml"
++num_tiles = 4
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/bench_system.toml b/configs/bench_system.toml
+new file mode 100644
+index 0000000..6591a1b
+--- /dev/null
++++ b/configs/bench_system.toml
+@@ -0,0 +1,14 @@
++extends = "system.toml"
++name = "bench_system"
++
++[clocks]
++cpu = 111.1111111111111
++
++[socs.mcu]
++manifest = "bench.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe", width = 8 }
++
++[board.spi."mcu.spi"]
++min_divider = 3
+diff --git a/docs/memory.md b/docs/memory.md
+index 1cec045..bea54b7 100644
+--- a/docs/memory.md
++++ b/docs/memory.md
+@@ -713,8 +713,13 @@ and the [RAM debug port](interfaces.md#physical-ram-debug-port) timing.
+ ## Caches and visibility
+ 
+ Your tile manifest chooses instruction and data caches independently of the core.
+-The supplied instruction cache holds 128 bytes in direct-mapped eight-byte lines.
+-The supplied data caches hold 256 bytes in two-way sets of sixteen-byte lines.
++In `configs/duo.toml` each tile has a 128-byte direct-mapped instruction cache
++with eight-byte lines and a 256-byte two-way data cache with sixteen-byte lines.
++The four RV32IMA tiles in [the larger SoC](../configs/bench.toml) each have an
++4 KiB direct-mapped instruction cache and a 4 KiB two-way data cache with
++32-byte lines. A store waits for ownership and writes its line before completing.
++The tiles share 128 KiB of RAM. [Its system manifest](../configs/bench_system.toml)
++routes GPIO B to Pmod JC and keeps the other pin assignments of `configs/system.toml`.
+ [Change caches](configuration.md#change-caches) sets their sets, ways, line size
+ and store-queue depth or removes either cache. The instruction cache,
+ `live_data` and `probed_data` accept 1, 2, 4 or 8 ways and 8, 16, 32 or 64 bytes
+@@ -835,8 +840,9 @@ visible store to the same word. Accesses that meet queued stores behave as follo
+ | Uncached access | Any | Waits until the queue is empty |
+ 
+ The clean requested by FENCE, FENCE.I or a terminal flush moves every queued store
+-into the cache before writing back dirty lines. The cache acknowledges the clean
+-after the write-backs finish.
++into the cache before writing back dirty lines. During a clean, `probed_data`
++skips groups of up to eight sets when all their ways are clean or invalid.
++It acknowledges the clean after the write-backs finish.
+ A store whose line lies outside installed RAM never joins the queue; it raises a
+ precise store access fault.
+ 
+diff --git a/source/caches/instruction/bench.toml b/source/caches/instruction/bench.toml
+new file mode 100644
+index 0000000..265901e
+--- /dev/null
++++ b/source/caches/instruction/bench.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++test_tile = "../../core_tiles/base/bench_tile.toml"
++
++[microarchitecture]
++IIDX_W = 9
+diff --git a/source/caches/probed_data/bench.toml b/source/caches/probed_data/bench.toml
+new file mode 100644
+index 0000000..113bb42
+--- /dev/null
++++ b/source/caches/probed_data/bench.toml
+@@ -0,0 +1,7 @@
++extends = "component.toml"
++test_tile = "../../core_tiles/base/bench_tile.toml"
++
++[microarchitecture]
++DIDX_W = 6
++DLINE_BYTES = 32
++STORE_QUEUE_SIZE = 0
+diff --git a/source/caches/probed_data/component.toml b/source/caches/probed_data/component.toml
+index 5ee3d26..4189577 100644
+--- a/source/caches/probed_data/component.toml
++++ b/source/caches/probed_data/component.toml
+@@ -1,6 +1,6 @@
+ name = "probed_data"
+ test_tile = "../../core_tiles/base/tile.toml"
+-dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_fabrics/atomic_snoop/fabric.toml"]
++dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/lut_ram/component.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_fabrics/atomic_snoop/fabric.toml"]
+ include_dirs = ["rtl", "tb"]
+ files = ["rtl/dcache_word_bank.sv", "rtl/dcache.sv", "rtl/dcache_uarch_pkg.vh", "rtl/store_queue_performance_probe.svh"]
+ verification = "checks/registered_cache_boundary.toml"
+@@ -53,7 +53,7 @@ values = [8, 16, 32, 64]
+ range = [0, 2147483647]
+ 
+ [entrypoints.data_cache]
+-dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/block_ram/component.toml"]
++dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/lut_ram/component.toml", "../../memory_primitives/block_ram/component.toml"]
+ top = "dcache"
+ files = ["rtl/dcache_word_bank.sv", "rtl/dcache.sv"]
+ 
+diff --git a/source/caches/probed_data/rtl/dcache.sv b/source/caches/probed_data/rtl/dcache.sv
+index 18432dc..07cbf08 100644
+--- a/source/caches/probed_data/rtl/dcache.sv
++++ b/source/caches/probed_data/rtl/dcache.sv
+@@ -82,16 +82,11 @@ module dcache #(
+             `PRISM_MEMORY_MAP_SOURCE, `PRISM_RAM_BYTES, DLINE_BYTES);
+     end
+ 
+-    // State and a flip-flop copy of the packed BRAM tag. Snoops compare the
+-    // copy, so they never compete with EX probes for the tag read.
+-    typedef struct packed {
+-        cache_state_t state;
+-        logic [DTAG_W-1:0] tag; // Meaningful while state != INVALID.
+-    } cache_metadata_frame_t;
+-    typedef struct packed {
+-        cache_metadata_frame_t [DWAYS-1:0] frames;
+-    } cache_metadata_set_t;
+-    cache_metadata_set_t [NUM_SETS-1:0] metadata;
++    // Only line state needs reset. Independent tag reads for snoops and
++    // write-backs leave the synchronous word banks available to EX probes.
++    cache_state_t [DWAYS-1:0] line_state [NUM_SETS];
++    logic [DWAYS-1:0][DTAG_W-1:0] snoop_tag;
++    logic [DWAYS-1:0][DTAG_W-1:0] victim_tag;
+ 
+     localparam int DATA_INDEX_W = DIDX_W + $clog2(LINE_BEATS); // Set and beat within the line.
+     localparam line_beat_t LAST_BEAT = line_beat_t'(LINE_BEATS - 1);
+@@ -382,8 +377,8 @@ module dcache #(
+ 
+     assign snoop_addr = daddr_t'(snoop_address_r);
+     for (genvar way = 0; way < DWAYS; way++) begin : snoop_lookup_ways
+-        assign snoop_hit[way] = metadata[snoop_addr.idx].frames[way].state != INVALID &&
+-            metadata[snoop_addr.idx].frames[way].tag == snoop_addr.tag;
++        assign snoop_hit[way] = line_state[snoop_addr.idx][way] != INVALID &&
++            snoop_tag[way] == snoop_addr.tag;
+     end
+     assign snoop_hit_way = matching_way(snoop_hit);
+     assign snoop_request = snoop_command_r == SNOOP_READ || snoop_command_r == SNOOP_INVALIDATE;
+@@ -432,7 +427,7 @@ module dcache #(
+                 if (!(|snoop_hit)) begin
+                     snoop_report <= SNOOP_MISS;
+                 end
+-                else if (metadata[snoop_addr.idx].frames[snoop_hit_way].state == MODIFIED) begin
++                else if (line_state[snoop_addr.idx][snoop_hit_way] == MODIFIED) begin
+                     snoop_report <= SNOOP_DIRTY;
+                 end
+                 else begin
+@@ -552,8 +547,30 @@ module dcache #(
+     logic [DWAYS-1:0] flush_modified;
+     way_t flush_candidate;
+     for (genvar way = 0; way < DWAYS; way++) begin : flush_candidates
+-        assign flush_modified[way] = metadata[flush_idx].frames[way].state == MODIFIED;
++        assign flush_modified[way] = line_state[flush_idx][way] == MODIFIED;
++    end
++    // Eight sets share a dirty summary. Once maintenance starts the queue
++    // is empty and snoops can only remove dirty lines. Skip the remainder
++    // of a clean group even if a snoop has just cleaned its last dirty way.
++    localparam int GROUP_SIZE = NUM_SETS < 8 ? NUM_SETS : 8;
++    localparam int GROUP_COUNT = NUM_SETS / GROUP_SIZE;
++    localparam int GROUP_BITS = $clog2(GROUP_SIZE);
++    logic [GROUP_COUNT-1:0] dirty_groups;
++    logic [DIDX_W-1:0] scan_end;
++
++    for (genvar group = 0; group < GROUP_COUNT; group++) begin : groups
++        logic [GROUP_SIZE-1:0][DWAYS-1:0] dirty;
++
++        for (genvar row = 0; row < GROUP_SIZE; row++) begin : rows
++            for (genvar way = 0; way < DWAYS; way++) begin : ways
++                assign dirty[row][way] = line_state[group * GROUP_SIZE + row][way] == MODIFIED;
++            end
++        end
++        assign dirty_groups[group] = |dirty;
+     end
++
++    assign scan_end = dirty_groups[int'(flush_idx) >> GROUP_BITS] ? flush_idx :
++        (flush_idx | DIDX_W'(GROUP_SIZE - 1));
+     assign flush_pending = |flush_modified;
+     always_comb begin
+         flush_candidate = '0;
+@@ -747,7 +764,7 @@ module dcache #(
+             DCACHE_WB_LOW, DCACHE_WB_HIGH: begin
+                 memory_request_n.write = 1'b1;
+                 memory_request_n.request = COHERENT_WRITEBACK;
+-                memory_request_n.address = beat_address(metadata[wb_set].frames[wb_way].tag, wb_set, request_beat);
++                memory_request_n.address = beat_address(victim_tag[wb_way], wb_set, request_beat);
+                 memory_request_n.write_data = victim_words[request_beat];
+             end
+ 
+@@ -849,7 +866,7 @@ module dcache #(
+         logic usable_way;
+         logic event_override;
+         logic snapshot_match; // The way's tag matches, before the line state qualifies it.
+-        assign way_state = metadata[addr.idx].frames[way].state;
++        assign way_state = line_state[addr.idx][way];
+         assign valid_way = way_state != INVALID;
+         assign usable_way = dcache.write_enable ? way_state == EXCLUSIVE || way_state == MODIFIED : valid_way;
+         // A write event on the probe edge replaces this way's raw tag.
+@@ -1133,7 +1150,7 @@ module dcache #(
+                 else if (flush_pending) begin
+                     state_without_capture = DCACHE_FLUSH;
+                 end
+-                else if (flush_idx == DIDX_W'(NUM_SETS-1)) begin
++                else if (scan_end == DIDX_W'(NUM_SETS-1)) begin
+                     if (dcache.halt) begin
+                         next_flushed = 1;
+                     end
+@@ -1143,7 +1160,7 @@ module dcache #(
+                     state_without_capture = DCACHE_CLEAN;
+                 end
+                 else begin
+-                    next_flush_idx = flush_idx + 1'b1;
++                    next_flush_idx = scan_end + 1'b1;
+                 end
+             end
+ 
+@@ -1230,7 +1247,7 @@ module dcache #(
+             logic owned_way;
+             logic event_override;
+             logic event_tag_hit;
+-            assign way_state = metadata[head_addr.idx].frames[way].state;
++            assign way_state = line_state[head_addr.idx][way];
+             assign valid_way = way_state != INVALID;
+             assign owned_way = way_state == EXCLUSIVE || way_state == MODIFIED;
+             assign event_override = service_write_matches && write_event_way == way_t'(way);
+@@ -1401,8 +1418,8 @@ module dcache #(
+     logic [DWAYS-1:0] demand_valid;
+     logic [DWAYS-1:0] drain_valid;
+     for (genvar way = 0; way < DWAYS; way++) begin : validity
+-        assign demand_valid[way] = metadata[addr.idx].frames[way].state != INVALID;
+-        assign drain_valid[way] = metadata[head_addr.idx].frames[way].state != INVALID;
++        assign demand_valid[way] = line_state[addr.idx][way] != INVALID;
++        assign drain_valid[way] = line_state[head_addr.idx][way] != INVALID;
+     end
+ 
+     update_t update_kind;
+@@ -1453,8 +1470,8 @@ module dcache #(
+         .update_way(update_way)
+     );
+ 
+-    assign demand_dirty = metadata[addr.idx].frames[demand_victim_way].state == MODIFIED;
+-    assign drain_dirty = metadata[head_addr.idx].frames[drain_victim_way].state == MODIFIED;
++    assign demand_dirty = line_state[addr.idx][demand_victim_way] == MODIFIED;
++    assign drain_dirty = line_state[head_addr.idx][drain_victim_way] == MODIFIED;
+     assign start_dirty = start_demand ? demand_dirty : drain_dirty;
+     assign head_tags_ready = service_valid && DIDX_W'(service_index_r >> $clog2(LINE_BEATS)) == head_addr.idx;
+     assign head_data_ready = service_valid && service_index_r ==
+@@ -1761,7 +1778,7 @@ module dcache #(
+ 
+ `ifndef SYNTHESIS
+     // Benches inspect lines and the held tag comparisons. Each frame pairs its
+-    // state with the register tag copy, which changes with the state when a
++    // state with the snoop tag copy, which changes with the state when a
+     // line installs; the data words are the packed BRAM words, which a refill
+     // replaces beat by beat.
+     logic [DWAYS-1:0] probe_matches;
+@@ -1771,15 +1788,15 @@ module dcache #(
+     end
+     for (genvar set_idx = 0; set_idx < NUM_SETS; set_idx++) begin : inspection_sets
+         for (genvar way = 0; way < DWAYS; way++) begin : ways
+-            assign cache[set_idx].frames[way].state = metadata[set_idx].frames[way].state;
+-            assign cache[set_idx].frames[way].tag = metadata[set_idx].frames[way].tag;
++            assign cache[set_idx].frames[way].state = line_state[set_idx][way];
++            assign cache[set_idx].frames[way].tag = tag_banks[way].tags.storage[set_idx];
+             for (genvar word_idx = 0; word_idx < (DLINE_BYTES / 4); word_idx++) begin : words
+                 assign cache[set_idx].frames[way].data[word_idx] =
+                     storage_ways[way].data_banks[word_idx % 2].storage.records.storage[set_idx * LINE_BEATS + word_idx / 2][31:0];
+-                // Every installed word carries the register tag copy; partial
++                // Every installed word carries the snoop tag copy; partial
+                 // refills remain controller-owned until installation or invalidation.
+                 always @(posedge clk) begin
+-                    if (n_rst && state == DCACHE_IDLE && metadata[set_idx].frames[way].state != INVALID) begin
++                    if (n_rst && state == DCACHE_IDLE && line_state[set_idx][way] != INVALID) begin
+                         assert (storage_ways[way].data_banks[word_idx % 2].storage.records.storage[set_idx * LINE_BEATS + word_idx / 2][32 +: DTAG_W] ==
+                             cache[set_idx].frames[way].tag)
+                         else begin
+@@ -1792,6 +1809,21 @@ module dcache #(
+     end
+ `endif
+ 
++    for (genvar way = 0; way < DWAYS; way++) begin : tag_banks
++        lut_ram #(
++            .WIDTH(DTAG_W),
++            .ADDRESS_WIDTH(DIDX_W),
++            .READ_PORTS(2)
++        ) tags (
++            .clk(clk),
++            .write_enable(fill_complete && beat_high && victim_way == way_t'(way)),
++            .write_address(miss_addr.idx),
++            .write_data(miss_addr.tag),
++            .read_address({snoop_addr.idx, wb_set}),
++            .read_data({snoop_tag[way], victim_tag[way]})
++        );
++    end
++
+     for (genvar set_idx = 0; set_idx < NUM_SETS; set_idx++) begin : cache_sets
+         for (genvar way = 0; way < DWAYS; way++) begin : ways
+             wire selected_fill = fill_complete && miss_addr.idx == DIDX_W'(set_idx) && victim_way == way_t'(way);
+@@ -1803,59 +1835,57 @@ module dcache #(
+             // merges or grants, so their updates take effect last.
+             always_ff @(posedge clk or negedge n_rst) begin : metadata_registers
+                 if (!n_rst) begin
+-                    metadata[set_idx].frames[way].state <= INVALID;
+-                    metadata[set_idx].frames[way].tag <= '0;
++                    line_state[set_idx][way] <= INVALID;
+                 end
+                 else begin
+                     // Memory now holds the line, and no other cache does.
+                     if (writeback_complete && wb_set == DIDX_W'(set_idx) && wb_way == way_t'(way)) begin
+-                        metadata[set_idx].frames[way].state <= CLEAN_STATE;
++                        line_state[set_idx][way] <= CLEAN_STATE;
+                     end
+ 
+                     // A failed write-back drops the line. Memory keeps whichever
+                     // beats it accepted; the next access to the line refills it.
+                     if (failed_writeback && wb_set == DIDX_W'(set_idx) && wb_way == way_t'(way)) begin
+-                        metadata[set_idx].frames[way].state <= INVALID;
++                        line_state[set_idx][way] <= INVALID;
+                     end
+ 
+                     // A failed refill may already have replaced the low words.
+                     if (failed_fill && miss_addr.idx == DIDX_W'(set_idx) && victim_way == way_t'(way)) begin
+-                        metadata[set_idx].frames[way].state <= INVALID;
++                        line_state[set_idx][way] <= INVALID;
+                     end
+ 
+                     // Every merge requires sole ownership, including head drains.
+                     if (selected_store) begin
+-                        metadata[set_idx].frames[way].state <= MODIFIED;
++                        line_state[set_idx][way] <= MODIFIED;
+                     end
+ 
+                     // A store's line has been dropped everywhere else; a
+                     // load's line is clean-exclusive only if no other cache
+                     // reported it.
+                     if (selected_fill && beat_high) begin
+-                        metadata[set_idx].frames[way].tag <= miss_addr.tag;
+                         if (miss_write) begin
+-                            metadata[set_idx].frames[way].state <= MODIFIED;
++                            line_state[set_idx][way] <= MODIFIED;
+                         end
+                         else if (coherence.shared) begin
+-                            metadata[set_idx].frames[way].state <= SHARED;
++                            line_state[set_idx][way] <= SHARED;
+                         end
+                         else begin
+-                            metadata[set_idx].frames[way].state <= CLEAN_STATE;
++                            line_state[set_idx][way] <= CLEAN_STATE;
+                         end
+                     end
+ 
+                     // On the edge after the grant, selected_store merges a queued head.
+                     // At depth zero this edge acquires the line for the held store to write in IDLE.
+                     if (selected_upgrade && !QUEUED) begin
+-                        metadata[set_idx].frames[way].state <= OWNED_STATE;
++                        line_state[set_idx][way] <= OWNED_STATE;
+                     end
+ 
+                     if (selected_snoop && snoop_share) begin
+-                        metadata[set_idx].frames[way].state <= SHARED;
++                        line_state[set_idx][way] <= SHARED;
+                     end
+ 
+                     if (selected_snoop && snoop_drop) begin
+-                        metadata[set_idx].frames[way].state <= INVALID;
++                        line_state[set_idx][way] <= INVALID;
+                     end
+                 end
+             end
+@@ -1955,7 +1985,7 @@ module dcache #(
+ 
+     // The bypassed snapshot must agree with the installed line on a hit.
+     always @(posedge clk) if (n_rst && cache_access) begin
+-        assert (metadata[addr.idx].frames[hit_way].state != INVALID &&
++        assert (line_state[addr.idx][hit_way] != INVALID &&
+             cache[addr.idx].frames[hit_way].tag == addr.tag)
+         else begin
+             $fatal(1, "Synchronous tag snapshot lost alignment with MEM request");
+@@ -1964,9 +1994,9 @@ module dcache #(
+ 
+     // A store writes only a line this cache owns alone.
+     always @(posedge clk) if (n_rst && store_write) begin
+-        assert (metadata[store_set].frames[store_way].state == EXCLUSIVE ||
+-            metadata[store_set].frames[store_way].state == MODIFIED ||
+-            (upgrade_merge && metadata[store_set].frames[store_way].state == SHARED))
++        assert (line_state[store_set][store_way] == EXCLUSIVE ||
++            line_state[store_set][store_way] == MODIFIED ||
++            (upgrade_merge && line_state[store_set][store_way] == SHARED))
+         else begin
+             $fatal(1, "Store or drain merge into a line without ownership");
+         end
+@@ -1996,7 +2026,7 @@ module dcache #(
+         for (genvar way = 0; way < DWAYS; way++) begin : ways
+             always @(posedge clk) begin
+                 if (n_rst && COHERENCE_PROTOCOL == MSI) begin
+-                    assert (metadata[set_idx].frames[way].state != EXCLUSIVE)
++                    assert (line_state[set_idx][way] != EXCLUSIVE)
+                     else begin
+                         $fatal(1, "MSI cache holds an EXCLUSIVE line in set %0d way %0d", set_idx, way);
+                     end
+diff --git a/source/core_tiles/base/bench.toml b/source/core_tiles/base/bench.toml
+new file mode 100644
+index 0000000..5803723
+--- /dev/null
++++ b/source/core_tiles/base/bench.toml
+@@ -0,0 +1,8 @@
++extends = "core.toml"
++test_tile = "bench_tile.toml"
++isa = "rv32ima_zicsr_zifencei"
++
++[microarchitecture]
++BHT_INDEX_W = 8
++BTB = "off"
++DIV_BITS = 2
+diff --git a/source/core_tiles/base/bench_tile.toml b/source/core_tiles/base/bench_tile.toml
+new file mode 100644
+index 0000000..db1e581
+--- /dev/null
++++ b/source/core_tiles/base/bench_tile.toml
+@@ -0,0 +1,10 @@
++name = "bench"
++core = "bench.toml"
++instruction_cache = "../../caches/instruction/bench.toml"
++data_cache = "../../caches/probed_data/bench.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1
+diff --git a/source/core_tiles/base/rtl/frontend/branch_pred.sv b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+index 0cc1b99..b204011 100644
+--- a/source/core_tiles/base/rtl/frontend/branch_pred.sv
++++ b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+@@ -56,7 +56,7 @@ module branch_pred (
+         if (PREDICTOR == "none") begin : sequential
+             assign fetch_target = '0;
+         end
+-        else if (C_EXTENSION) begin : format_targets
++        else begin : format_targets
+             // One adder per offset format: the instruction bits that choose
+             // the format then select among finished sums instead of gating
+             // the adder's operand. keep stops synthesis from sharing the
+@@ -100,30 +100,6 @@ module branch_pred (
+                 end
+             end
+         end
+-        else begin : opcode_target
+-            word_t fetch_offset;
+-
+-            always_comb begin : fetch_immediate
+-                fetch_offset = '0;
+-                case (bpif.fetch.instruction.r.opcode)
+-                    BTYPE: begin
+-                        fetch_offset = {{19{bpif.fetch.instruction.raw[31]}},
+-                            bpif.fetch.instruction.raw[31], bpif.fetch.instruction.raw[7],
+-                            bpif.fetch.instruction.raw[30:25], bpif.fetch.instruction.raw[11:8], 1'b0};
+-                    end
+-
+-                    JAL: begin
+-                        fetch_offset = {{12{bpif.fetch.instruction.raw[31]}},
+-                            bpif.fetch.instruction.raw[19:12], bpif.fetch.instruction.raw[20],
+-                            bpif.fetch.instruction.raw[30:21], 1'b0};
+-                    end
+-
+-                    default: begin
+-                    end
+-                endcase
+-            end
+-            assign fetch_target = bpif.fetch.pc + fetch_offset;
+-        end
+     endgenerate
+ 
+     if (DYNAMIC || USE_BTB) begin : capture
+@@ -145,27 +121,57 @@ module branch_pred (
+     if (DYNAMIC) begin : history
+         wire [BHT_INDEX_W-1:0] lookup = bpif.fetch.pc[BHT_INDEX_W+1:2];
+         wire [BHT_INDEX_W-1:0] update = training.pc[BHT_INDEX_W+1:2];
++        // The counters have one writer and two asynchronous readers. Only
++        // tracked needs reset so the counters can use distributed RAM.
++        localparam int ENTRIES = 1 << BHT_INDEX_W;
++        logic [ENTRIES-1:0] tracked;
++        bht_path_t lookup_path;
+         bht_path_t path;
+-        assign path = bht[update].path;
+-        assign predict_taken = bht[lookup].tracked ? bht[lookup].path[BHT_COUNTER_BITS-1] : static_taken;
++        bht_path_t trained_path;
++
++`ifndef SYNTHESIS
++        for (genvar entry = 0; entry < ENTRIES; entry++) begin : entries
++            assign bht[entry].tracked = tracked[entry];
++            assign bht[entry].path = tracked[entry] ? counters.storage[entry] : '0;
++        end
++
++`endif
++        assign predict_taken = tracked[lookup] ? lookup_path[BHT_COUNTER_BITS-1] : static_taken;
++
++        always_comb begin
++            trained_path = path;
++            if (!tracked[update]) begin
++                trained_path = resolve_taken ? TAKE_W : STAY_W;
++            end
++            else if (resolve_taken && path != TAKE_S) begin
++                trained_path = path + 1'b1;
++            end
++            else if (!resolve_taken && path != STAY_S) begin
++                trained_path = path - 1'b1;
++            end
++        end
+ 
+         always_ff @(posedge clk or negedge n_rst) begin
+             if (!n_rst) begin
+-                bht <= '0;
++                tracked <= '0;
+             end
+             else if (resolve_branch) begin
+-                bht[update].tracked <= 1'b1;
+-                if (!bht[update].tracked) begin
+-                    bht[update].path <= resolve_taken ? TAKE_W : STAY_W;
+-                end
+-                else if (resolve_taken && path != TAKE_S) begin
+-                    bht[update].path <= path + 1'b1;
+-                end
+-                else if (!resolve_taken && path != STAY_S) begin
+-                    bht[update].path <= path - 1'b1;
+-                end
++                tracked[update] <= 1'b1;
+             end
+         end
++
++        lut_ram #(
++            .WIDTH(BHT_COUNTER_BITS),
++            .ADDRESS_WIDTH(BHT_INDEX_W),
++            .READ_PORTS(2)
++        ) counters (
++            .clk(clk),
++            .write_enable(resolve_branch),
++            .write_address(update),
++            .write_data(trained_path),
++            .read_address({lookup, update}),
++            .read_data({lookup_path, path})
++        );
+     end
+     else begin : fixed_direction
+         assign bht = '0;
+diff --git a/source/soc/bench.toml b/source/soc/bench.toml
+new file mode 100644
+index 0000000..45bffbc
+--- /dev/null
++++ b/source/soc/bench.toml
+@@ -0,0 +1,2 @@
++extends = "memory.toml"
++ram_bytes = 131072

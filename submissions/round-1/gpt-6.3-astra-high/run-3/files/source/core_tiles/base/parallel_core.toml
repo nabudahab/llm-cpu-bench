@@ -1,0 +1,11 @@
+extends = "core.toml"
+isa = "rv32imab_zicond_zicsr_zifencei"
+test_tile = "parallel.toml"
+
+[microarchitecture]
+BHT_INDEX_W = 7
+BTB = "trained"
+BTB_INDEX_W = 8
+
+[microarchitecture_options.BTB]
+values = ["trained"]

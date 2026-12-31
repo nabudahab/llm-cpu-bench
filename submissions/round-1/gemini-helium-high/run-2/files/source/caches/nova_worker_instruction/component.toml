@@ -1,0 +1,47 @@
+name = "nova_worker_instruction"
+test_tile = "../../core_tiles/nova/tile.toml"
+dependencies = ["../../contracts/component.toml", "../replacement/component.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_primitives/lut_ram/component.toml"]
+include_dirs = ["rtl"]
+files = ["rtl/icache_uarch_pkg.vh", "rtl/icache_bram.sv"]
+verification = "../checks/registered_cache_boundary.toml"
+test_dirs = []
+unit_tests = []
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+instruction = "prism_core_instruction_v1"
+
+[microarchitecture]
+REPLACEMENT_POLICY = "TREE_PLRU"
+IIDX_W = 9
+IWAYS = 2
+ILINE_BYTES = 32
+L0_ENTRIES = 64
+
+[microarchitecture_options.REPLACEMENT_POLICY]
+values = ["TREE_PLRU", "LRU", "FIFO", "RANDOM"]
+default = "TREE_PLRU"
+
+[microarchitecture_options.PLRU_LEVELS]
+type = "tree_levels"
+
+[microarchitecture_options.RANDOM_SEED]
+range = [1, 65535]
+default = 1
+
+[microarchitecture_options.IIDX_W]
+range = [1, 28]
+
+[microarchitecture_options.IWAYS]
+values = [1, 2, 4, 8]
+
+[microarchitecture_options.ILINE_BYTES]
+values = [8, 16, 32, 64]
+
+[microarchitecture_options.L0_ENTRIES]
+values = [0, 8, 16, 32, 64, 128, 256]
+default = 64
+
+[entrypoints.instruction_cache]
+top = "icache_bram"
+files = ["rtl/icache_bram.sv"]

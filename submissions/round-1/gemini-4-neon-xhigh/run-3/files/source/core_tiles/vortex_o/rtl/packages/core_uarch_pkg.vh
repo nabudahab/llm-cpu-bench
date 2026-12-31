@@ -1,0 +1,12 @@
+`ifndef CORE_UARCH_PKG_VH
+`define CORE_UARCH_PKG_VH
+`include "core_config.vh"
+
+// Vortex-O (2-wide Out-of-Order Superscalar) ISA package for Prism.
+package core_uarch_pkg;
+    localparam string ISA_MARCH = "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause";
+    localparam logic [25:0] ISA_EXTENSIONS = 26'h000112d;
+    localparam string ISA_CUSTOM_EXTENSIONS = "";
+    localparam int RESERVATION_BYTES = 32;
+endpackage
+`endif

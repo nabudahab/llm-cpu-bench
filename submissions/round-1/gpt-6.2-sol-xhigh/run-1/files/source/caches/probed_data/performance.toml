@@ -1,0 +1,7 @@
+extends = "component.toml"
+name = "probed_data_performance"
+test_tile = "../../core_tiles/base/performance_tile.toml"
+
+[microarchitecture]
+DIDX_W = 4
+STORE_QUEUE_SIZE = 0

@@ -1,0 +1,27 @@
+name = "velocity_instruction"
+test_tile = "../../../core_tiles/velocity/tile.toml"
+test_soc = "../../../../configs/velocity.toml"
+test_dirs = ["tb"]
+unit_tests = ["velocity_icache_tb"]
+dependencies = ["../../../soc/contracts.toml", "../../../memory_primitives/block_ram/component.toml"]
+verification = "../checks/ports.toml"
+include_dirs = ["rtl"]
+files = ["rtl/velocity_icache.sv"]
+
+[interfaces]
+fabric = "velocity_line_v1"
+instruction = "velocity_fetch_v1"
+
+[microarchitecture]
+IIDX_W = 12
+IWAYS = 1
+ILINE_BYTES = 8
+
+[microarchitecture_options]
+IIDX_W = { range = [10, 13] }
+IWAYS = { values = [1] }
+ILINE_BYTES = { values = [8] }
+
+[entrypoints.instruction_cache]
+top = "velocity_icache"
+files = ["rtl/velocity_icache.sv"]

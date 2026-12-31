@@ -1,0 +1,10 @@
+name = "nova_worker"
+core = "core.toml"
+instruction_cache = "../../caches/nova_worker_instruction/component.toml"
+data_cache = "../../caches/nova_worker_data/component.toml"
+
+[capabilities]
+benchmark_profile_prefix = "PROFILE_BASE"
+
+[capabilities.benchmark_parameters]
+PROFILE_BASE = 1

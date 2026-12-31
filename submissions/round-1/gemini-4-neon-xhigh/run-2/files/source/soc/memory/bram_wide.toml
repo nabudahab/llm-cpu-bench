@@ -1,0 +1,14 @@
+name = "bram_wide"
+dependencies = ["../contracts.toml"]
+files = ["rtl/bram_wide.sv"]
+lint_waivers = ["WIDTHEXPAND", "WIDTHTRUNC"]
+
+[interfaces]
+memory = "prism_ram64_debug_v3"
+
+[capabilities]
+storage_primitive = "RAMB*"
+
+[entrypoints.component]
+top = "bram_wide"
+files = ["rtl/bram_wide.sv"]

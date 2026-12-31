@@ -1,0 +1,51 @@
+source = "core_tile_tb.sv"
+include = "../../../../../verification/program_cases.toml"
+
+[runner]
+finish_on_wfi = true
+program = "assembly"
+accepts_latency = true
+helpers = ["verification_env.sv"]
+default_assembly = true
+cache_dump = true
+gls_scope = "tile"
+
+[[cases]]
+name = "fence_i"
+case = "fence_i"
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "data_access"
+case = "data_access"
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "memory_fault"
+case = "memory_fault"
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "timer_interrupt"
+case = "timer_interrupt"
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "wfi_cache"
+case = "wfi_cache"
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "compressed_fetch"
+case = "compressed_fetch"
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "masked_wfi"
+case = "masked_wfi"
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "masked_wfi_ordinary"
+case = "masked_wfi"
+plusargs = []

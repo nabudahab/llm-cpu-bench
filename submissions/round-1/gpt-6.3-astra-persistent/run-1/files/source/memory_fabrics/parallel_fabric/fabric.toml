@@ -1,0 +1,28 @@
+name = "parallel_fabric"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/fabric.toml"
+include_dirs = ["rtl"]
+files = ["rtl/parallel_fabric.sv"]
+test_dirs = ["tb"]
+unit_tests = ["parallel_fabric_tb"]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+memory = "prism_parallel_memory_v1"
+coherent = "prism_parallel_ram_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+
+[entrypoints.fabric]
+top = "parallel_fabric"
+files = ["rtl/parallel_fabric.sv"]
+
+[capabilities]
+parameterized_tiles = true
+arbitration = "round_robin"
+# Width of the idle line port of coherent_bus_if. The direct ports
+# order individual beats and reserve individual words.
+coherent_line_bytes = 16
+evidence = ["rtl/parallel_fabric.sv", "tb/parallel_fabric_tb.sv"]

@@ -1,0 +1,46 @@
+name = "phoenix_dcache"
+dependencies = ["../../../contracts/coherence.toml", "../../../soc/contracts.toml"]
+verification = "checks/contract.toml"
+include_dirs = ["rtl", "../rtl/packages"]
+files = ["rtl/dcache_uarch_pkg.vh", "rtl/phoenix_dcache.sv"]
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+data = "prism_core_data_v1"
+coherent = "prism_coherent_bus_v1"
+
+[microarchitecture]
+COHERENCE_PROTOCOL = "MESI"
+DIDX_W = 9
+DWAYS = 2
+DLINE_BYTES = 32
+SB_DEPTH = 4
+
+[microarchitecture_options.COHERENCE_PROTOCOL]
+values = ["MESI"]
+default = "MESI"
+
+[microarchitecture_options.DIDX_W]
+range = [1, 20]
+
+[microarchitecture_options.DWAYS]
+values = [2]
+
+[microarchitecture_options.DLINE_BYTES]
+values = [32]
+
+[microarchitecture_options.SB_DEPTH]
+range = [2, 16]
+
+[entrypoints.data_cache]
+dependencies = ["../../../contracts/coherence.toml", "../../../soc/contracts.toml"]
+top = "phoenix_dcache"
+files = ["rtl/phoenix_dcache.sv"]
+
+[capabilities]
+coherence = ["MESI"]
+snoop_lookup = true
+ownership_upgrade = true
+dirty_peer_supply = true
+store_queue = true
+evidence = ["rtl/phoenix_dcache.sv"]

@@ -1,0 +1,9 @@
+# The reference: Prism's configs/base.toml with 128 KiB of RAM and a second GPIO bank.
+extends = "ref_base.toml"
+name = "ref_two_gpio"
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+interrupt = "gpio_b"
+region = "gpio_b"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

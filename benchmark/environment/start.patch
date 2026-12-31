@@ -1,0 +1,300 @@
+diff --git a/scripts/build/artifacts.py b/scripts/build/artifacts.py
+index 355801a..649d3df 100644
+--- a/scripts/build/artifacts.py
++++ b/scripts/build/artifacts.py
+@@ -230,6 +230,7 @@ class ArtifactStore:
+         if self.limit < 16 * 1024**2:
+             raise ValueError('Verification budget must be at least 16 MiB')
+         self.last_check = 0.
++        self.check_cost = 0.
+         self.target = self.limit - 64 * 1024  # Leave room for final diagnostics/accounting.
+         self.root.mkdir(parents=True, exist_ok=True)
+         for name in ('outputs', 'cache', 'tmp', 'active', 'blobs'):
+@@ -240,12 +241,16 @@ class ArtifactStore:
+         return {p.read_text().strip() for p in active.iterdir() if p.is_file()} if active.is_dir() else set()
+ 
+     def check(self, *, interval=0):
+-        if time.monotonic() - self.last_check < interval:
++        start = time.monotonic()
++        # Measuring a large store can take longer than the interval. Spend at most
++        # a twentieth of the time on it.
++        if interval and start - self.last_check < max(interval, 20 * self.check_cost):
+             return
+-        self.last_check = time.monotonic()
+         with (self.root / '.metadata.lock').open('a') as lock:
+             fcntl.flock(lock, fcntl.LOCK_EX)
+             self._check()
++        self.last_check = time.monotonic()
++        self.check_cost = self.last_check - start
+ 
+     def _check(self):
+         """Evict unprotected entries, least recently used first, until the store
+diff --git a/scripts/build/bench_cases.py b/scripts/build/bench_cases.py
+index 91a5db8..27f9a86 100644
+--- a/scripts/build/bench_cases.py
++++ b/scripts/build/bench_cases.py
+@@ -697,7 +697,7 @@ def run_case(bench, case, layout, output, *, simulator='verilator', max_cycles=N
+     arguments = [bench.source, '--top', bench.top, '--output', output, '--simulator', simulator,
+                  '--num-harts', layout.config.get('num_tiles', 1), '--no-finish-on-wfi',
+                  '--max-cycles', dcache.cycle_limit(case.get('max_cycles', 5_000_000), layout, explicit=max_cycles),
+-                 '--timeout', case.get('timeout', 900)]
++                 '--timeout', case.get('timeout', 7200)]
+     # The native program harness reports completion without a PASS marker.
+     if not native:
+         arguments.append('--require-pass')
+@@ -786,7 +786,7 @@ def run_program(bench, case, layout, output, *, max_cycles=None, action=None):
+     label = f'{bench.top} case={case["name"]} program={shown}'
+     simulate = program_model(bench, layout, model_parameters(bench, case, layout, parameters))
+     instructions = case.get('max_instructions', 2_000_000)
+-    timeout = case.get('timeout', 900)
++    timeout = case.get('timeout', 7200)
+     limit = dcache.cycle_limit(case.get('max_cycles', 5_000_000), layout, explicit=max_cycles)
+     command = [simulate, f'+IMAGE={image}',
+                f'+MAX_CYCLES={limit}',
+diff --git a/testbench/soc/system_tb.toml b/testbench/soc/system_tb.toml
+index 97d3222..c29ce00 100644
+--- a/testbench/soc/system_tb.toml
++++ b/testbench/soc/system_tb.toml
+@@ -165,7 +165,7 @@ device_interrupts = ["watchdog", "uart"]
+ [[cases]]
+ covers = ["watchdog"]
+ name = "watchdog_restart"
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ WD_PAYLOAD = '"{app.payload}"'
+ WD_PAYLOAD_BYTES = "{app.bytes}"
+@@ -195,7 +195,7 @@ defines = ["BENCH_GPIO_BASE={gpio_a.base}", "BENCH_WATCHDOG_BASE={watchdog.base}
+ covers = ["watchdog"]
+ name = "watchdog_restart_tile_clocks"
+ case = "watchdog_restart"
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ TILE_HALF_PS = "64'h1388"
+ WD_PAYLOAD = '"{app.payload}"'
+@@ -228,7 +228,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 30000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ CHECK_FIXTURE = 0
+ RAM_LAT = 3
+@@ -253,7 +253,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 30000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ CHECK_FIXTURE = 0
+ RAM_LAT = 3
+@@ -278,7 +278,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 30000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ TILE_HALF_PS = "64'h00001388208d0bb8"
+ CHECK_FIXTURE = 0
+@@ -305,7 +305,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 30000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ CHECK_FIXTURE = 0
+ RAM_LAT = 3
+@@ -332,7 +332,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 30000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ TILE_HALF_PS = "64'h00001388208d0bb8"
+ CHECK_FIXTURE = 0
+@@ -361,7 +361,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 30000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ CHECK_FIXTURE = 0
+ RAM_LAT = 1
+@@ -388,7 +388,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 30000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ CHECK_FIXTURE = 0
+ RAM_LAT = 3
+@@ -414,7 +414,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 3000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ CHECK_FIXTURE = 0
+ RAM_LAT = "<ram>"
+@@ -445,7 +445,7 @@ case = "coherent_program"
+ image = "{app.image}"
+ plusargs = ["FINISH_ON_WFI"]
+ max_cycles = 3000000
+-timeout = 600
++timeout = 7200
+ [cases.parameters]
+ # Hart 0 runs faster than the 100-MHz peripheral clock: uart_paced measures the
+ # paced transfer in hart 0 cycles and expects at least one per peripheral edge.
+@@ -491,7 +491,7 @@ matrix = { cpu = [
+ ] }
+ covers = "<cpu.covers>"
+ case = "uart_loader"
+-timeout = 900
++timeout = 7200
+ plusargs = ["APP_A={a.payload}", "LEN_A={a.bytes}", "CRC_A={a.crc}", "APP_B={b.payload}", "LEN_B={b.bytes}", "CRC_B={b.crc}"]
+ [cases.parameters]
+ CLOCK_HZ = "<cpu.hz>"
+@@ -545,7 +545,7 @@ fill_word = 0xa5a5a5a5 # Poison BSS so ROM clearing determines success.
+ name = "application_interrupts"
+ covers = ["tile", "uart", "spi", "gpio_a", "timer", "irq"]
+ case = "application"
+-timeout = 900
++timeout = 7200
+ plusargs = ["EXPECT=IRQ PASS", "TIMEOUT_MS=30"]
+ [cases.parameters]
+ CLOCK_HZ = 25000000
+@@ -577,7 +577,7 @@ parameter = "RAM_IMAGE"
+ name = "application_interrupts_hazard3"
+ covers = ["tile", "uart", "spi", "gpio_a", "timer", "irq"]
+ case = "application"
+-timeout = 900
++timeout = 7200
+ plusargs = ["EXPECT=IRQ PASS", "TIMEOUT_MS=30"]
+ [cases.parameters]
+ CLOCK_HZ = 25000000
+@@ -879,6 +879,7 @@ source = "../../verification/programs/multihart_memory.c"
+ name = "multihart_litmus"
+ covers = ["coherent", "tile", "fabric", "ram"]
+ case = "program"
++timeout = 7200
+ [cases.when]
+ coherent = true
+ retirement_stream = true
+@@ -896,6 +897,7 @@ defines = ["PRISM_MULTIHART_RAM=1", "LITMUS_ITERATIONS=32u"]
+ name = "multihart_atomics"
+ covers = ["coherent", "tile", "fabric", "ram"]
+ case = "program"
++timeout = 7200
+ [cases.when]
+ coherent = true
+ retirement_stream = true
+diff --git a/verification/memory_model.py b/verification/memory_model.py
+index 8d8a5d2..dc93c7b 100644
+--- a/verification/memory_model.py
++++ b/verification/memory_model.py
+@@ -118,7 +118,7 @@ class MemoryModel:
+                 continue
+             seq = seen.get(writer, 0)
+             if writer != hart and clock[writer]:
+-                seq = max(seq, bisect_right([store.count for store in stores], clock[writer]))
++                seq = max(seq, bisect_right(stores, clock[writer], key=lambda store: store.count))
+             if seq:
+                 known[writer] = stores[seq - 1]
+         return known
+diff --git a/verification/stream_compare.py b/verification/stream_compare.py
+index 3ad01b5..fdbca97 100644
+--- a/verification/stream_compare.py
++++ b/verification/stream_compare.py
+@@ -9,10 +9,13 @@ With several harts each row starts with a hart column, rows follow RTL
+ retirement order, and order and halt are per hart."""
+ from collections import deque
+ import hashlib
++from itertools import repeat
+ import json
++from operator import lt
+ import os
+ from pathlib import Path
+ import selectors
++import struct
+ import subprocess
+ import time
+ 
+@@ -46,6 +49,8 @@ def compare_streams(rtl_command, reference_command, work, *, timeout=180,
+     shared = harts > 1
+     columns = ('hart',) + FIELDS if shared else FIELDS
+     widths = (HART_WIDTH,) + WIDTHS if shared else WIDTHS
++    limits = tuple(1 << bits for bits in widths)
++    pack = struct.Struct(f'<{len(columns)}Q').pack  # digest bytes of one row
+     first = len(columns) - len(FIELDS)  # index of order in a row
+     work.mkdir(parents=True, exist_ok=True)
+     budget = store()
+@@ -80,9 +85,14 @@ def compare_streams(rtl_command, reference_command, work, *, timeout=180,
+ 
+     def parse(name, s):
+         # Leave complete lines in the byte buffer when the comparison queue fills.
+-        while b'\n' in s['buffer'] and len(s['queue']) < QUEUE_RECORDS:
+-            line, _, rest = s['buffer'].partition(b'\n')
+-            s['buffer'] = bytearray(rest)
++        buffer = s['buffer']
++        start = 0
++        while len(s['queue']) < QUEUE_RECORDS:
++            end = buffer.find(b'\n', start)
++            if end < 0:
++                break
++            line = buffer[start:end]
++            start = end + 1
+             if len(line) > MAX_LINE:
+                 raise RuntimeError(f'{name}: oversized retirement record')
+             if not s['header']:
+@@ -94,10 +104,10 @@ def compare_streams(rtl_command, reference_command, work, *, timeout=180,
+             if len(parts) != len(columns):
+                 raise RuntimeError(f'{name}: invalid retirement field count')
+             try:
+-                values = tuple(int(v, 16) for v in parts)
++                values = tuple(map(int, parts, repeat(16)))
+             except ValueError:
+                 raise RuntimeError(f'{name}: invalid hexadecimal retirement field') from None
+-            if any(v < 0 or v >= 1 << bits for v, bits in zip(values, widths)):
++            if min(values) < 0 or not all(map(lt, values, limits)):
+                 raise RuntimeError(f'{name}: retirement field out of range')
+             hart = values[0] if shared else 0
+             if hart >= harts:
+@@ -112,7 +122,8 @@ def compare_streams(rtl_command, reference_command, work, *, timeout=180,
+             s['peak_queue'] = max(s['peak_queue'], len(s['queue']))
+             if name == 'rtl' and spike_input is not None:
+                 pending_input.extend(line + b'\n')
+-        if b'\n' not in s['buffer'] and len(s['buffer']) > MAX_LINE:
++        del buffer[:start]
++        if b'\n' not in buffer and len(buffer) > MAX_LINE:
+             raise RuntimeError(f'{name}: oversized unfinished record')
+     try:
+         for name, command in (('rtl', rtl_command), ('spike', reference_command)):
+@@ -222,8 +233,8 @@ def compare_streams(rtl_command, reference_command, work, *, timeout=180,
+                             finished = True
+                         else:
+                             measured += 1
+-                history.append(dict(zip(columns, expected)))
+-                digest.update(b''.join(v.to_bytes(8, 'little') for v in expected))
++                history.append(expected)
++                digest.update(pack(*expected))
+                 count += 1
+                 trap_count += record[TRAP]
+                 hart_records[hart] += 1
+@@ -285,7 +296,7 @@ def compare_streams(rtl_command, reference_command, work, *, timeout=180,
+     (work / 'stream.json').write_text(json.dumps(result, indent=2) + '\n')
+     failure = work / 'failure.json'
+     if error:
+-        failure.write_text(json.dumps({**result, 'recent_matches': list(history), 'mismatch': mismatching}, indent=2) + '\n')
++        failure.write_text(json.dumps({**result, 'recent_matches': [dict(zip(columns, row)) for row in history], 'mismatch': mismatching}, indent=2) + '\n')
+         raise RuntimeError(error)
+     failure.unlink(missing_ok=True)
+     return result

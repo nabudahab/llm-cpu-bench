@@ -1,0 +1,33 @@
+name = "velocity_bus"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/stateful.toml"
+include_dirs = ["rtl"]
+test_dirs = ["tb"]
+unit_tests = ["velocity_bus_tb"]
+files = ["rtl/velocity_bus.sv"]
+
+[interfaces]
+cache = "velocity_line_v1"
+memory = "prism_blocking_memory_v2"
+coherent = "velocity_update_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+
+[entrypoints.fabric]
+top = "velocity_bus"
+files = ["rtl/velocity_bus.sv"]
+
+[microarchitecture]
+POST_WRITES = true
+
+[microarchitecture_options]
+POST_WRITES = { type = "boolean" }
+
+[capabilities]
+coherence = ["UPDATE"]
+parameterized_tiles = true
+arbitration = "round_robin"
+coherent_line_bytes = 8
+evidence = ["rtl/velocity_bus.sv", "tb/velocity_bus_tb.sv"]

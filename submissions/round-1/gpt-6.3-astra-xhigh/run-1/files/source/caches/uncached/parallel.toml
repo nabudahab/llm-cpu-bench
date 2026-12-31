@@ -1,0 +1,5 @@
+extends = "component.toml"
+name = "parallel"
+
+[entrypoints.data_cache.integration]
+defines = ["PRISM_PARALLEL_RAM"]

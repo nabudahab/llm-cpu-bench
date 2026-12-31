@@ -1,0 +1,28 @@
+# Key reference: docs/manifests.md (paths in component manifests are manifest-relative).
+name = "mirrored"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/stateful.toml"
+files = ["rtl/mirrored_fabric.sv"]
+test_dirs = ["tb"]
+unit_tests = ["mirrored_fabric_tb"]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+memory = "prism_blocking_memory_v2"
+coherent = "prism_mirrored_memory_v1"
+
+# PRISM_MIRRORED_MEMORY connects the mirror signals of every tile to the RAM.
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+defines = ["PRISM_MIRRORED_MEMORY"]
+
+[entrypoints.fabric]
+top = "mirrored_fabric"
+files = ["rtl/mirrored_fabric.sv"]
+
+[capabilities]
+parameterized_tiles = true
+arbitration = "round_robin"
+evidence = ["rtl/mirrored_fabric.sv", "tb/mirrored_fabric_tb.sv"]
+limitations = ["Requires tiles and a RAM component with the mirrored-memory interface."]

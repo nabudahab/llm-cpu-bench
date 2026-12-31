@@ -1,0 +1,6 @@
+extends = "component.toml"
+test_tile = "../../core_tiles/base/quartet.toml"
+
+[microarchitecture]
+DIDX_W = 6
+STORE_QUEUE_SIZE = 0

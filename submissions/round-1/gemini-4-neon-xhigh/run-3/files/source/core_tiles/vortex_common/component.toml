@@ -1,0 +1,20 @@
+name = "vortex_common"
+dependencies = ["../../contracts/component.toml"]
+include_dirs = ["rtl", "rtl/fpu"]
+files = [
+  "rtl/vortex_pkg.vh",
+  "rtl/vortex_c_decode.sv",
+  "rtl/vortex_decode.sv",
+  "rtl/vortex_alu.sv",
+  "rtl/vortex_branch.sv",
+  "rtl/vortex_amo_alu.sv",
+  "rtl/vortex_clmul.sv",
+  "rtl/vortex_mul.sv",
+  "rtl/vortex_div.sv",
+  "rtl/vortex_csr.sv",
+  "rtl/fpu/vortex_fpu_misc.sv",
+  "rtl/fpu/vortex_fpu_cvt.sv",
+  "rtl/fpu/vortex_fma32.sv",
+  "rtl/fpu/vortex_fma64.sv",
+  "rtl/fpu/vortex_fpu_divsqrt.sv",
+]

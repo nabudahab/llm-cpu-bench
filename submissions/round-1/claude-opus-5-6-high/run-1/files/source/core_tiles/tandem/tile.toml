@@ -1,0 +1,6 @@
+name = "tandem"
+core = "core.toml"
+# Tandem reaches memory without cache components: its instruction cache is part
+# of the core and its data comes from this hart's RAM copy.
+instruction_cache = false
+data_cache = false

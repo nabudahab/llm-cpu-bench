@@ -1,0 +1,9 @@
+extends = "core.toml"
+name = "base_performance"
+test_tile = "performance_tile.toml"
+isa = "rv32imac_zicsr_zifencei_zba_zbb"
+
+[microarchitecture]
+BHT_INDEX_W = 6
+BTB = "learned"
+BTB_INDEX_W = 7

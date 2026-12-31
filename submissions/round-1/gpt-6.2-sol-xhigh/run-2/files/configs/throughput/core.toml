@@ -1,0 +1,6 @@
+extends = "../../source/core_tiles/base/core.toml"
+
+[microarchitecture]
+BHT_INDEX_W = 8
+BTB = "learned"
+BTB_INDEX_W = 8

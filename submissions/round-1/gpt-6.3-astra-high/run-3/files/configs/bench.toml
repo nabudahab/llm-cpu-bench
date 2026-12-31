@@ -1,0 +1,11 @@
+extends = "duo.toml"
+name = "bench"
+num_tiles = 4
+tile = "../source/core_tiles/base/parallel.toml"
+fabric = "../source/memory_fabrics/parallel/fabric.toml"
+memory = "../source/soc/bench_memory.toml"
+target_clock_mhz = 100
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

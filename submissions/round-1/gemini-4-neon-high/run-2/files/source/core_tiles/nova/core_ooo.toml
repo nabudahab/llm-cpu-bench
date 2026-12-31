@@ -1,0 +1,113 @@
+name = "nova_ooo"
+uarch = "rtl/packages/core_uarch_pkg.vh"
+isa = "rv32imafdcb_zbc_zbkb_zcb_zicond_zicsr_zifencei"
+retirement_stream = false
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+test_tile = "tile_ooo.toml"
+unit_tests = []
+
+include_dirs = [
+  "rtl",
+  "rtl/packages",
+  "rtl/interfaces",
+  "rtl/units",
+  "rtl/pipeline",
+]
+
+files = [
+  "rtl/packages/core_uarch_pkg.vh",
+  "rtl/packages/nova_pkg.vh",
+  "rtl/interfaces/nova_icache_if.vh",
+  "rtl/interfaces/nova_dcache_if.vh",
+  "rtl/units/nova_decompress.sv",
+  "rtl/units/nova_decode.sv",
+  "rtl/units/nova_alu.sv",
+  "rtl/units/nova_clmul.sv",
+  "rtl/units/nova_mul.sv",
+  "rtl/units/nova_div.sv",
+  "rtl/units/nova_amo.sv",
+  "rtl/units/nova_csr.sv",
+  "rtl/units/nova_bpu_f0.sv",
+  "rtl/units/nova_prf_lvt.sv",
+  "rtl/units/nova_fetch2.sv",
+  "rtl/units/nova_fpu_misc.sv",
+  "rtl/units/nova_fpu_cvt.sv",
+  "rtl/units/nova_fpu_fma.sv",
+  "rtl/units/nova_fpu_divsqrt.sv",
+  "rtl/units/nova_fpu.sv",
+  "rtl/units/nova_shared_fpu.sv",
+  "rtl/pipeline/nova_lite_core.sv",
+  "rtl/pipeline/nova_ooo_core.sv",
+  "rtl/core_tile.sv",
+]
+
+test_dirs = ["tb"]
+
+[microarchitecture]
+RESERVATION_BYTES = 4
+ISSUE_WIDTH = 2
+OOO_ENABLED = true
+SHARED_FPU = false
+BHT_INDEX_W = 10
+BTB_INDEX_W = 8
+RAS_DEPTH = 8
+ROB_SIZE = 32
+
+[microarchitecture_options]
+RESERVATION_BYTES = { range = [4, 1024] }
+ISSUE_WIDTH = { values = [1, 2] }
+OOO_ENABLED = { type = "boolean" }
+SHARED_FPU = { type = "boolean" }
+BHT_INDEX_W = { range = [4, 12] }
+BTB_INDEX_W = { range = [4, 10] }
+RAS_DEPTH = { range = [4, 32] }
+ROB_SIZE = { range = [16, 64] }
+
+[interfaces]
+instruction = "nova_instruction_v1"
+data = "nova_data_v1"
+cache = "prism_cache_fabric_v1"
+coherent = "prism_coherent_bus_v1"
+report = "prism_retirement_v1"
+
+[entrypoints.tile]
+top = "core_tile"
+files = [
+  "rtl/units/nova_decompress.sv",
+  "rtl/units/nova_decode.sv",
+  "rtl/units/nova_alu.sv",
+  "rtl/units/nova_clmul.sv",
+  "rtl/units/nova_mul.sv",
+  "rtl/units/nova_div.sv",
+  "rtl/units/nova_amo.sv",
+  "rtl/units/nova_csr.sv",
+  "rtl/units/nova_bpu_f0.sv",
+  "rtl/units/nova_prf_lvt.sv",
+  "rtl/units/nova_fetch2.sv",
+  "rtl/units/nova_fpu_misc.sv",
+  "rtl/units/nova_fpu_cvt.sv",
+  "rtl/units/nova_fpu_fma.sv",
+  "rtl/units/nova_fpu_divsqrt.sv",
+  "rtl/units/nova_fpu.sv",
+  "rtl/units/nova_shared_fpu.sv",
+  "rtl/pipeline/nova_lite_core.sv",
+  "rtl/pipeline/nova_ooo_core.sv",
+  "rtl/core_tile.sv",
+]
+
+[capabilities]
+validated_execution_contracts = ["prism_ram_upload_v1"]
+status = "implemented"
+xlen = 32
+compiler_abi = "ilp32d"
+privilege_modes = ["m"]
+interrupt_inputs = ["software", "timer", "external"]
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+shared_memory_atomics = true
+validated_trap_programs = true
+validated_instruction_fault_isolation = true
+validated_timer_wfi_resume = true
+evidence = ["rtl/pipeline/nova_ooo_core.sv", "rtl/core_tile.sv"]
+limitations = []

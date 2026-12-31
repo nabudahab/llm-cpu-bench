@@ -1,0 +1,30 @@
+# Nexys Video system running the 4-hart Phoenix Spark-2W SoC.
+name = "phoenix_system"
+
+[clocks]
+cpu = 111.1111111111111
+peripheral = 100
+
+[socs.mcu]
+manifest = "phoenix.toml"
+clock = "cpu"
+peripheral_clock = "peripheral"
+
+[board]
+platform = "nexys_video"
+
+[board.pins]
+uart_rx = { input = "mcu.uart_rx" }
+uart_tx = { output = "mcu.uart_tx" }
+leds = { output = "mcu.gpio_out" }
+switches = { input = "mcu.gpio_in" }
+jb = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
+sck = { resource = "ja", bit = 0, output = "mcu.spi_sck" }
+cs = { resource = "ja", bit = 1, output = "mcu.spi_cs_n" }
+mosi = { resource = "ja", bit = 2, output = "mcu.spi_mosi" }
+miso = { resource = "ja", bit = 3, input = "mcu.spi_miso" }
+dq = { resource = "ja", bit = 4, input = "mcu.qspi_dq_in", output = "mcu.qspi_dq_out", enable = "mcu.qspi_dq_oe" }
+
+[board.spi."mcu.spi"]
+min_divider = 2
+input_delay_ns = 5

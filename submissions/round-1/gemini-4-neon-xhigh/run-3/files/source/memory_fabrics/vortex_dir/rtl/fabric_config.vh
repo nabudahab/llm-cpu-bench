@@ -1,0 +1,4 @@
+`ifndef PRISM_FABRIC_CONFIG_VH
+`define PRISM_FABRIC_CONFIG_VH
+`define PRISM_FABRIC_BANKS 2
+`endif

@@ -1,0 +1,8 @@
+extends = "core.toml"
+test_tile = "bench_tile.toml"
+isa = "rv32ima_zicsr_zifencei"
+
+[microarchitecture]
+BHT_INDEX_W = 8
+BTB = "off"
+DIV_BITS = 2

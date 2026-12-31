@@ -1,0 +1,8 @@
+extends = "../../source/core_tiles/base/core.toml"
+
+isa = "rv32imac_zba_zbb_zbs_zicond_zicsr_zifencei"
+
+[microarchitecture]
+BHT_INDEX_W = 6
+BTB = "learned"
+BTB_INDEX_W = 8

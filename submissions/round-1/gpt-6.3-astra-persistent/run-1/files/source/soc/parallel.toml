@@ -1,0 +1,8 @@
+extends = "component.toml"
+name = "parallel_soc"
+
+[interfaces]
+fabric = "prism_parallel_memory_v1"
+
+[component_slots.ram]
+interface = "prism_parallel_bram_v1"

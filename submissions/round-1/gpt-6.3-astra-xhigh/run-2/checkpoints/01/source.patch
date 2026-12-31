@@ -1,0 +1,84 @@
+diff --git a/configs/rapid.toml b/configs/rapid.toml
+new file mode 100644
+index 0000000..8c511b3
+--- /dev/null
++++ b/configs/rapid.toml
+@@ -0,0 +1,9 @@
++extends = "duo.toml"
++name = "rapid"
++tile = "rapid/tile.toml"
++num_tiles = 4
++memory = "rapid/map.toml"
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/rapid/core.toml b/configs/rapid/core.toml
+new file mode 100644
+index 0000000..f8273ea
+--- /dev/null
++++ b/configs/rapid/core.toml
+@@ -0,0 +1,5 @@
++extends = "../../source/core_tiles/base/core.toml"
++
++[microarchitecture]
++BHT_INDEX_W = 6
++BTB_INDEX_W = 6
+diff --git a/configs/rapid/data.toml b/configs/rapid/data.toml
+new file mode 100644
+index 0000000..4eb1616
+--- /dev/null
++++ b/configs/rapid/data.toml
+@@ -0,0 +1,4 @@
++extends = "../../source/caches/probed_data/component.toml"
++
++[microarchitecture]
++DIDX_W = 6
+diff --git a/configs/rapid/instruction.toml b/configs/rapid/instruction.toml
+new file mode 100644
+index 0000000..678b5d8
+--- /dev/null
++++ b/configs/rapid/instruction.toml
+@@ -0,0 +1,4 @@
++extends = "../../source/caches/instruction/component.toml"
++
++[microarchitecture]
++IIDX_W = 9
+diff --git a/configs/rapid/map.toml b/configs/rapid/map.toml
+new file mode 100644
+index 0000000..c0dcb97
+--- /dev/null
++++ b/configs/rapid/map.toml
+@@ -0,0 +1,2 @@
++extends = "../../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/rapid/tile.toml b/configs/rapid/tile.toml
+new file mode 100644
+index 0000000..f59ee09
+--- /dev/null
++++ b/configs/rapid/tile.toml
+@@ -0,0 +1,4 @@
++name = "rapid"
++core = "core.toml"
++instruction_cache = "instruction.toml"
++data_cache = "data.toml"
+diff --git a/configs/rapid_system.toml b/configs/rapid_system.toml
+new file mode 100644
+index 0000000..c9aef7a
+--- /dev/null
++++ b/configs/rapid_system.toml
+@@ -0,0 +1,14 @@
++extends = "system.toml"
++name = "rapid_system"
++
++[clocks]
++cpu = 111.11111111111111
++
++[socs.mcu]
++manifest = "rapid.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
++
++[board.spi."mcu.spi"]
++min_divider = 4

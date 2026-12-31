@@ -1,0 +1,12 @@
+extends = "system.toml"
+name = "nexys_safe_system"
+
+[clocks]
+cpu = 90.9090909090909
+peripheral = 83.33333333333333
+
+[socs.mcu]
+manifest = "nexys_performance.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

@@ -1,0 +1,5 @@
+extends = "core.toml"
+
+[microarchitecture]
+BTB = "trained"
+BTB_INDEX_W = 8

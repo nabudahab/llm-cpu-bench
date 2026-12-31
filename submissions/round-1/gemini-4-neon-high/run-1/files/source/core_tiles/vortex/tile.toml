@@ -1,0 +1,4 @@
+name = "vortex"
+core = "core.toml"
+instruction_cache = "vortex_icache/component.toml"
+data_cache = "vortex_dcache/component.toml"

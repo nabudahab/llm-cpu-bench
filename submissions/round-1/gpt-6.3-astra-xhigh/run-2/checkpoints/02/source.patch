@@ -1,0 +1,854 @@
+diff --git a/configs/rapid.toml b/configs/rapid.toml
+new file mode 100644
+index 0000000..8c511b3
+--- /dev/null
++++ b/configs/rapid.toml
+@@ -0,0 +1,9 @@
++extends = "duo.toml"
++name = "rapid"
++tile = "rapid/tile.toml"
++num_tiles = 4
++memory = "rapid/map.toml"
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/rapid/core.toml b/configs/rapid/core.toml
+new file mode 100644
+index 0000000..3a796ae
+--- /dev/null
++++ b/configs/rapid/core.toml
+@@ -0,0 +1,8 @@
++extends = "../../source/core_tiles/base/core.toml"
++
++isa = "rv32imac_zba_zbb_zbs_zicond_zicsr_zifencei"
++
++[microarchitecture]
++BHT_INDEX_W = 6
++BTB = "learned"
++BTB_INDEX_W = 8
+diff --git a/configs/rapid/data.toml b/configs/rapid/data.toml
+new file mode 100644
+index 0000000..2b92fc7
+--- /dev/null
++++ b/configs/rapid/data.toml
+@@ -0,0 +1,5 @@
++extends = "../../source/caches/probed_data/component.toml"
++
++[microarchitecture]
++DIDX_W = 6
++STORE_QUEUE_SIZE = 0
+diff --git a/configs/rapid/instruction.toml b/configs/rapid/instruction.toml
+new file mode 100644
+index 0000000..678b5d8
+--- /dev/null
++++ b/configs/rapid/instruction.toml
+@@ -0,0 +1,4 @@
++extends = "../../source/caches/instruction/component.toml"
++
++[microarchitecture]
++IIDX_W = 9
+diff --git a/configs/rapid/map.toml b/configs/rapid/map.toml
+new file mode 100644
+index 0000000..c0dcb97
+--- /dev/null
++++ b/configs/rapid/map.toml
+@@ -0,0 +1,2 @@
++extends = "../../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/rapid/tile.toml b/configs/rapid/tile.toml
+new file mode 100644
+index 0000000..f59ee09
+--- /dev/null
++++ b/configs/rapid/tile.toml
+@@ -0,0 +1,4 @@
++name = "rapid"
++core = "core.toml"
++instruction_cache = "instruction.toml"
++data_cache = "data.toml"
+diff --git a/configs/rapid_system.toml b/configs/rapid_system.toml
+new file mode 100644
+index 0000000..c9aef7a
+--- /dev/null
++++ b/configs/rapid_system.toml
+@@ -0,0 +1,14 @@
++extends = "system.toml"
++name = "rapid_system"
++
++[clocks]
++cpu = 111.11111111111111
++
++[socs.mcu]
++manifest = "rapid.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
++
++[board.spi."mcu.spi"]
++min_divider = 4
+diff --git a/docs/configuration.md b/docs/configuration.md
+index f3f485f..00a5f73 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -98,8 +98,14 @@ isa = "rv32imac_zicsr_zifencei"
+ | `a` | LR.W, SC.W and the AMOs | Base, Singlecycle |
+ | `c` | 16-bit compressed encodings | Base, Singlecycle |
+ | `e` in place of `i` | Sixteen integer registers instead of 32 | Base, Singlecycle |
+-
+-Keep the letters in this order and keep `_zicsr_zifencei`, which adds
++| `_zba` | Shift and add for array indexing | Base |
++| `_zbb` | Rotates, bit counts, min/max, logic and byte operations | Base |
++| `_zbs` | Set, clear, invert and extract individual bits | Base |
++| `_zicond` | Zero a value conditionally | Base |
++
++On Base, put the optional named extensions between the letters and
++`_zicsr_zifencei`, as in `rv32imac_zba_zbb_zbs_zicond_zicsr_zifencei`.
++Keep `_zicsr_zifencei`, which adds
+ [CSR instructions](https://docs.riscv.org/reference/isa/v20260120/unpriv/zicsr.html#csrinsts)
+ and [FENCE.I](https://docs.riscv.org/reference/isa/v20260120/unpriv/zifencei.html#zifencei).
+ The SDK, the application build and Spike use the requested ISA. `make check`
+@@ -300,7 +306,8 @@ Set `PREDICTOR = "always_taken"` to take every conditional branch and JAL,
+ or `PREDICTOR = "bimodal"` to use the counter table. JALR resolves in EX.
+ With `BTB = "off"`, the selected direction policy still applies and fetch
+ computes the target from the instruction. Set `BTB = "untagged"` to share
+-targets at the same index. See [branch prediction](cores.md#branch-prediction)
++targets at the same index. Use `"learned"` to share targets and fetch
++sequentially until the index has a target. See [branch prediction](cores.md#branch-prediction)
+ for the cold and trained behavior.
+ 
+ | Setting | Values | Meaning |
+diff --git a/docs/cores.md b/docs/cores.md
+index b7c1491..cc29bd0 100644
+--- a/docs/cores.md
++++ b/docs/cores.md
+@@ -13,7 +13,7 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
+ 
+ | Core | Execution | ISA options | Tiles and fabric |
+ | --- | --- | --- | --- |
+-| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A and C; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
++| Base | Five-stage pipeline, single issue | RV32I or RV32E, Zicsr and Zifencei. Optional M, A, C, Zba, Zbb, Zbs and Zicond | Several tiles on `atomic_snoop`, or one tile on `direct` |
+ | Singlecycle | One instruction at a time | RV32I or RV32E; optional A and C; Zicsr and Zifencei | Like Base |
+ | Hazard3 | Pinned upstream pipelined CPU with PMP and optional U mode | Configurable RV32I/E, M, A, C, B and [Z extensions](hazard3.md#native-cpu-reference) | Like Base |
+ 
+@@ -52,6 +52,8 @@ Both use the [shared register file](interfaces.md#register-file): Base
+ clears the registers at reset, and Singlecycle keeps them across reset.
+ With [C](configuration.md#compressed-instructions) they accept the 16-bit
+ encodings; [Compressed instructions](#compressed-instructions) describes how Base fetches them.
++Base executes [shift-add, bit manipulation and conditional zero](configuration.md#1-choose-isa-extensions)
++in EX and forwards their results from MEM.
+ Both execute LR/SC and the AMOs when their ISA includes [A](configuration.md#atomic-instructions);
+ Base keeps them atomic against other tiles.
+ 
+@@ -290,8 +292,10 @@ at the same index share the counter even when their targets have different tags.
+ The [branch target buffer (BTB)](glossary.md#prism-terms) stores the aligned destination of each resolved
+ branch or JAL, including untaken branches. With `"untagged"`, another PC at the
+ same word index can use that destination. With `"pc_tagged"`, the full PC must
+-match. A miss or `"off"` uses the current instruction's PC plus its signed
+-offset. The adder therefore remains in the fetch path with either BTB mode.
++match. Both modes compute PC plus the signed offset on a miss. With `"off"`,
++fetch always computes the target. With `"learned"`, the table is untagged
++and a miss predicts fall-through even for JAL. This removes the target
++adder from fetch. EX supplies the destination for the next lookup.
+ With `"none"`, fetch always advances sequentially and builds neither table.
+ 
+ Reset makes both tables cold. A result becomes visible one rising edge
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7..66dbdf3 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -67,7 +67,7 @@ EVENT_COUNTERS = { type = "boolean" }
+ PREDICTOR = { values = ["none", "always_taken", "btfnt", "bimodal"] }
+ BHT_INDEX_W = { range = [1, 10] }
+ BHT_COUNTER_BITS = { range = [1, 4] }
+-BTB = { values = ["off", "untagged", "pc_tagged"] }
++BTB = { values = ["off", "untagged", "pc_tagged", "learned"] }
+ BTB_INDEX_W = { range = [1, 8] }
+ DIV_BITS = { range = [1, 32] }
+ AMO_ALU_CYCLES = { values = [0, 1] }
+diff --git a/source/core_tiles/base/rtl/frontend/branch_pred.sv b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+index 0cc1b99..1ddf280 100644
+--- a/source/core_tiles/base/rtl/frontend/branch_pred.sv
++++ b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+@@ -7,6 +7,7 @@
+ // Combinational BTYPE/JAL prediction under branch_pred_if.vh. PREDICTOR
+ // chooses sequential fetch, always taken, backward taken or a bimodal BHT.
+ // BTB selects decoded targets, an untagged table or a PC-tagged table.
++// "learned" uses untagged targets and falls through on a cold lookup.
+ // Each enabled table trains one rising edge after feedback capture.
+ // Asynchronous active-low n_rst clears pending training and valid bits.
+ module branch_pred (
+@@ -17,6 +18,7 @@ module branch_pred (
+     import riscv_pkg::*;
+     import core_uarch_pkg::*;
+ 
++    localparam bit LEARNED = BTB == "learned";
+     localparam bit DYNAMIC = PREDICTOR == "bimodal";
+     localparam bit USE_BTB = PREDICTOR != "none" && BTB != "off";
+     datapath_packets_pkg::branch_feedback_t training;
+@@ -49,11 +51,11 @@ module branch_pred (
+     assign fetch_branch = fetch_jump || bpif.fetch.instruction.r.opcode == BTYPE || compressed_branch;
+     assign offset_negative = fetch_compressed ? bpif.fetch.instruction.raw[12] : bpif.fetch.instruction.raw[31];
+ 
+-    // fetch_target is the fetch PC plus the instruction's PC-relative offset,
+-    // meaningful with fetch_branch. Bit 31, or bit 12 of a parcel, supplies
+-    // the offset's sign.
++    // Modes with a target adder use PC plus the signed offset on a miss.
++    // Bit 31, or bit 12 of a compressed instruction, supplies the sign.
++    // A learned target requires a hit even when the direction predicts taken.
+     generate
+-        if (PREDICTOR == "none") begin : sequential
++        if (PREDICTOR == "none" || LEARNED) begin : no_target_adder
+             assign fetch_target = '0;
+         end
+         else if (C_EXTENSION) begin : format_targets
+@@ -180,8 +182,8 @@ module branch_pred (
+         logic [31:PC_ZERO_BITS] stored_target;
+         logic tag_match;
+ 
+-        // The target is PC-relative even on an untaken outcome. Invalid
+-        // entries select the decoded target, so payloads need no reset.
++        // The stored target is PC-relative even on an untaken outcome.
++        // Only hits consume a stored target, so payloads need no reset.
+         always_ff @(posedge clk or negedge n_rst) begin
+             if (!n_rst) begin
+                 valid <= '0;
+@@ -231,7 +233,10 @@ module branch_pred (
+         assign saved_target = '0;
+     end
+ 
+-    assign bpif.prediction.action = fetch_branch && predict_taken ? BRANCH : CONTINUE;
++    // Without a target adder even a backward branch first takes the
++    // sequential path. EX checks both the direction and the stored target.
++    assign bpif.prediction.action = fetch_branch && predict_taken && (!LEARNED || target_hit)
++        ? BRANCH : CONTINUE;
+     assign bpif.prediction.target = target_hit ? saved_target : fetch_target;
+ endmodule
+ `endif // BRANCH_PRED
+diff --git a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+index bbd00af..5242c78 100644
+--- a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+@@ -13,6 +13,10 @@ package core_uarch_pkg;
+     parameter bit M_EXTENSION = `PRISM_ISA_M;
+     parameter bit A_EXTENSION = `PRISM_ISA_A;
+     parameter bit C_EXTENSION = `PRISM_ISA_C;
++    localparam bit ZBA_EXTENSION = `PRISM_ISA_ZBA;
++    localparam bit ZBB_EXTENSION = `PRISM_ISA_ZBB;
++    localparam bit ZBS_EXTENSION = `PRISM_ISA_ZBS;
++    localparam bit ZICOND_EXTENSION = `PRISM_ISA_ZICOND;
+     localparam int REGISTER_COUNT = E_EXTENSION ? 16 : 32;
+     localparam bit EVENT_COUNTERS = `PRISM_CORE_EVENT_COUNTERS;
+     localparam csridx_t CSR_CONTROL_TRANSFERS = 12'hfc0;
+@@ -41,7 +45,9 @@ package core_uarch_pkg;
+     localparam logic [25:0] ISA_EXTENSIONS = 26'(A_EXTENSION) | (26'(C_EXTENSION) << 2) |
+         (E_EXTENSION ? (26'd1 << 4) : (26'd1 << 8)) | (26'(M_EXTENSION) << 12);
+     localparam string ISA_MARCH = {"rv32", E_EXTENSION ? "e" : "i", M_EXTENSION ? "m" : "",
+-        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "", "_zicsr_zifencei"};
++        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "",
++        ZBA_EXTENSION ? "_zba" : "", ZBB_EXTENSION ? "_zbb" : "", ZBS_EXTENSION ? "_zbs" : "",
++        ZICOND_EXTENSION ? "_zicond" : "", "_zicsr_zifencei"};
+ 
+     // Low PC bits that instruction alignment keeps zero: 2-byte alignment
+     // with C, 4-byte alignment otherwise.
+@@ -187,6 +193,15 @@ package core_uarch_pkg;
+     REM_SIGNED   = 2'b10, // REM
+     REM_UNSIGNED = 2'b11  // REMU
+   } divop_t;
++    // Register and immediate forms share an EX operation. Immediate forms
++    // use the same low five bits of the second operand as register shifts.
++    typedef enum logic [4:0] {
++        BIT_NONE, SH1ADD, SH2ADD, SH3ADD,
++        ANDN, ORN, XNOR, CLZ, CTZ, CPOP, MAXIMUM, MAXU, MINIMUM, MINU,
++        SEXT_B, SEXT_H, ZEXT_H, ROL, ROR, ORC_B, REV8,
++        BCLR, BEXT, BINV, BSET, CZERO_EQZ, CZERO_NEZ
++    } bitop_t;
++
+     typedef enum logic [2:0] {
+         ALU_OUT         = 3'b000, // Arithmetic/address result
+         MEM_DATA        = 3'b001, // Completed load value, extended by the hart
+@@ -194,7 +209,8 @@ package core_uarch_pkg;
+         R_IMMEDIATE     = 3'b011, // Decoded upper immediate for LUI
+         CSR             = 3'b100, // Old CSR value returned to integer rd
+         MUL_OUT         = 3'b101, // Multiplier result, completed in MEM
+-        DIV_OUT         = 3'b110 // Divider result, completed in MEM
++        DIV_OUT         = 3'b110, // Divider result, completed in MEM
++        BIT_OUT         = 3'b111 // Shift-add, bit manipulation and conditional zero, forwarded from MEM
+     } register_source_t;
+ 
+     typedef enum logic [1:0] {
+diff --git a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+index e1d7912..1204ce6 100644
+--- a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+@@ -41,6 +41,7 @@ package datapath_packets_pkg;
+ 
+     typedef struct packed {
+         aluop_t op;
++        bitop_t bit_op; // BIT_NONE leaves the integer ALU in control.
+         logic register_a; // Select rs1 when set, instruction PC when clear.
+         logic immediate_b; // Select decoded immediate when set, rs2 when clear.
+     } alu_control_t;
+diff --git a/source/core_tiles/base/rtl/pipeline/datapath.sv b/source/core_tiles/base/rtl/pipeline/datapath.sv
+index d6dd24f..a367a08 100644
+--- a/source/core_tiles/base/rtl/pipeline/datapath.sv
++++ b/source/core_tiles/base/rtl/pipeline/datapath.sv
+@@ -1542,6 +1542,144 @@ module datapath #(
+         end
+     end
+ 
++    // Isolating the lowest one makes the index an OR of constants. With
++    // no ones the result is XLEN. Reversing the input gives CLZ.
++    function automatic word_t trailing_zeros(input word_t value);
++        word_t lowest;
++        word_t count;
++        lowest = value & -value;
++        count = value == 0 ? 32'd32 : '0;
++        for (int index = 1; index < WORD_W; index++) begin
++            count |= {WORD_W{lowest[index]}} & word_t'(index);
++        end
++        return count;
++    endfunction
++
++    function automatic word_t bit_result(input bitop_t op, input word_t a, input word_t b);
++        word_t reversed;
++        word_t byte_flags;
++        word_t bit_mask;
++        logic [4:0] shift;
++        shift = b[4:0];
++        bit_mask = 32'd1 << shift;
++        for (int index = 0; index < WORD_W; index++) begin
++            reversed[index] = a[WORD_W-1-index];
++        end
++        for (int lane = 0; lane < 4; lane++) begin
++            byte_flags[lane*8 +: 8] = {8{|a[lane*8 +: 8]}};
++        end
++
++        case (op)
++            SH1ADD: begin
++                return (a << 1) + b;
++            end
++
++            SH2ADD: begin
++                return (a << 2) + b;
++            end
++
++            SH3ADD: begin
++                return (a << 3) + b;
++            end
++
++            ANDN: begin
++                return a & ~b;
++            end
++
++            ORN: begin
++                return a | ~b;
++            end
++
++            XNOR: begin
++                return ~(a ^ b);
++            end
++
++            CLZ: begin
++                return trailing_zeros(reversed);
++            end
++
++            CTZ: begin
++                return trailing_zeros(a);
++            end
++
++            CPOP: begin
++                return $countones(a);
++            end
++
++            MAXIMUM: begin
++                return $signed(a) > $signed(b) ? a : b;
++            end
++
++            MAXU: begin
++                return a > b ? a : b;
++            end
++
++            MINIMUM: begin
++                return $signed(a) < $signed(b) ? a : b;
++            end
++
++            MINU: begin
++                return a < b ? a : b;
++            end
++
++            SEXT_B: begin
++                return {{24{a[7]}}, a[7:0]};
++            end
++
++            SEXT_H: begin
++                return {{16{a[15]}}, a[15:0]};
++            end
++
++            ZEXT_H: begin
++                return {16'b0, a[15:0]};
++            end
++
++            ROL: begin
++                return (a << shift) | (a >> (5'd0 - shift));
++            end
++
++            ROR: begin
++                return (a >> shift) | (a << (5'd0 - shift));
++            end
++
++            ORC_B: begin
++                return byte_flags;
++            end
++
++            REV8: begin
++                return {a[7:0], a[15:8], a[23:16], a[31:24]};
++            end
++
++            BCLR: begin
++                return a & ~bit_mask;
++            end
++
++            BEXT: begin
++                return {31'b0, a[shift]};
++            end
++
++            BINV: begin
++                return a ^ bit_mask;
++            end
++
++            BSET: begin
++                return a | bit_mask;
++            end
++
++            CZERO_EQZ: begin
++                return b == 0 ? '0 : a;
++            end
++
++            CZERO_NEZ: begin
++                return b != 0 ? '0 : a;
++            end
++
++            default: begin
++                return '0;
++            end
++        endcase
++    endfunction
++
+     // Stage-owned results: everything else is carried by the packet copy.
+     always_comb begin : build_exmem
+         exmem_n = idex_r;
+@@ -1562,6 +1700,10 @@ module datapath #(
+         // MEM forwards and writes back this value for every source except
+         // MEM_DATA, MUL_OUT and DIV_OUT, which build_memwb replaces.
+         case (idex_r.control.writeback.source)
++            BIT_OUT: begin
++                exmem_n.writeback_value = bit_result(idex_r.control.alu.bit_op, operand_a, aluif.port_b);
++            end
++
+             R_IMMEDIATE: begin
+                 exmem_n.writeback_value = idex_r.imm;
+             end
+diff --git a/source/core_tiles/base/rtl/pipeline/units/control.sv b/source/core_tiles/base/rtl/pipeline/units/control.sv
+index 4624055..d2fd1d1 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/control.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/control.sv
+@@ -88,6 +88,128 @@ module control #(
+                     end
+                 endcase
+ 
++
++                // Match funct7, rs2 and funct3. Unary operations require the
++                // full subopcode in the rs2 field, including zero for ZEXT.H.
++                casez ({cif.instruction.raw[31:20], cif.instruction.raw[14:12]})
++                    15'b0010000_?????_010: begin
++                        if (ZBA_EXTENSION) begin
++                            cif.control.alu.bit_op = SH1ADD;
++                        end
++                    end
++
++                    15'b0010000_?????_100: begin
++                        if (ZBA_EXTENSION) begin
++                            cif.control.alu.bit_op = SH2ADD;
++                        end
++                    end
++
++                    15'b0010000_?????_110: begin
++                        if (ZBA_EXTENSION) begin
++                            cif.control.alu.bit_op = SH3ADD;
++                        end
++                    end
++
++                    15'b0100000_?????_111: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = ANDN;
++                        end
++                    end
++
++                    15'b0100000_?????_110: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = ORN;
++                        end
++                    end
++
++                    15'b0100000_?????_100: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = XNOR;
++                        end
++                    end
++
++                    15'b0000101_?????_110: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = MAXIMUM;
++                        end
++                    end
++
++                    15'b0000101_?????_111: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = MAXU;
++                        end
++                    end
++
++                    15'b0000101_?????_100: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = MINIMUM;
++                        end
++                    end
++
++                    15'b0000101_?????_101: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = MINU;
++                        end
++                    end
++
++                    15'b0000100_00000_100: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = ZEXT_H;
++                        end
++                    end
++
++                    15'b0110000_?????_001: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = ROL;
++                        end
++                    end
++
++                    15'b0110000_?????_101: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = ROR;
++                        end
++                    end
++
++                    15'b0100100_?????_001: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BCLR;
++                        end
++                    end
++
++                    15'b0100100_?????_101: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BEXT;
++                        end
++                    end
++
++                    15'b0110100_?????_001: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BINV;
++                        end
++                    end
++
++                    15'b0010100_?????_001: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BSET;
++                        end
++                    end
++
++                    15'b0000111_?????_101: begin
++                        if (ZICOND_EXTENSION) begin
++                            cif.control.alu.bit_op = CZERO_EQZ;
++                        end
++                    end
++
++                    15'b0000111_?????_111: begin
++                        if (ZICOND_EXTENSION) begin
++                            cif.control.alu.bit_op = CZERO_NEZ;
++                        end
++                    end
++
++                    default: begin
++                    end
++                endcase
++
+                 // M-extension funct3[2] selects divide versus multiply;
+                 // M_EXTENSION enables the full group.
+                 if (cif.instruction.r.funct7 == MULDIV) begin
+@@ -154,6 +276,86 @@ module control #(
+                         ;
+                     end
+                 endcase
++
++                // Match funct7, rs2 and funct3. Unary operations require the
++                // full subopcode in the rs2 field.
++                casez ({cif.instruction.raw[31:20], cif.instruction.raw[14:12]})
++                    15'b0110000_00000_001: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = CLZ;
++                        end
++                    end
++
++                    15'b0110000_00001_001: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = CTZ;
++                        end
++                    end
++
++                    15'b0110000_00010_001: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = CPOP;
++                        end
++                    end
++
++                    15'b0110000_00100_001: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = SEXT_B;
++                        end
++                    end
++
++                    15'b0110000_00101_001: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = SEXT_H;
++                        end
++                    end
++
++                    15'b0110000_?????_101: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = ROR;
++                        end
++                    end
++
++                    15'b0010100_00111_101: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = ORC_B;
++                        end
++                    end
++
++                    15'b0110100_11000_101: begin
++                        if (ZBB_EXTENSION) begin
++                            cif.control.alu.bit_op = REV8;
++                        end
++                    end
++
++                    15'b0100100_?????_001: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BCLR;
++                        end
++                    end
++
++                    15'b0100100_?????_101: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BEXT;
++                        end
++                    end
++
++                    15'b0110100_?????_001: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BINV;
++                        end
++                    end
++
++                    15'b0010100_?????_001: begin
++                        if (ZBS_EXTENSION) begin
++                            cif.control.alu.bit_op = BSET;
++                        end
++                    end
++
++                    default: begin
++                    end
++                endcase
++
+             end
+ 
+             LOAD: begin
+@@ -470,6 +672,14 @@ module control #(
+             end
+         endcase
+ 
++        // These encodings share the ordinary R/I source and destination
++        // fields. Disabled extensions keep the base decoder's illegal result.
++        if (cif.control.alu.bit_op != BIT_NONE) begin
++            illegal_instruction = 1'b0;
++            cif.control.writeback.source = BIT_OUT;
++            cif.control.read_rs2 = cif.instruction.r.opcode == RTYPE && cif.control.alu.bit_op != ZEXT_H;
++        end
++
+         if (E_EXTENSION &&
+             ((cif.control.read_rs1 && cif.instruction.r.rs1[4]) ||
+             (cif.control.read_rs2 && cif.instruction.r.rs2[4]) ||
+diff --git a/source/core_tiles/base/tb/units/branch_pred_tb.sv b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+index 1a620ce..41b2df7 100644
+--- a/source/core_tiles/base/tb/units/branch_pred_tb.sv
++++ b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+@@ -4,7 +4,7 @@
+ // Direct fetch words and rising-edge EX feedback exercise the selected
+ // direction policy, target aliasing, index widths and counter endpoints.
+ // The default configuration also runs the full burst and parcel sweep.
+-// Checks static B/J targets, with C also those of c.j, c.jal, c.beqz and
++// Checks cold and trained B/J lookups, with C also those of c.j, c.jal, c.beqz and
+ // c.bnez, and without C that those bit patterns predict CONTINUE at untrained
+ // and trained indices; the one-edge delay from feedback capture to
+ // training, first-training weak states, counter saturation, disabled/nonbranch
+@@ -117,37 +117,40 @@ module branch_pred_tb;
+     endtask
+ 
+     task automatic check_configuration();
++        pcSRC_t cold;
+         pcSRC_t taken;
+         pcSRC_t forward;
+         word_t alias_pc;
+         word_t alias_target;
+         word_t trained_target;
+         taken = PREDICTOR == "none" ? CONTINUE : BRANCH;
++        cold = BTB == "learned" ? CONTINUE : taken;
+         forward = PREDICTOR == "always_taken" ? BRANCH : CONTINUE;
+         alias_pc = ALIAS_STRIDE;
+-        alias_target = BTB == "untagged" ? 32'h1000 : alias_pc - 16;
++        alias_target = (BTB == "untagged" || BTB == "learned") ? 32'h1000 : alias_pc - 16;
+         trained_target = BTB == "off" ? 32'hfffffff0 : 32'h1000;
+-        expect_prediction(0, conditional_branch(-16), taken, 32'hfffffff0);
+-        expect_prediction(0, conditional_branch(12), forward, 12);
+-        expect_prediction(0, conditional_branch(0), forward, 0);
+-        expect_prediction(0, jump(8), taken, 8);
++        expect_prediction(0, conditional_branch(-16), cold, 32'hfffffff0);
++        expect_prediction(0, conditional_branch(12), BTB == "learned" ? CONTINUE : forward, 12);
++        expect_prediction(0, conditional_branch(0), BTB == "learned" ? CONTINUE : forward, 0);
++        expect_prediction(0, jump(8), cold, 8);
+         expect_prediction(0, 32'h00000013, CONTINUE, 0); // addi x0,x0,0
+         expect_prediction(0, 32'h00000067, CONTINUE, 0); // jalr x0,0(x0)
+         if (C_EXTENSION) begin
+-            expect_prediction(2, compressed_branch(-8, 1'b0), taken, 32'hfffffffa);
+-            expect_prediction(2, compressed_branch(8, 1'b1), forward, 10);
+-            expect_prediction(2, compressed_jump(8, 1'b1), taken, 10);
++            expect_prediction(2, compressed_branch(-8, 1'b0), cold, 32'hfffffffa);
++            expect_prediction(2, compressed_branch(8, 1'b1), BTB == "learned" ? CONTINUE : forward, 10);
++            expect_prediction(2, compressed_jump(8, 1'b1), cold, 10);
+         end
+ 
+         // Deliberately vary the decoded offset to distinguish a saved target
+         // from the immediate on a miss. A tagged hit must match the parcel.
+         train(0, 32'h1000, BRANCH, BTYPE, 1'b0);
+-        expect_prediction(0, conditional_branch(-16), taken, 32'hfffffff0);
++        expect_prediction(0, conditional_branch(-16), cold, 32'hfffffff0);
+         train(0, 32'h1000, BRANCH);
+         expect_prediction(0, conditional_branch(-16), taken, trained_target);
+         expect_prediction(alias_pc, conditional_branch(-16), taken, alias_target);
+         if (C_EXTENSION) begin
+-            expect_prediction(2, compressed_jump(8, 1'b0), taken, BTB == "untagged" ? 32'h1000 : 10);
++            expect_prediction(2, compressed_jump(8, 1'b0), taken,
++                (BTB == "untagged" || BTB == "learned") ? 32'h1000 : 10);
+         end
+         if (PREDICTOR == "bimodal") begin
+             expect_prediction(0, conditional_branch(12), BRANCH, BTB == "off" ? 12 : 32'h1000);
+@@ -171,7 +174,7 @@ module branch_pred_tb;
+             expect_prediction(0, conditional_branch(-16), taken, trained_target);
+         end
+         reset_tables();
+-        expect_prediction(0, conditional_branch(-16), taken, 32'hfffffff0);
++        expect_prediction(0, conditional_branch(-16), cold, 32'hfffffff0);
+     endtask
+ 
+     task automatic check_default_tables();
+diff --git a/source/core_tiles/base/tb/units/control_tb_control_exception.svh b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+index 0c6437b..8ef8683 100644
+--- a/source/core_tiles/base/tb/units/control_tb_control_exception.svh
++++ b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+@@ -91,7 +91,13 @@
+             check(32'h402081b3, 0, 0, 0); // sub x3,x1,x2
+             check(32'h4020d1b3, 0, 0, 0); // sra x3,x1,x2
+             check(32'h402091b3, 1, 8'd2, 32'h402091b3); // sll x3,x1,x2 with funct7 0x20
+-            check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // and x3,x1,x2 with funct7 0x20
++            if (ZBB_EXTENSION) begin
++                check(32'h4020f1b3, 0, 0, 0); // andn x3,x1,x2
++                assert (cif.control.alu.bit_op == ANDN && cif.control.writeback.mem_forwardable);
++            end
++            else begin
++                check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // andn x3,x1,x2 without Zbb
++            end
+             check(32'h00109193, 0, 0, 0); // slli x3,x1,1
+             check(32'h4010d193, 0, 0, 0); // srai x3,x1,1
+             check(32'h40109193, 1, 8'd2, 32'h40109193); // slli x3,x1,1 with imm[11:5] 0x20
+diff --git a/verification/program_cases.toml b/verification/program_cases.toml
+index 9ade679..63f52bc 100644
+--- a/verification/program_cases.toml
++++ b/verification/program_cases.toml
+@@ -89,3 +89,17 @@ retirement_stream = true
+ name = "program"
+ stress_seeds = 8
+ stress_length = 256
++
++[[cases]]
++name = "bit_ops_lat<lat>"
++matrix = { lat = [2, 7] }
++memory_latency = "<lat>"
++max_cycles = 200000
++max_instructions = 10000
++[cases.when]
++max_harts = 1
++retirement_stream = true
++extensions = ["i", "zba", "zbb", "zbs", "zicond"]
++[[cases.programs]]
++name = "program"
++source = "programs/bit_ops.S"
+diff --git a/verification/programs/bit_ops.S b/verification/programs/bit_ops.S
+new file mode 100644
+index 0000000..3c20f9c
+--- /dev/null
++++ b/verification/programs/bit_ops.S
+@@ -0,0 +1,49 @@
++// Exercise Zba, Zbb, Zbs and Zicond across all shift counts. Spike checks
++// each destination, including the temporary values overwritten in the loop.
++// Run: make sim configs/base.toml PROGRAM=verification/programs/bit_ops.S
++// Set Base's ISA to rv32imac_zba_zbb_zbs_zicond_zicsr_zifencei first.
++.global _start
++_start:
++    li a0, 0
++    li a1, 0
++    li a2, 64
++1:
++    sh1add a3, a0, a1
++    sh2add a4, a3, a0
++    sh3add a5, a1, a4
++    andn t0, a0, a1
++    orn t1, a0, a1
++    xnor t2, t0, t1
++    clz t0, a0
++    ctz t0, a0
++    cpop t0, a0
++    max t0, a0, a1
++    maxu t0, a0, a1
++    min t0, a0, a1
++    minu t0, a0, a1
++    sext.b t0, a0
++    sext.h t0, a0
++    zext.h t0, a0
++    rol t0, a0, a1
++    ror t1, t0, a1
++    rori t2, t1, 31
++    orc.b t0, a0
++    rev8 t0, a0
++    bclr t0, a0, a1
++    bclri t0, a0, 31
++    bext t0, a0, a1
++    bexti t0, a0, 0
++    binv t0, a0, a1
++    binvi t0, a0, 23
++    bset t0, a0, a1
++    bseti t0, a0, 17
++    czero.eqz t0, a5, a1
++    czero.nez t0, a5, a1
++
++    // The first iteration counts zeros in zero. The odd step spans both
++    // signs and mixes the low bits used by the byte and halfword operations.
++    li t0, 0x9e3779b9
++    add a0, a0, t0
++    addi a1, a1, 1
++    bne a1, a2, 1b
++    wfi

@@ -1,0 +1,1 @@
+-O3 -funroll-loops -fpeel-loops -fomit-frame-pointer -finline-limit=2000 -fgcse-sm -fgcse-las -fsplit-loops

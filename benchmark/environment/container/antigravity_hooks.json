@@ -1,0 +1,15 @@
+{
+  "no-internet": {
+    "PreToolUse": [
+      {
+        "matcher": "search_web|read_url.*|browser_.*|search_marketplace|generate_image",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"decision\": \"deny\", \"reason\": \"This environment has no internet access.\"}'"
+          }
+        ]
+      }
+    ]
+  }
+}

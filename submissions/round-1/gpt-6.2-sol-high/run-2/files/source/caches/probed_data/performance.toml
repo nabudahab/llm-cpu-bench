@@ -1,0 +1,4 @@
+extends = "component.toml"
+
+[microarchitecture]
+DIDX_W = 6

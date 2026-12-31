@@ -1,0 +1,4 @@
+name = "nova_big_tile_64k"
+core = "core.toml"
+instruction_cache = "../../caches/nova_icache_64k/component.toml"
+data_cache = "../../caches/nova_dcache_64k/component.toml"

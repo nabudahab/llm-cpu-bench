@@ -1,0 +1,97 @@
+name = "velocity"
+isa = "rv32imafdb_zbkb_zicond_zicsr_zifencei"
+uarch = "rtl/core_uarch_pkg.vh"
+retirement_stream = false
+test_tile = "tile.toml"
+test_soc = "../../../configs/velocity.toml"
+test_dirs = ["tb"]
+unit_tests = ["core_tile_tb", "velocity_divider_tb"]
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+include_dirs = ["rtl"]
+files = [
+    "rtl/core_uarch_pkg.vh",
+    "rtl/velocity_float_pkg.vh",
+    "rtl/velocity_decode.sv",
+    "rtl/velocity_execute.sv",
+    "rtl/velocity_divider.sv",
+    "rtl/velocity_csrs.sv",
+    "rtl/velocity_float_fast.sv",
+    "rtl/velocity_madd.sv",
+    "rtl/velocity_single.sv",
+    "rtl/velocity_root_divide.sv",
+    "rtl/velocity_round.sv",
+    "rtl/velocity_float.sv",
+    "rtl/velocity_fregs.sv",
+    "rtl/velocity_predictor.sv",
+    "rtl/core_tile.sv",
+]
+
+[interfaces]
+instruction = "velocity_fetch_v1"
+data = "velocity_data_v1"
+cache = "velocity_line_v1"
+coherent = "velocity_update_v1"
+report = "prism_retirement_v1"
+
+[entrypoints.tile]
+top = "core_tile"
+files = [
+    "rtl/velocity_decode.sv",
+    "rtl/velocity_execute.sv",
+    "rtl/velocity_divider.sv",
+    "rtl/velocity_csrs.sv",
+    "rtl/velocity_float_fast.sv",
+    "rtl/velocity_madd.sv",
+    "rtl/velocity_single.sv",
+    "rtl/velocity_root_divide.sv",
+    "rtl/velocity_round.sv",
+    "rtl/velocity_float.sv",
+    "rtl/velocity_fregs.sv",
+    "rtl/velocity_predictor.sv",
+    "rtl/core_tile.sv",
+]
+
+[entrypoints.divider]
+top = "velocity_divider"
+files = ["rtl/velocity_divider.sv"]
+
+[microarchitecture]
+BTB_INDEX_W = 9
+ISSUE_LANES = 4
+WORKER_LANES = 2
+
+[microarchitecture_options]
+BTB_INDEX_W = { range = [5, 10] }
+ISSUE_LANES = { values = [2, 3, 4] }
+WORKER_LANES = { values = [2, 3] }
+
+[covered_by]
+velocity_csrs = "core_tile_tb"
+velocity_decode = "core_tile_tb"
+velocity_execute = "core_tile_tb"
+velocity_float = "core_tile_tb"
+velocity_fregs = "core_tile_tb"
+velocity_float_fast = "core_tile_tb"
+velocity_madd = "core_tile_tb"
+velocity_single = "core_tile_tb"
+velocity_root_divide = "core_tile_tb"
+velocity_round = "core_tile_tb"
+velocity_predictor = "core_tile_tb"
+
+[capabilities]
+compiler_abi = "ilp32d"
+status = "implemented"
+xlen = 32
+privilege_modes = ["m"]
+shared_memory_atomics = true
+interrupt_inputs = ["software", "timer", "external"]
+benchmark_counters = true
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+validated_execution_contracts = ["prism_ram_upload_v1"]
+validated_timer_wfi_resume = true
+evidence = ["tb/core_tile_tb.sv", "rtl/core_tile.sv", "rtl/velocity_execute.sv", "rtl/velocity_decode.sv",
+    "rtl/velocity_csrs.sv", "rtl/velocity_float.sv", "rtl/velocity_fregs.sv",
+    "../../caches/velocity/replica/rtl/velocity_dcache.sv", "../../memory_fabrics/velocity/rtl/velocity_bus.sv"]
+limitations = ["The multiple-issue pipeline has no scalar Prism retirement stream."]

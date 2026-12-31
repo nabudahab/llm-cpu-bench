@@ -1,0 +1,13 @@
+extends = "../duo.toml"
+name = "throughput"
+tile = "tile.toml"
+num_tiles = 4
+memory = "memory.toml"
+target_clock_mhz = 103.8961038961039
+
+[components]
+peripheral_bus = "../../source/soc/buses/mmio_registered.toml"
+
+[peripherals.gpio_b]
+component = "../../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

@@ -1,0 +1,14 @@
+extends = "../atomic_snoop/fabric.toml"
+name = "nova_snoop"
+include_dirs = ["rtl", "../atomic_snoop/rtl"]
+files = ["rtl/nova_snoop_bus.sv", "../atomic_snoop/rtl/atomic_snoop_uarch_pkg.vh", "../atomic_snoop/rtl/fabric_config.vh"]
+unit_tests = []
+
+[microarchitecture]
+CLEAN_LINE_SOURCE = "FROM_PEER"
+REGISTERED_REQUEST = true
+REGISTERED_RESPONSE = true
+
+[entrypoints.fabric]
+top = "nova_snoop_bus"
+files = ["rtl/nova_snoop_bus.sv"]

@@ -1,0 +1,75 @@
+# Key reference: docs/manifests.md (paths in component manifests are manifest-relative).
+uarch = "rtl/packages/core_uarch_pkg.vh"
+isa = "rv32imafdb_zicsr_zifencei"
+name = "vela"
+retirement_stream = false
+dependencies = ["../../contracts/component.toml", "../../soc/contracts.toml"]
+test_tile = "tile.toml"
+test_soc = "../../../configs/octo.toml"
+unit_tests = ["leading_zeros_tb", "regfile_tb", "alu_tb", "multiplier_tb", "divider_tb", "icache_ram_tb", "dcache_ram_tb", "dcache_tb", "decoder_tb", "csr_file_tb", "fmisc_tb", "fdiv_tb", "fma_tb", "frontend_tb", "vela_core_tb", "core_tile_tb"]
+test_dirs = ["tb/units", "tb/pipeline"]
+include_dirs = ["rtl", "rtl/packages"]
+files = [
+  "rtl/packages/core_uarch_pkg.vh",
+  "rtl/core_tile.sv",
+  "rtl/vela_core.sv",
+  "rtl/frontend.sv",
+  "rtl/icache_ram.sv",
+  "rtl/decoder.sv",
+  "rtl/regfile.sv",
+  "rtl/alu.sv",
+  "rtl/multiplier.sv",
+  "rtl/divider.sv",
+  "rtl/leading_zeros.sv",
+  "rtl/dcache.sv",
+  "rtl/dcache_ram.sv",
+  "rtl/fma.sv",
+  "rtl/fmisc.sv",
+  "rtl/fdiv.sv",
+  "rtl/csr_file.sv",
+]
+
+[interfaces]
+cache = "prism_line_fabric_v1"
+report = "prism_retirement_v1"
+
+[entrypoints.tile]
+top = "core_tile"
+files = [
+  "rtl/core_tile.sv",
+  "rtl/vela_core.sv",
+  "rtl/frontend.sv",
+  "rtl/icache_ram.sv",
+  "rtl/decoder.sv",
+  "rtl/regfile.sv",
+  "rtl/alu.sv",
+  "rtl/multiplier.sv",
+  "rtl/divider.sv",
+  "rtl/leading_zeros.sv",
+  "rtl/dcache.sv",
+  "rtl/dcache_ram.sv",
+  "rtl/fma.sv",
+  "rtl/fmisc.sv",
+  "rtl/fdiv.sv",
+  "rtl/csr_file.sv",
+]
+
+# Reviewed integrated-tile capabilities; not an ISA compliance certification.
+[capabilities]
+# Verified RAM code-visibility contract, independent of UART implementation.
+validated_execution_contracts = ["prism_ram_upload_v1"]
+status = "implemented"
+xlen = 32
+benchmark_counters = true
+privilege_modes = ["m"]
+interrupt_inputs = ["software", "timer", "external"]
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+compiler_abi = "ilp32d"
+shared_memory_atomics = true
+evidence = ["rtl/core_tile.sv", "rtl/vela_core.sv", "rtl/decoder.sv", "rtl/csr_file.sv"]
+limitations = [
+  "Atomic reservations cover installed RAM only, with a 32-byte granule.",
+  "Prism retirement reporting is inactive.",
+]

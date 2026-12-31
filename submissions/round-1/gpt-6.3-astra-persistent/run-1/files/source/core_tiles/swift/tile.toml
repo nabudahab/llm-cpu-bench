@@ -1,0 +1,4 @@
+name = "swift"
+core = "core.toml"
+instruction_cache = "../../caches/swift/instruction.toml"
+data_cache = "../../caches/swift/data.toml"

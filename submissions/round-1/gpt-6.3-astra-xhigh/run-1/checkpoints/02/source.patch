@@ -1,0 +1,1323 @@
+diff --git a/configs/quad.toml b/configs/quad.toml
+new file mode 100644
+index 0000000..222165a
+--- /dev/null
++++ b/configs/quad.toml
+@@ -0,0 +1,9 @@
++extends = "duo.toml"
++name = "quad"
++tile = "../source/core_tiles/base/parallel.toml"
++num_tiles = 4
++memory = "quad_memory.toml"
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/quad_memory.toml b/configs/quad_memory.toml
+new file mode 100644
+index 0000000..5bfe55f
+--- /dev/null
++++ b/configs/quad_memory.toml
+@@ -0,0 +1,2 @@
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/quad_system.toml b/configs/quad_system.toml
+new file mode 100644
+index 0000000..4706d87
+--- /dev/null
++++ b/configs/quad_system.toml
+@@ -0,0 +1,31 @@
++# Four harts on Nexys Video with a separate 100 MHz peripheral clock.
++name = "quad_system"
++
++[clocks] # Frequencies in MHz.
++cpu = 111.11111111111111 # CPU, fabric, RAM and ROM clock.
++peripheral = 100 # Peripheral register and serial clock.
++
++[socs.mcu] # Instance name used in pin connections.
++manifest = "quad.toml"
++clock = "cpu"
++peripheral_clock = "peripheral"
++
++[board]
++platform = "nexys_video"
++
++[board.pins] # Resource name on the left; SoC signal on the right.
++uart_rx = { input = "mcu.uart_rx" } # J13 USB-UART into the SoC.
++uart_tx = { output = "mcu.uart_tx" } # SoC UART out through J13.
++leds = { output = "mcu.gpio_out" } # GPIO A output n drives LED n.
++switches = { input = "mcu.gpio_in" } # GPIO A input n reads switch n.
++sck = { resource = "ja", bit = 0, output = "mcu.spi_sck" } # SPI and QSPI on Pmod JA.
++cs = { resource = "ja", bit = 1, output = "mcu.spi_cs_n" }
++mosi = { resource = "ja", bit = 2, output = "mcu.spi_mosi" }
++miso = { resource = "ja", bit = 3, input = "mcu.spi_miso" }
++dq = { resource = "ja", bit = 4, input = "mcu.qspi_dq_in", output = "mcu.qspi_dq_out", enable = "mcu.qspi_dq_oe" }
++jb = { output = "mcu.pwm_out", enable = "mcu.pwm_oe", width = 8 } # PWM channels 0-7 on Pmod JB.
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
++
++[board.spi."mcu.spi"] # Return timing for SPI inputs on JA.
++min_divider = 4 # Allow four peripheral clocks for SPI return data.
++input_delay_ns = 5 # Device clock-to-data delay plus SCK and data trace delays.
+diff --git a/docs/configuration.md b/docs/configuration.md
+index f3f485f..bfd4a04 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -98,6 +98,9 @@ isa = "rv32imac_zicsr_zifencei"
+ | `a` | LR.W, SC.W and the AMOs | Base, Singlecycle |
+ | `c` | 16-bit compressed encodings | Base, Singlecycle |
+ | `e` in place of `i` | Sixteen integer registers instead of 32 | Base, Singlecycle |
++| `_zba` | Shift and add | Base |
++| `_zbb` | Basic bit manipulation | Base |
++| `_zicond` | Conditional zero | Base |
+ 
+ Keep the letters in this order and keep `_zicsr_zifencei`, which adds
+ [CSR instructions](https://docs.riscv.org/reference/isa/v20260120/unpriv/zicsr.html#csrinsts)
+@@ -300,7 +303,8 @@ Set `PREDICTOR = "always_taken"` to take every conditional branch and JAL,
+ or `PREDICTOR = "bimodal"` to use the counter table. JALR resolves in EX.
+ With `BTB = "off"`, the selected direction policy still applies and fetch
+ computes the target from the instruction. Set `BTB = "untagged"` to share
+-targets at the same index. See [branch prediction](cores.md#branch-prediction)
++targets at the same index. Set `BTB = "trained"` for shared targets with
++sequential fetch on a miss. See [branch prediction](cores.md#branch-prediction)
+ for the cold and trained behavior.
+ 
+ | Setting | Values | Meaning |
+diff --git a/docs/cores.md b/docs/cores.md
+index b7c1491..6e3a437 100644
+--- a/docs/cores.md
++++ b/docs/cores.md
+@@ -13,7 +13,7 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
+ 
+ | Core | Execution | ISA options | Tiles and fabric |
+ | --- | --- | --- | --- |
+-| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A and C; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
++| Base | Five-stage pipeline, single issue | RV32I or RV32E with Zicsr and Zifencei, optional M, A, C, Zba, Zbb and Zicond | Several tiles on `atomic_snoop`, or one tile on `direct` |
+ | Singlecycle | One instruction at a time | RV32I or RV32E; optional A and C; Zicsr and Zifencei | Like Base |
+ | Hazard3 | Pinned upstream pipelined CPU with PMP and optional U mode | Configurable RV32I/E, M, A, C, B and [Z extensions](hazard3.md#native-cpu-reference) | Like Base |
+ 
+@@ -252,8 +252,9 @@ Base holds instructions between IF, ID, EX, MEM and WB. The
+ | WB | Register and CSR writes, and one retirement record per instruction, including MRET |
+ 
+ WB forwards its departing GPR value to both decode read ports. EX takes results
+-from MEM and WB. Load, multiply, divide and atomic results forward only from WB,
+-so an immediately dependent instruction waits one bubble.
++from MEM and WB. Load, multiply, divide, atomic and Zbb count results forward
++only from WB, so an immediately dependent instruction waits one bubble.
++CLZ, CTZ and CPOP count within each byte in EX and combine those counts in MEM.
+ Ordinary instructions can retire every cycle.
+ 
+ During an instruction-fetch miss, the instruction in IF/ID still advances to
+@@ -290,8 +291,9 @@ at the same index share the counter even when their targets have different tags.
+ The [branch target buffer (BTB)](glossary.md#prism-terms) stores the aligned destination of each resolved
+ branch or JAL, including untaken branches. With `"untagged"`, another PC at the
+ same word index can use that destination. With `"pc_tagged"`, the full PC must
+-match. A miss or `"off"` uses the current instruction's PC plus its signed
+-offset. The adder therefore remains in the fetch path with either BTB mode.
++match. Both modes use the current PC plus its signed offset on a miss.
++`"off"` always computes this sum. With `"trained"`, hits use an untagged
++destination and misses fall through, so fetch needs no offset adder.
+ With `"none"`, fetch always advances sequentially and builds neither table.
+ 
+ Reset makes both tables cold. A result becomes visible one rising edge
+diff --git a/docs/interfaces.md b/docs/interfaces.md
+index 56644b8..bfab450 100644
+--- a/docs/interfaces.md
++++ b/docs/interfaces.md
+@@ -162,7 +162,13 @@ its line lock and its fetch, among eligible requests.
+ A fresh line lock yields to requesters that a held lock has kept waiting on
+ that line. Waiting locks remain in the round-robin rotation.
+ Every fabric holds the selected command and payload unchanged through downstream completion.
+-The interface supplies no fairness, timeout, snoop or external reservation invalidation.
++The ordinary beat handshake carries no fairness, timeout or snoop guarantee.
++
++The parallel RAM transport drives `data_probe_address` one cycle ahead of
++the data beat. The CPU checks the address before accepting a read.
++In the cycle after a peer commits a store, `peer_write` and `peer_address`
++report the written beat so the hart can clear overlapping reservations.
++Other transports use the coherent bus for reservation invalidation.
+ 
+ A successful fabric write acknowledges the target operation; a cached CPU store can retire before that write occurs.
+ Asserting shared reset discards pending responses even if a target operation already occurred.
+diff --git a/docs/memory.md b/docs/memory.md
+index 1cec045..a4245e5 100644
+--- a/docs/memory.md
++++ b/docs/memory.md
+@@ -752,6 +752,21 @@ its cache. Cacheless tiles share data the same way through
+ writer's dirty data before the executing hart runs FENCE.I. Instruction caches are
+ not snooped; each hart that executes modified code must run FENCE.I before fetching it.
+ 
++### Parallel RAM
++
++[`configs/quad.toml`](../configs/quad.toml) uses
++[`parallel.toml`](../source/core_tiles/base/parallel.toml) in every slot.
++Use this transport throughout the array with on-chip RAM, one shared tile
++and fabric clock and no peripheral bus masters. Each hart has its own RAM
++read port. Instruction fills, ROM and device requests use the shared fabric.
++
++All data reads on an edge precede the single store that can complete on
++that edge. A round-robin arbiter chooses among stores and atomic locks.
++An atomic owner keeps the write port and blocks peer reads from acquisition
++through release. A read sees the youngest preceding write to each byte,
++including writes still reaching block RAM. Use the system test requester
++for RAM writes only while all harts are idle.
++
+ ### Replacement order
+ 
+ [Choose a replacement policy](configuration.md#choose-a-replacement-policy) for
+diff --git a/source/caches/instruction/large.toml b/source/caches/instruction/large.toml
+new file mode 100644
+index 0000000..85df2f9
+--- /dev/null
++++ b/source/caches/instruction/large.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++name = "large_instruction"
++
++[microarchitecture]
++IIDX_W = 9
+diff --git a/source/caches/uncached/parallel.toml b/source/caches/uncached/parallel.toml
+new file mode 100644
+index 0000000..f04c833
+--- /dev/null
++++ b/source/caches/uncached/parallel.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++name = "parallel"
++
++[entrypoints.data_cache.integration]
++defines = ["PRISM_PARALLEL_RAM"]
+diff --git a/source/caches/uncached/rtl/uncached_data.sv b/source/caches/uncached/rtl/uncached_data.sv
+index a157109..9a055b2 100644
+--- a/source/caches/uncached/rtl/uncached_data.sv
++++ b/source/caches/uncached/rtl/uncached_data.sv
+@@ -14,7 +14,8 @@
+ // the fabric snoops peer caches for each of its beats inside cacheable RAM
+ // before the memory access (coherent_bus_if.vh), and each SNOOP_READ or
+ // SNOOP_INVALIDATE it receives reaches the hart as snooped, one edge later,
+-// so the hart clears a matching LR reservation.
++// so the hart clears a matching LR reservation. The parallel RAM path
++// announces peer stores directly at the same latency.
+ module uncached_data (
+     input logic clk,
+     input logic n_rst,
+@@ -72,8 +73,9 @@ module uncached_data (
+     assign coherence.lock = lock_active;
+     assign coherence.lock_address = lock_address_r;
+     assign data.lock_wait = !lock_granted || locked_written;
+-    assign data.snooped = snooped_r;
+-    assign data.snooped_address = snooped_address_r;
++    assign data.snooped = snooped_r || cache_bus.peer_write;
++    assign data.snooped_address = cache_bus.peer_write ? cache_bus.peer_address : snooped_address_r;
++    assign cache_bus.data_probe_address = data.probe_address;
+     typedef struct packed {
+         logic read;
+         logic write;
+diff --git a/source/contracts/interfaces/cache_fabric_if.vh b/source/contracts/interfaces/cache_fabric_if.vh
+index c5d0885..a0c365f 100644
+--- a/source/contracts/interfaces/cache_fabric_if.vh
++++ b/source/contracts/interfaces/cache_fabric_if.vh
+@@ -37,6 +37,11 @@
+ //     response after its target operation has happened.
+ //   Progress requires the selected target eventually to complete. The direct
+ //     fabric has no timeout or fairness: fetch also requires gaps in data work.
++// With parallel RAM, the uncached transport offers data_probe_address for
++// speculative lookup one edge before data_read. Only the ordinary beat
++// handshake completes an access. A peer store raises peer_write with its
++// address in the following cycle. Consecutive notifications are distinct.
++// Leave peer_write low on a fabric that uses coherence snoops instead.
+ interface cache_fabric_if;
+     import riscv_pkg::*;
+     import memory_bus_pkg::*;
+@@ -53,10 +58,13 @@ interface cache_fabric_if;
+     beat_t data_write_data;
+     beat_t data_read_data;
+     byte_mask_t data_mask; // Selected byte lanes for the current data operation.
++    word_t data_probe_address;
++    tri0 peer_write;
++    word_t peer_address;
+     modport icache(output instruction_read, instruction_address,
+                    input instruction_wait, instruction_data, instruction_error);
+-    modport dcache(output data_read, data_write, data_address, data_write_data, data_mask,
+-                   input data_wait, data_error, data_read_data);
++    modport dcache(output data_read, data_write, data_address, data_write_data, data_mask, data_probe_address,
++                   input peer_write, peer_address, data_wait, data_error, data_read_data);
+     modport fabric(input instruction_read, instruction_address, data_read,
+                        data_write, data_address, data_write_data, data_mask,
+                        output instruction_wait, instruction_data, instruction_error, data_wait, data_error, data_read_data);
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7..37f7269 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -67,7 +67,7 @@ EVENT_COUNTERS = { type = "boolean" }
+ PREDICTOR = { values = ["none", "always_taken", "btfnt", "bimodal"] }
+ BHT_INDEX_W = { range = [1, 10] }
+ BHT_COUNTER_BITS = { range = [1, 4] }
+-BTB = { values = ["off", "untagged", "pc_tagged"] }
++BTB = { values = ["off", "untagged", "pc_tagged", "trained"] }
+ BTB_INDEX_W = { range = [1, 8] }
+ DIV_BITS = { range = [1, 32] }
+ AMO_ALU_CYCLES = { values = [0, 1] }
+diff --git a/source/core_tiles/base/fast.toml b/source/core_tiles/base/fast.toml
+new file mode 100644
+index 0000000..d0a5296
+--- /dev/null
++++ b/source/core_tiles/base/fast.toml
+@@ -0,0 +1,9 @@
++extends = "core.toml"
++name = "fast"
++test_tile = "parallel.toml"
++isa = "rv32imac_zba_zbb_zicond_zicsr_zifencei"
++
++[microarchitecture]
++BHT_INDEX_W = 8
++BTB_INDEX_W = 8
++BTB = "trained"
+diff --git a/source/core_tiles/base/parallel.toml b/source/core_tiles/base/parallel.toml
+new file mode 100644
+index 0000000..dc0160a
+--- /dev/null
++++ b/source/core_tiles/base/parallel.toml
+@@ -0,0 +1,10 @@
++name = "parallel"
++core = "fast.toml"
++instruction_cache = "../../caches/instruction/large.toml"
++data_cache = "../../caches/uncached/parallel.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1
+diff --git a/source/core_tiles/base/rtl/frontend/branch_pred.sv b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+index 0cc1b99..53ba132 100644
+--- a/source/core_tiles/base/rtl/frontend/branch_pred.sv
++++ b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+@@ -7,6 +7,8 @@
+ // Combinational BTYPE/JAL prediction under branch_pred_if.vh. PREDICTOR
+ // chooses sequential fetch, always taken, backward taken or a bimodal BHT.
+ // BTB selects decoded targets, an untagged table or a PC-tagged table.
++// The trained policy uses untagged targets and falls through on misses,
++// keeping the offset adders out of the fetch path.
+ // Each enabled table trains one rising edge after feedback capture.
+ // Asynchronous active-low n_rst clears pending training and valid bits.
+ module branch_pred (
+@@ -34,7 +36,9 @@ module branch_pred (
+     word_t fetch_target;
+     // Both tables use word indices. A tagged target also matches the
+     // parcel bit, so two compressed branches in a word cannot share it.
++`ifndef SYNTHESIS
+     bht_entry_t [(1 << BHT_INDEX_W)-1:0] bht;
++`endif
+ 
+     assign resolve_branch = training.enable &&
+         (training.opcode == JAL || training.opcode == BTYPE);
+@@ -53,7 +57,7 @@ module branch_pred (
+     // meaningful with fetch_branch. Bit 31, or bit 12 of a parcel, supplies
+     // the offset's sign.
+     generate
+-        if (PREDICTOR == "none") begin : sequential
++        if (PREDICTOR == "none" || BTB == "trained") begin : sequential
+             assign fetch_target = '0;
+         end
+         else if (C_EXTENSION) begin : format_targets
+@@ -146,29 +150,47 @@ module branch_pred (
+         wire [BHT_INDEX_W-1:0] lookup = bpif.fetch.pc[BHT_INDEX_W+1:2];
+         wire [BHT_INDEX_W-1:0] update = training.pc[BHT_INDEX_W+1:2];
+         bht_path_t path;
+-        assign path = bht[update].path;
+-        assign predict_taken = bht[lookup].tracked ? bht[lookup].path[BHT_COUNTER_BITS-1] : static_taken;
++        // A validity vector gives the table a cold start while the
++        // counters use distributed RAM with independent lookup and update.
++        logic [(1 << BHT_INDEX_W)-1:0] tracked;
++        (* ram_style = "distributed" *) bht_path_t counters [1 << BHT_INDEX_W];
++`ifndef SYNTHESIS
++        // Expose the logical state of cold entries to the predictor bench.
++        for (genvar index = 0; index < (1 << BHT_INDEX_W); index++) begin : entries
++            assign bht[index].tracked = tracked[index];
++            assign bht[index].path = tracked[index] ? counters[index] : STAY_S;
++        end
++`endif
++        assign path = counters[update];
++        assign predict_taken = tracked[lookup] ? counters[lookup][BHT_COUNTER_BITS-1] : static_taken;
+ 
+         always_ff @(posedge clk or negedge n_rst) begin
+             if (!n_rst) begin
+-                bht <= '0;
++                tracked <= '0;
+             end
+             else if (resolve_branch) begin
+-                bht[update].tracked <= 1'b1;
+-                if (!bht[update].tracked) begin
+-                    bht[update].path <= resolve_taken ? TAKE_W : STAY_W;
++                tracked[update] <= 1'b1;
++            end
++        end
++
++        always_ff @(posedge clk) begin
++            if (resolve_branch) begin
++                if (!tracked[update]) begin
++                    counters[update] <= resolve_taken ? TAKE_W : STAY_W;
+                 end
+                 else if (resolve_taken && path != TAKE_S) begin
+-                    bht[update].path <= path + 1'b1;
++                    counters[update] <= path + 1'b1;
+                 end
+                 else if (!resolve_taken && path != STAY_S) begin
+-                    bht[update].path <= path - 1'b1;
++                    counters[update] <= path - 1'b1;
+                 end
+             end
+         end
+     end
+     else begin : fixed_direction
++`ifndef SYNTHESIS
+         assign bht = '0;
++`endif
+         assign predict_taken = PREDICTOR == "always_taken" || (PREDICTOR == "btfnt" && static_taken);
+     end
+ 
+@@ -180,8 +202,8 @@ module branch_pred (
+         logic [31:PC_ZERO_BITS] stored_target;
+         logic tag_match;
+ 
+-        // The target is PC-relative even on an untaken outcome. Invalid
+-        // entries select the decoded target, so payloads need no reset.
++        // The target is PC-relative even on an untaken outcome. Valid
++        // bits mask uninitialized targets during cold starts.
+         always_ff @(posedge clk or negedge n_rst) begin
+             if (!n_rst) begin
+                 valid <= '0;
+@@ -231,7 +253,9 @@ module branch_pred (
+         assign saved_target = '0;
+     end
+ 
+-    assign bpif.prediction.action = fetch_branch && predict_taken ? BRANCH : CONTINUE;
+-    assign bpif.prediction.target = target_hit ? saved_target : fetch_target;
++    logic target_available;
++    assign target_available = BTB != "trained" || target_hit;
++    assign bpif.prediction.action = fetch_branch && predict_taken && target_available ? BRANCH : CONTINUE;
++    assign bpif.prediction.target = BTB == "trained" || target_hit ? saved_target : fetch_target;
+ endmodule
+ `endif // BRANCH_PRED
+diff --git a/source/core_tiles/base/rtl/interfaces/hazard_if.vh b/source/core_tiles/base/rtl/interfaces/hazard_if.vh
+index dbbada7..746b80d 100644
+--- a/source/core_tiles/base/rtl/interfaces/hazard_if.vh
++++ b/source/core_tiles/base/rtl/interfaces/hazard_if.vh
+@@ -4,7 +4,7 @@
+ 
+ // The datapath drives decode_request with unused source indices zeroed and
+ // execute_request with the current EX instruction's destination; pending marks
+-// a result that completes in MEM (a load, multiply or divide). The
++// a result that completes in MEM (a load, multiply, divide or bit count). The
+ // hazard unit returns combinational interlock on a nonzero register match: the
+ // datapath retains IF/ID and loads a bubble into ID/EX. Stage-register enables and
+ // other stalls/redirects belong to the datapath. Purely combinational; the
+diff --git a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+index bbd00af..eade1e8 100644
+--- a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+@@ -13,6 +13,9 @@ package core_uarch_pkg;
+     parameter bit M_EXTENSION = `PRISM_ISA_M;
+     parameter bit A_EXTENSION = `PRISM_ISA_A;
+     parameter bit C_EXTENSION = `PRISM_ISA_C;
++    localparam bit ZBA_EXTENSION = `PRISM_ISA_ZBA;
++    localparam bit ZBB_EXTENSION = `PRISM_ISA_ZBB;
++    localparam bit ZICOND_EXTENSION = `PRISM_ISA_ZICOND;
+     localparam int REGISTER_COUNT = E_EXTENSION ? 16 : 32;
+     localparam bit EVENT_COUNTERS = `PRISM_CORE_EVENT_COUNTERS;
+     localparam csridx_t CSR_CONTROL_TRANSFERS = 12'hfc0;
+@@ -41,7 +44,9 @@ package core_uarch_pkg;
+     localparam logic [25:0] ISA_EXTENSIONS = 26'(A_EXTENSION) | (26'(C_EXTENSION) << 2) |
+         (E_EXTENSION ? (26'd1 << 4) : (26'd1 << 8)) | (26'(M_EXTENSION) << 12);
+     localparam string ISA_MARCH = {"rv32", E_EXTENSION ? "e" : "i", M_EXTENSION ? "m" : "",
+-        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "", "_zicsr_zifencei"};
++        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "",
++        ZBA_EXTENSION ? "_zba" : "", ZBB_EXTENSION ? "_zbb" : "",
++        ZICOND_EXTENSION ? "_zicond" : "", "_zicsr_zifencei"};
+ 
+     // Low PC bits that instruction alignment keeps zero: 2-byte alignment
+     // with C, 4-byte alignment otherwise.
+@@ -194,6 +199,7 @@ package core_uarch_pkg;
+         R_IMMEDIATE     = 3'b011, // Decoded upper immediate for LUI
+         CSR             = 3'b100, // Old CSR value returned to integer rd
+         MUL_OUT         = 3'b101, // Multiplier result, completed in MEM
++        COUNT_OUT       = 3'b111, // Zbb bit count reduced in MEM
+         DIV_OUT         = 3'b110 // Divider result, completed in MEM
+     } register_source_t;
+ 
+diff --git a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+index e1d7912..b616dfb 100644
+--- a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+@@ -61,7 +61,17 @@ package datapath_packets_pkg;
+         logic unconditional;
+     } branch_control_t;
+ 
++    // These operations share the integer register and bypass paths.
++    // RORI uses BIT_ROR with immediate_b set.
++    typedef enum logic [4:0] {
++        BIT_NONE, BIT_SH1ADD, BIT_SH2ADD, BIT_SH3ADD, BIT_CZERO_EQZ, BIT_CZERO_NEZ,
++        BIT_ANDN, BIT_ORN, BIT_XNOR, BIT_MIN, BIT_MINU, BIT_MAX, BIT_MAXU,
++        BIT_ROL, BIT_ROR, BIT_CLZ, BIT_CTZ, BIT_CPOP, BIT_SEXT_B, BIT_SEXT_H,
++        BIT_ZEXT_H, BIT_ORC_B, BIT_REV8
++    } bit_operation_t;
++
+     typedef struct packed {
++        bit_operation_t bit_op;
+         branch_control_t branch;
+         csr_control_t csr;
+         memory_control_t memory;
+@@ -110,6 +120,7 @@ package datapath_packets_pkg;
+     } csr_result_t;
+ 
+     typedef struct packed {
++        logic [3:0][3:0] byte_counts; // EX partials for the MEM bit count
+         word_t alu_out;
+         word_t divide_magnitude; // build_exmem writes; meaningful only for writeback.source == DIV_OUT
+         logic divide_negate; // build_exmem writes; meaningful only for writeback.source == DIV_OUT
+@@ -180,7 +191,7 @@ package datapath_packets_pkg;
+ 
+     typedef struct packed {
+         regidx_t destination;
+-        logic pending; // Result completes in MEM: a load, multiply or divide.
++        logic pending; // Result completes in MEM: a load, multiply, divide or bit count.
+     } load_hazard_t;
+ 
+     // Decode selects MEM or WB for the next EX cycle. These grants
+@@ -204,7 +215,7 @@ package datapath_packets_pkg;
+         decode_control_t control;
+         branch_result_t branch;
+         execute_result_t result;
+-        word_t writeback_value; // Architectural result: EX selects it, MEM replaces load/multiply/divide results.
++        word_t writeback_value; // Architectural result: EX selects it, MEM replaces late results.
+     } pipeline_packet_t;
+ 
+     // TODO: Decide whether the successor may precede the clean under RVWMO.
+@@ -281,7 +292,7 @@ package datapath_packets_pkg;
+     function automatic load_hazard_t load_hazard(input pipeline_packet_t packet);
+         return '{destination: packet.valid && packet.control.writeback.write
+                     ? packet.registers.rd : regidx_t'('0),
+-                 pending: packet.valid && packet.control.writeback.source inside {MEM_DATA, MUL_OUT, DIV_OUT}};
++                 pending: packet.valid && packet.control.writeback.source inside {MEM_DATA, MUL_OUT, DIV_OUT, COUNT_OUT}};
+     endfunction
+ 
+     function automatic csr_write_t csr_write_request(
+diff --git a/source/core_tiles/base/rtl/pipeline/datapath.sv b/source/core_tiles/base/rtl/pipeline/datapath.sv
+index d6dd24f..800d2a2 100644
+--- a/source/core_tiles/base/rtl/pipeline/datapath.sv
++++ b/source/core_tiles/base/rtl/pipeline/datapath.sv
+@@ -1089,7 +1089,7 @@ module datapath #(
+ 
+     // build_exmem selects every forwardable architectural result in EX, so
+     // the MEM bypass reads one register instead of a result multiplexer.
+-    // Load, multiply and divide consumers wait for WB; mem_forwardable
++    // Load, multiply, divide and bit count consumers wait for WB; mem_forwardable
+     // excludes those sources.
+     assign mem_bypass = '{available: exmem_r.valid && exmem_r.control.writeback.mem_forwardable,
+         destination: exmem_r.registers.rd, value: exmem_r.writeback_value};
+@@ -1107,6 +1107,152 @@ module datapath #(
+     assign aluif.port_b = idex_r.control.alu.immediate_b ? idex_r.imm : operand_b;
+     assign execute_result.alu_out = aluif.port_out;
+ 
++    // A doubled word keeps both rotations defined at shift zero.
++    logic [63:0] rotate_left;
++    logic [63:0] rotate_right;
++    word_t nonzero_bytes;
++    word_t bit_result;
++    assign rotate_left = {operand_a, operand_a} << operand_b[4:0];
++    assign rotate_right = {operand_a, operand_a} >> aluif.port_b[4:0];
++
++    // Count within bytes in EX. A zero byte contributes eight to either
++    // zero count. MEM stops at the first nonzero byte from the selected end.
++    for (genvar lane = 0; lane < 4; lane++) begin : byte_operations
++        logic [7:0] value;
++        logic [3:0] population;
++        logic [3:0] leading;
++        logic [3:0] trailing;
++        assign value = operand_a[8*lane +: 8];
++        assign nonzero_bytes[8*lane +: 8] = {8{|value}};
++        always_comb begin
++            leading = 4'd8;
++            trailing = 4'd8;
++            population = '0;
++            for (int i = 0; i < 8; i++) begin
++                population = population + 4'(value[i]);
++                if (value[i]) begin
++                    leading = 4'(7-i);
++                end
++                if (value[7-i]) begin
++                    trailing = 4'(7-i);
++                end
++            end
++            case (idex_r.control.bit_op)
++                BIT_CLZ: begin
++                    execute_result.byte_counts[lane] = leading;
++                end
++
++                BIT_CTZ: begin
++                    execute_result.byte_counts[lane] = trailing;
++                end
++
++                default: begin
++                    execute_result.byte_counts[lane] = population;
++                end
++            endcase
++        end
++    end
++
++    always_comb begin : bit_arithmetic
++        case (idex_r.control.bit_op)
++            BIT_SH1ADD: begin
++                bit_result = (operand_a << 1) + operand_b;
++            end
++
++            BIT_SH2ADD: begin
++                bit_result = (operand_a << 2) + operand_b;
++            end
++
++            BIT_SH3ADD: begin
++                bit_result = (operand_a << 3) + operand_b;
++            end
++
++            BIT_CZERO_EQZ: begin
++                bit_result = operand_b == 0 ? '0 : operand_a;
++            end
++
++            BIT_CZERO_NEZ: begin
++                bit_result = operand_b != 0 ? '0 : operand_a;
++            end
++
++            BIT_ANDN: begin
++                bit_result = operand_a & ~operand_b;
++            end
++
++            BIT_ORN: begin
++                bit_result = operand_a | ~operand_b;
++            end
++
++            BIT_XNOR: begin
++                bit_result = operand_a ~^ operand_b;
++            end
++
++            BIT_MIN: begin
++                bit_result = $signed(operand_a) < $signed(operand_b) ? operand_a : operand_b;
++            end
++
++            BIT_MINU: begin
++                bit_result = operand_a < operand_b ? operand_a : operand_b;
++            end
++
++            BIT_MAX: begin
++                bit_result = $signed(operand_a) > $signed(operand_b) ? operand_a : operand_b;
++            end
++
++            BIT_MAXU: begin
++                bit_result = operand_a > operand_b ? operand_a : operand_b;
++            end
++
++            BIT_ROL: begin
++                bit_result = rotate_left[63:32];
++            end
++
++            BIT_ROR: begin
++                bit_result = rotate_right[31:0];
++            end
++
++            BIT_ZEXT_H: begin
++                bit_result = {16'b0, operand_a[15:0]};
++            end
++
++            BIT_SEXT_B: begin
++                bit_result = {{24{operand_a[7]}}, operand_a[7:0]};
++            end
++
++            BIT_SEXT_H: begin
++                bit_result = {{16{operand_a[15]}}, operand_a[15:0]};
++            end
++
++            BIT_ORC_B: begin
++                bit_result = nonzero_bytes;
++            end
++
++            BIT_REV8: begin
++                bit_result = {operand_a[7:0], operand_a[15:8], operand_a[23:16], operand_a[31:24]};
++            end
++
++            default: begin
++                bit_result = '0;
++            end
++        endcase
++    end
++
++    logic [5:0] bit_count;
++    always_comb begin : finish_count
++        logic counting;
++        logic [3:0] contribution;
++        counting = 1'b1;
++        bit_count = '0;
++        for (int lane = 0; lane < 4; lane++) begin
++            contribution = exmem_r.control.bit_op == BIT_CLZ ?
++                exmem_r.result.byte_counts[3-lane] : exmem_r.result.byte_counts[lane];
++            if (counting) begin
++                bit_count = bit_count + 6'(contribution);
++                counting = exmem_r.control.bit_op == BIT_CPOP || contribution == 8;
++            end
++        end
++    end
++
+     // Zmmul: the product of the forwarded rs1/rs2 values is captured with the
+     // EX/MEM payload, so a held MEM packet keeps its own captured product and
+     // only an EX instruction entering MEM replaces it. The product reaches
+@@ -1560,7 +1706,7 @@ module datapath #(
+         exmem_n.operands = resolved_operands;
+ 
+         // MEM forwards and writes back this value for every source except
+-        // MEM_DATA, MUL_OUT and DIV_OUT, which build_memwb replaces.
++        // MEM_DATA, MUL_OUT, COUNT_OUT and DIV_OUT, which build_memwb replaces.
+         case (idex_r.control.writeback.source)
+             R_IMMEDIATE: begin
+                 exmem_n.writeback_value = idex_r.imm;
+@@ -1575,7 +1721,8 @@ module datapath #(
+             end
+ 
+             default: begin
+-                exmem_n.writeback_value = execute_result.alu_out;
++                exmem_n.writeback_value = idex_r.control.bit_op == BIT_NONE ?
++                    execute_result.alu_out : bit_result;
+             end
+         endcase
+         exmem_n.branch.target = branch_target_ex;
+@@ -1610,6 +1757,10 @@ module datapath #(
+                 end
+             end
+ 
++            COUNT_OUT: begin
++                memwb_n.writeback_value = word_t'(bit_count);
++            end
++
+             MUL_OUT: begin
+                 memwb_n.writeback_value = multiply_result;
+             end
+@@ -1628,7 +1779,7 @@ module datapath #(
+ 
+     // Backpressure ownership: I-cache readiness gates IF/ID occupancy and the PC only, so
+     // older stages drain on a fetch miss. The hazard unit holds IF/ID and bubbles
+-    // ID/EX for load/multiply/divide-use dependencies. An iterating divide holds
++    // ID/EX for dependencies on late results. An iterating divide holds
+     // EX and occupied decode; reuse and zero divisors permit capture transfer.
+     // MEM data waits, FENCE.I and a faulted MEM occupant also hold EX and decode;
+     // WB drains independently. Interrupt entry holds EX while MEM/WB drain.
+diff --git a/source/core_tiles/base/rtl/pipeline/units/control.sv b/source/core_tiles/base/rtl/pipeline/units/control.sv
+index 4624055..115baf6 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/control.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/control.sv
+@@ -88,6 +88,88 @@ module control #(
+                     end
+                 endcase
+ 
++                // Zba, Zbb and Zicond occupy otherwise illegal OP slots.
++                // ZEXT.H fixes the second source field to x0.
++                case ({cif.instruction.r.funct7, cif.instruction.r.funct3})
++                    {7'h10, 3'd2}: begin
++                        cif.control.bit_op = BIT_SH1ADD;
++                        illegal_instruction = !(ZBA_EXTENSION);
++                    end
++
++                    {7'h10, 3'd4}: begin
++                        cif.control.bit_op = BIT_SH2ADD;
++                        illegal_instruction = !(ZBA_EXTENSION);
++                    end
++
++                    {7'h10, 3'd6}: begin
++                        cif.control.bit_op = BIT_SH3ADD;
++                        illegal_instruction = !(ZBA_EXTENSION);
++                    end
++
++                    {7'h07, 3'd5}: begin
++                        cif.control.bit_op = BIT_CZERO_EQZ;
++                        illegal_instruction = !(ZICOND_EXTENSION);
++                    end
++
++                    {7'h07, 3'd7}: begin
++                        cif.control.bit_op = BIT_CZERO_NEZ;
++                        illegal_instruction = !(ZICOND_EXTENSION);
++                    end
++
++                    {7'h20, 3'd7}: begin
++                        cif.control.bit_op = BIT_ANDN;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h20, 3'd6}: begin
++                        cif.control.bit_op = BIT_ORN;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h20, 3'd4}: begin
++                        cif.control.bit_op = BIT_XNOR;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h05, 3'd4}: begin
++                        cif.control.bit_op = BIT_MIN;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h05, 3'd5}: begin
++                        cif.control.bit_op = BIT_MINU;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h05, 3'd6}: begin
++                        cif.control.bit_op = BIT_MAX;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h05, 3'd7}: begin
++                        cif.control.bit_op = BIT_MAXU;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h30, 3'd1}: begin
++                        cif.control.bit_op = BIT_ROL;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h30, 3'd5}: begin
++                        cif.control.bit_op = BIT_ROR;
++                        illegal_instruction = !(ZBB_EXTENSION);
++                    end
++
++                    {7'h04, 3'd4}: begin
++                        cif.control.bit_op = BIT_ZEXT_H;
++                        illegal_instruction = !(ZBB_EXTENSION && cif.instruction.r.rs2 == '0);
++                    end
++
++                    default: begin
++                    end
++                endcase
++
+                 // M-extension funct3[2] selects divide versus multiply;
+                 // M_EXTENSION enables the full group.
+                 if (cif.instruction.r.funct7 == MULDIV) begin
+@@ -154,6 +236,55 @@ module control #(
+                         ;
+                     end
+                 endcase
++
++                // RORI has a five-bit shift amount. Unary instructions
++                // have a fixed value in the same field.
++                if (cif.instruction.r.funct7 == 7'h30 && cif.instruction.i.funct3 == SRLI_SRAI) begin
++                    cif.control.bit_op = BIT_ROR;
++                    illegal_instruction = !ZBB_EXTENSION;
++                end
++                case ({cif.instruction.i.imm, cif.instruction.i.funct3})
++                    {12'h600, 3'd1}: begin
++                        cif.control.bit_op = BIT_CLZ;
++                        illegal_instruction = !ZBB_EXTENSION;
++                    end
++
++                    {12'h601, 3'd1}: begin
++                        cif.control.bit_op = BIT_CTZ;
++                        illegal_instruction = !ZBB_EXTENSION;
++                    end
++
++                    {12'h602, 3'd1}: begin
++                        cif.control.bit_op = BIT_CPOP;
++                        illegal_instruction = !ZBB_EXTENSION;
++                    end
++
++                    {12'h604, 3'd1}: begin
++                        cif.control.bit_op = BIT_SEXT_B;
++                        illegal_instruction = !ZBB_EXTENSION;
++                    end
++
++                    {12'h605, 3'd1}: begin
++                        cif.control.bit_op = BIT_SEXT_H;
++                        illegal_instruction = !ZBB_EXTENSION;
++                    end
++
++                    {12'h287, 3'd5}: begin
++                        cif.control.bit_op = BIT_ORC_B;
++                        illegal_instruction = !ZBB_EXTENSION;
++                    end
++
++                    {12'h698, 3'd5}: begin
++                        cif.control.bit_op = BIT_REV8;
++                        illegal_instruction = !ZBB_EXTENSION;
++                    end
++
++                    default: begin
++                    end
++                endcase
++                if (cif.control.bit_op inside {BIT_CLZ, BIT_CTZ, BIT_CPOP}) begin
++                    cif.control.writeback.source = COUNT_OUT;
++                end
+             end
+ 
+             LOAD: begin
+@@ -487,11 +618,11 @@ module control #(
+         if (cif.exception_valid) begin
+             cif.control = '0;
+         end
+-        // Only completed EX values can bypass from MEM. Loads, multiplies and divides
++        // Only completed EX values can bypass from MEM. Loads, multiplies, divides and counts
+         // complete in MEM and wait for WB; x0 creates no bypass producer even
+         // when decode requests writeback.
+         cif.control.writeback.mem_forwardable = cif.control.writeback.write &&
+-            !(cif.control.writeback.source inside {MEM_DATA, MUL_OUT, DIV_OUT}) && cif.instruction.r.rd != '0;
++            !(cif.control.writeback.source inside {MEM_DATA, MUL_OUT, DIV_OUT, COUNT_OUT}) && cif.instruction.r.rd != '0;
+     end
+ endmodule
+ `endif
+diff --git a/source/core_tiles/base/rtl/pipeline/units/hazard.sv b/source/core_tiles/base/rtl/pipeline/units/hazard.sv
+index 307ca62..c68f2e3 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/hazard.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/hazard.sv
+@@ -4,7 +4,7 @@
+ 
+ // Combinational late-result interlock (hazard_if.vh). Hold IF/ID and insert an
+ // ID/EX bubble when decode consumes the nonzero destination of a load,
+-// multiply or divide in EX; these results complete in MEM and forward from WB.
++// multiply, divide or bit count in EX; these results complete in MEM and forward from WB.
+ module hazard (hazard_if.h hif);
+     // Decode source indices are already masked by operand use. A MEM miss
+     // already holds EX/ID. A completed MEM arithmetic/load result reaches WB
+diff --git a/source/core_tiles/base/tb/units/branch_pred_tb.sv b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+index 1a620ce..9b29bc8 100644
+--- a/source/core_tiles/base/tb/units/branch_pred_tb.sv
++++ b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+@@ -119,35 +119,41 @@ module branch_pred_tb;
+     task automatic check_configuration();
+         pcSRC_t taken;
+         pcSRC_t forward;
++        pcSRC_t cold_taken;
++        pcSRC_t cold_forward;
++        logic untagged_target;
+         word_t alias_pc;
+         word_t alias_target;
+         word_t trained_target;
+         taken = PREDICTOR == "none" ? CONTINUE : BRANCH;
+         forward = PREDICTOR == "always_taken" ? BRANCH : CONTINUE;
++        cold_taken = BTB == "trained" ? CONTINUE : taken;
++        cold_forward = BTB == "trained" ? CONTINUE : forward;
++        untagged_target = BTB == "untagged" || BTB == "trained";
+         alias_pc = ALIAS_STRIDE;
+-        alias_target = BTB == "untagged" ? 32'h1000 : alias_pc - 16;
++        alias_target = untagged_target ? 32'h1000 : alias_pc - 16;
+         trained_target = BTB == "off" ? 32'hfffffff0 : 32'h1000;
+-        expect_prediction(0, conditional_branch(-16), taken, 32'hfffffff0);
+-        expect_prediction(0, conditional_branch(12), forward, 12);
+-        expect_prediction(0, conditional_branch(0), forward, 0);
+-        expect_prediction(0, jump(8), taken, 8);
++        expect_prediction(0, conditional_branch(-16), cold_taken, 32'hfffffff0);
++        expect_prediction(0, conditional_branch(12), cold_forward, 12);
++        expect_prediction(0, conditional_branch(0), cold_forward, 0);
++        expect_prediction(0, jump(8), cold_taken, 8);
+         expect_prediction(0, 32'h00000013, CONTINUE, 0); // addi x0,x0,0
+         expect_prediction(0, 32'h00000067, CONTINUE, 0); // jalr x0,0(x0)
+         if (C_EXTENSION) begin
+-            expect_prediction(2, compressed_branch(-8, 1'b0), taken, 32'hfffffffa);
+-            expect_prediction(2, compressed_branch(8, 1'b1), forward, 10);
+-            expect_prediction(2, compressed_jump(8, 1'b1), taken, 10);
++            expect_prediction(2, compressed_branch(-8, 1'b0), cold_taken, 32'hfffffffa);
++            expect_prediction(2, compressed_branch(8, 1'b1), cold_forward, 10);
++            expect_prediction(2, compressed_jump(8, 1'b1), cold_taken, 10);
+         end
+ 
+         // Deliberately vary the decoded offset to distinguish a saved target
+         // from the immediate on a miss. A tagged hit must match the parcel.
+         train(0, 32'h1000, BRANCH, BTYPE, 1'b0);
+-        expect_prediction(0, conditional_branch(-16), taken, 32'hfffffff0);
++        expect_prediction(0, conditional_branch(-16), cold_taken, 32'hfffffff0);
+         train(0, 32'h1000, BRANCH);
+         expect_prediction(0, conditional_branch(-16), taken, trained_target);
+         expect_prediction(alias_pc, conditional_branch(-16), taken, alias_target);
+         if (C_EXTENSION) begin
+-            expect_prediction(2, compressed_jump(8, 1'b0), taken, BTB == "untagged" ? 32'h1000 : 10);
++            expect_prediction(2, compressed_jump(8, 1'b0), taken, untagged_target ? 32'h1000 : 10);
+         end
+         if (PREDICTOR == "bimodal") begin
+             expect_prediction(0, conditional_branch(12), BRANCH, BTB == "off" ? 12 : 32'h1000);
+@@ -171,7 +177,7 @@ module branch_pred_tb;
+             expect_prediction(0, conditional_branch(-16), taken, trained_target);
+         end
+         reset_tables();
+-        expect_prediction(0, conditional_branch(-16), taken, 32'hfffffff0);
++        expect_prediction(0, conditional_branch(-16), cold_taken, 32'hfffffff0);
+     endtask
+ 
+     task automatic check_default_tables();
+diff --git a/source/core_tiles/base/tb/units/control_tb_control_exception.svh b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+index 0c6437b..a88e2aa 100644
+--- a/source/core_tiles/base/tb/units/control_tb_control_exception.svh
++++ b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+@@ -91,7 +91,16 @@
+             check(32'h402081b3, 0, 0, 0); // sub x3,x1,x2
+             check(32'h4020d1b3, 0, 0, 0); // sra x3,x1,x2
+             check(32'h402091b3, 1, 8'd2, 32'h402091b3); // sll x3,x1,x2 with funct7 0x20
+-            check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // and x3,x1,x2 with funct7 0x20
++            if (ZBB_EXTENSION) begin
++                check(32'h4020f1b3, 0, 0, 0); // andn x3,x1,x2
++                assert (cif.control.bit_op == datapath_packets_pkg::BIT_ANDN);
++                check(32'h60209193, 0, 0, 0); // cpop x3,x1
++                assert (cif.control.writeback.source == COUNT_OUT && !cif.control.writeback.mem_forwardable);
++            end
++            else begin
++                check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // andn x3,x1,x2 without Zbb
++            end
++            check(32'h0820c1b3, 1, 8'd2, 32'h0820c1b3); // zext.h with reserved rs2 = x2
+             check(32'h00109193, 0, 0, 0); // slli x3,x1,1
+             check(32'h4010d193, 0, 0, 0); // srai x3,x1,1
+             check(32'h40109193, 1, 8'd2, 32'h40109193); // slli x3,x1,1 with imm[11:5] 0x20
+diff --git a/source/soc/interfaces/memory_port_if.vh b/source/soc/interfaces/memory_port_if.vh
+index b2fe6ac..7657446 100644
+--- a/source/soc/interfaces/memory_port_if.vh
++++ b/source/soc/interfaces/memory_port_if.vh
+@@ -14,7 +14,15 @@
+ // beat, including consecutive requests with identical fields.
+ // During reset the requester holds valid low. Reset may discard a response
+ // after a target side effect. Forward progress requires target completion.
+-interface memory_port_if;
++// READERS > 0 adds independent, same-clock physical RAM ports between cpu
++// and ram. The CPU supplies byte offsets. Each rising edge reads all beats
++// at probe_offset before writing store_mask lanes at store_offset. The CPU
++// forwards overlapping stores and keeps store_mask zero through reset.
++// The system bus uses its ordinary channel for fetches and non-RAM data.
++interface memory_port_if #(
++    parameter int READERS = 0,
++    localparam int PORTS = READERS > 0 ? READERS : 1
++);
+     import memory_bus_pkg::*;
+     import riscv_pkg::*;
+ 
+@@ -27,6 +35,12 @@ interface memory_port_if;
+     logic error;
+     beat_t read_data;
+ 
++    word_t [PORTS-1:0] probe_offset;
++    beat_t [PORTS-1:0] probe_data;
++    word_t store_offset;
++    beat_t store_data;
++    byte_mask_t store_mask;
++
+     modport requester (
+         output valid, operation, address, byte_enable, write_data,
+         input complete, error, read_data
+diff --git a/source/soc/memory/rtl/ram.sv b/source/soc/memory/rtl/ram.sv
+index bdb56b2..f54f7e1 100644
+--- a/source/soc/memory/rtl/ram.sv
++++ b/source/soc/memory/rtl/ram.sv
+@@ -11,6 +11,8 @@
+ // reset preserves storage. A staged write owns the following RAM edge even if
+ // reset discards its response. Write address, data and lanes change only on
+ // clk edges from registers with synchronous control.
++// With parallel CPU ports, writes arrive staged and share the physical
++// write port. Use the bus test requester for writes only with harts idle.
+ // The debug host presents a word index across the installed RAM. Each rising
+ // clk edge samples a read; an index outside RAM reads as zero. Dirty cache
+ // data appears on the debug port only after write-back. A loader may
+@@ -21,7 +23,7 @@
+ module ram (
+     input logic clk,
+     input logic n_rst,
+-    memory_port_if.target ramif,
++    memory_port_if ramif,
+ 
+     input logic [soc_config_pkg::RAM_DEBUG_ADDR_W-1:0] dbg_addr,
+     input logic dbg_write,
+@@ -118,9 +120,36 @@ module ram (
+ 
+     assign debug_address_valid = 32'(dbg_addr) < WORD_DEPTH;
+     assign debug_write_selected = dbg_write && reset_active && debug_address_valid && write_lanes == '0;
+-    assign storage_write_address = debug_write_selected ? BEAT_ADDR_W'(dbg_addr >> 1) : write_address;
+-    assign storage_write_payload = debug_write_selected ? {dbg_data_in, dbg_data_in} : write_payload;
+-    assign storage_write_lanes = debug_write_selected ? (dbg_addr[0] ? 8'hf0 : 8'h0f) : write_lanes;
++    localparam int READ_PORTS = 2 + ramif.READERS;
++    logic [READ_PORTS-1:0][BEAT_ADDR_W-1:0] read_address;
++    logic [READ_PORTS-1:0] read_enable;
++    beat_t [READ_PORTS-1:0] read_data;
++    assign read_address[0] = BEAT_ADDR_W'(ramif.address >> 3);
++    assign read_address[1] = BEAT_ADDR_W'(dbg_addr >> 1);
++    assign read_enable[1:0] = {debug_address_valid, capture_read};
++    assign {debug_beat, q} = read_data[1:0];
++
++    for (genvar port = 0; port < ramif.READERS; port++) begin : probes
++        assign read_address[port+2] = ramif.probe_offset[port][3 +: BEAT_ADDR_W];
++        assign read_enable[port+2] = 1'b1;
++        assign ramif.probe_data[port] = read_data[port+2];
++    end
++
++    always_comb begin
++        storage_write_address = write_address;
++        storage_write_payload = write_payload;
++        storage_write_lanes = write_lanes;
++        if (debug_write_selected) begin
++            storage_write_address = BEAT_ADDR_W'(dbg_addr >> 1);
++            storage_write_payload = {dbg_data_in, dbg_data_in};
++            storage_write_lanes = dbg_addr[0] ? 8'hf0 : 8'h0f;
++        end
++        else if (ramif.READERS > 0 && !reset_active && write_lanes == '0) begin
++            storage_write_address = ramif.store_offset[3 +: BEAT_ADDR_W];
++            storage_write_payload = ramif.store_data;
++            storage_write_lanes = ramif.store_mask;
++        end
++    end
+ 
+     // The loader shares the bus write path. Read port 0 serves the bus. A reset
+     // glitch can spoil its read, but cannot change storage, and the requester
+@@ -129,7 +158,7 @@ module ram (
+     block_ram #(
+         .WIDTH(8*BEAT_BYTES),
+         .WORDS(BEAT_DEPTH),
+-        .READ_PORTS(2),
++        .READ_PORTS(READ_PORTS),
+         .WRITE_LANES(BEAT_BYTES),
+         .INIT_FILE(MEM_INIT_FILE),
+         .INIT_WIDTH(32)
+@@ -138,9 +167,9 @@ module ram (
+         .write_enable(storage_write_lanes),
+         .write_address(storage_write_address),
+         .write_data(storage_write_payload),
+-        .read_enable({debug_address_valid, capture_read}),
+-        .read_address({BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)}),
+-        .read_data({debug_beat, q})
++        .read_enable(read_enable),
++        .read_address(read_address),
++        .read_data(read_data)
+     );
+ 
+     always_ff @(posedge clk) begin
+diff --git a/source/soc/rtl/cpu.sv b/source/soc/rtl/cpu.sv
+index 37da253..90f5548 100644
+--- a/source/soc/rtl/cpu.sv
++++ b/source/soc/rtl/cpu.sv
+@@ -2,6 +2,7 @@
+ `include "cache_fabric_if.vh"
+ `include "coherent_bus_if.vh"
+ `include "memory_port_if.vh"
++`include "memory_map_pkg.vh"
+ `include "mmio_if.vh"
+ `include "datapath_report_if.vh"
+ 
+@@ -36,7 +37,7 @@ module cpu #(
+     input logic [NUM_HARTS-1:0] tile_clk,
+     input logic [NUM_HARTS-1:0] tile_n_rst,
+     output logic halt,
+-    memory_port_if.requester ramif,
++    memory_port_if ramif,
+     mmio_if.device masters[MASTER_PORTS],
+     input logic [NUM_HARTS-1:0] soft_irq,
+     input logic [NUM_HARTS-1:0] timer_irq,
+@@ -84,6 +85,140 @@ module cpu #(
+     logic [NUM_HARTS-1:0] flushed; // in each hart's clock
+     logic [NUM_HARTS-1:0] stopped; // halted && flushed, in clk
+ 
++    // Parallel RAM intercepts only installed, naturally aligned RAM beats.
++    // The ordinary fabric still handles instruction fetches, I/O and faults.
++    localparam bit PARALLEL = ramif.READERS > 0;
++    logic [NUM_HARTS-1:0] local_access;
++    logic [NUM_HARTS-1:0] local_wait;
++    logic [NUM_HARTS-1:0] local_lock_wait;
++    memory_bus_pkg::beat_t [NUM_HARTS-1:0] local_data;
++
++    if (PARALLEL) begin : parallel_ram
++        import memory_bus_pkg::*;
++        import memory_map_pkg::*;
++        import riscv_pkg::*;
++        typedef logic [NUM_HARTS-1:0] mask_t;
++        typedef struct packed {
++            word_t address;
++            beat_t data;
++            byte_mask_t lanes;
++        } store_t;
++        store_t selected;
++        store_t staged; // newest committed store, writing RAM on this edge
++        store_t collision; // store on the edge that sampled the current read
++        mask_t store;
++        mask_t lock;
++        mask_t owner; // one-hot atomic owner through lock release
++        mask_t eligible;
++        mask_t rotation; // requesters after the last winner
++        mask_t preferred;
++        mask_t grant;
++        mask_t writing;
++        mask_t last_writer;
++        word_t [NUM_HARTS-1:0] address;
++        beat_t [NUM_HARTS-1:0] payload;
++        byte_mask_t [NUM_HARTS-1:0] lanes;
++
++        // Pick the lowest eligible bit, wrapping after the highest hart.
++        // A lock keeps the writer grant through both halves of an AMO or
++        // through the SC check and its optional write. A falling lock
++        // leaves one edge for blocked reads before another lock takes over.
++        assign eligible = store | lock;
++        assign preferred = (|(eligible & rotation)) ? eligible & rotation : eligible;
++        assign grant = (|owner) ? owner : preferred & -preferred;
++        assign writing = grant & store;
++        assign local_lock_wait = ~grant;
++
++        always_comb begin
++            selected = '0;
++            for (int hart = 0; hart < NUM_HARTS; hart++) begin
++                if (writing[hart]) begin
++                    selected.address = address[hart];
++                    selected.data = payload[hart];
++                    selected.lanes = lanes[hart];
++                end
++            end
++        end
++
++        always_ff @(posedge clk or negedge n_rst) begin
++            if (!n_rst) begin
++                owner <= '0;
++                rotation <= '1;
++                last_writer <= '0;
++                collision <= '0;
++            end
++            else begin
++                owner <= grant & lock;
++                if (|grant) begin
++                    rotation <= ~(grant | (grant - 1'b1));
++                end
++                last_writer <= writing;
++                collision <= staged;
++            end
++        end
++        // Keep asynchronous reset off the RAM write pins. The physical
++        // RAM suppresses writes in its synchronized reset state.
++        always_ff @(posedge clk) begin
++            staged <= selected;
++        end
++        assign ramif.store_offset = staged.address - RAM_BASE;
++        assign ramif.store_data = staged.data;
++        assign ramif.store_mask = staged.lanes;
++
++        for (genvar hart = 0; hart < NUM_HARTS; hart++) begin : ports
++            word_t lookup;
++            cache_beat_address_t sampled;
++            logic read_wait;
++            logic overlap;
++            logic older_overlap;
++            assign address[hart] = tile_bus[hart].data_address;
++            assign payload[hart] = tile_bus[hart].data_write_data;
++            assign lanes[hart] = tile_bus[hart].data_mask;
++            assign local_access[hart] = is_reservable(address[hart]);
++            assign store[hart] = local_access[hart] && tile_bus[hart].data_write;
++            assign lock[hart] = tile_coherent[hart].lock;
++
++            // A probe is only a hint. Retry the held address on a mismatch
++            // (e.g. an AMO after lock acquisition) or while a peer owns RAM.
++            assign read_wait = sampled != address[hart][31:3] || (|owner && !owner[hart]);
++            assign local_wait[hart] = store[hart] ? !grant[hart] : read_wait;
++            assign lookup = tile_bus[hart].data_read && read_wait ?
++                address[hart] : tile_bus[hart].data_probe_address;
++            assign ramif.probe_offset[hart] = lookup - RAM_BASE;
++            always_ff @(posedge clk) begin
++                sampled <= lookup[31:3];
++            end
++
++            // Reads precede this edge's store. The block RAM returns data
++            // from before the probe edge, so overlay both intervening
++            // writes byte by byte, giving the younger one priority.
++            assign overlap = staged.address == address[hart];
++            assign older_overlap = collision.address == address[hart];
++            for (genvar lane = 0; lane < BEAT_BYTES; lane++) begin : bypass
++                always_comb begin
++                    local_data[hart][lane*8 +: 8] = ramif.probe_data[hart][lane*8 +: 8];
++                    if (older_overlap && collision.lanes[lane]) begin
++                        local_data[hart][lane*8 +: 8] = collision.data[lane*8 +: 8];
++                    end
++                    if (overlap && staged.lanes[lane]) begin
++                        local_data[hart][lane*8 +: 8] = staged.data[lane*8 +: 8];
++                    end
++                end
++            end
++
++            // An LR coincident with a peer store sees the old value. Its
++            // reservation clears on the next edge, before SC can gain a lock.
++            assign tile_bus[hart].peer_write = |last_writer && !last_writer[hart];
++            assign tile_bus[hart].peer_address = staged.address;
++        end
++    end
++    else begin : shared_bus
++        assign local_access = '0;
++        assign local_wait = '0;
++        assign local_lock_wait = '0;
++        assign local_data = '0;
++    end
++
+     for (genvar hart = 0; hart < NUM_HARTS; hart++) begin : hart_links
+         assign watch_fetched[hart] = cache_bus[hart].instruction_read && !cache_bus[hart].instruction_wait &&
+             cache_bus[hart].instruction_address[31:3] == watch_fetch_address[31:3];
+@@ -155,29 +290,29 @@ module cpu #(
+ 
+             assign cache_bus[hart].instruction_read = tile_bus[hart].instruction_read;
+             assign cache_bus[hart].instruction_address = tile_bus[hart].instruction_address;
+-            assign cache_bus[hart].data_read = tile_bus[hart].data_read;
+-            assign cache_bus[hart].data_write = tile_bus[hart].data_write;
++            assign cache_bus[hart].data_read = tile_bus[hart].data_read && !local_access[hart];
++            assign cache_bus[hart].data_write = tile_bus[hart].data_write && !local_access[hart];
+             assign cache_bus[hart].data_address = tile_bus[hart].data_address;
+             assign cache_bus[hart].data_write_data = tile_bus[hart].data_write_data;
+             assign cache_bus[hart].data_mask = tile_bus[hart].data_mask;
+             assign tile_bus[hart].instruction_wait = cache_bus[hart].instruction_wait;
+             assign tile_bus[hart].instruction_data = cache_bus[hart].instruction_data;
+             assign tile_bus[hart].instruction_error = cache_bus[hart].instruction_error;
+-            assign tile_bus[hart].data_wait = cache_bus[hart].data_wait;
+-            assign tile_bus[hart].data_error = cache_bus[hart].data_error;
+-            assign tile_bus[hart].data_read_data = cache_bus[hart].data_read_data;
++            assign tile_bus[hart].data_wait = local_access[hart] ? local_wait[hart] : cache_bus[hart].data_wait;
++            assign tile_bus[hart].data_error = !local_access[hart] && cache_bus[hart].data_error;
++            assign tile_bus[hart].data_read_data = local_access[hart] ? local_data[hart] : cache_bus[hart].data_read_data;
+ 
+             if (SIDEBAND) begin : sideband
+                 assign coherent[hart].request = tile_coherent[hart].request;
+                 assign coherent[hart].snoop_response = tile_coherent[hart].snoop_response;
+                 assign coherent[hart].snoop_line = tile_coherent[hart].snoop_line;
+-                assign coherent[hart].lock = tile_coherent[hart].lock;
++                assign coherent[hart].lock = !PARALLEL && tile_coherent[hart].lock;
+                 assign coherent[hart].lock_address = tile_coherent[hart].lock_address;
+                 assign tile_coherent[hart].shared = coherent[hart].shared;
+                 assign tile_coherent[hart].upgrade_wait = coherent[hart].upgrade_wait;
+                 assign tile_coherent[hart].snoop_command = coherent[hart].snoop_command;
+                 assign tile_coherent[hart].snoop_address = coherent[hart].snoop_address;
+-                assign tile_coherent[hart].lock_wait = coherent[hart].lock_wait;
++                assign tile_coherent[hart].lock_wait = PARALLEL ? local_lock_wait[hart] : coherent[hart].lock_wait;
+             end
+             else begin : no_peer
+                 assign tile_coherent[hart].shared = 1'b0;
+diff --git a/source/soc/rtl/system.sv b/source/soc/rtl/system.sv
+index 0e91f5b..bbf7fe8 100644
+--- a/source/soc/rtl/system.sv
++++ b/source/soc/rtl/system.sv
+@@ -220,7 +220,28 @@ module system #(
+         end
+     end
+ 
+-    memory_port_if ramif(), physical_ramif(), romif(), rom_storageif();
++    // All harts must share the commit edge. With a tile clock crossing or
++    // another bus master, the whole array uses the snooping path instead.
++`ifdef PRISM_PARALLEL_RAM
++`ifndef PRISM_EXTERNAL_MEMORY
++    localparam int READERS = ASYNC_TILES == '0 && `PRISM_NUM_MASTERS == 0 ? NUM_HARTS : 0;
++`else
++    localparam int READERS = 0;
++`endif
++`else
++    localparam int READERS = 0;
++`endif
++    memory_port_if #(.READERS(READERS)) ramif();
++    memory_port_if #(.READERS(READERS)) physical_ramif();
++    memory_port_if romif(), rom_storageif();
++    if (READERS > 0) begin : parallel_ram
++        assign physical_ramif.probe_offset = ramif.probe_offset;
++        assign ramif.probe_data = physical_ramif.probe_data;
++        assign physical_ramif.store_offset = ramif.store_offset;
++        assign physical_ramif.store_data = ramif.store_data;
++        assign physical_ramif.store_mask = ramif.store_mask;
++    end
++
+     mmio_if cpu_mmio(), peripherals();
+     if (ASYNC_PERIPHERALS) begin : peripheral_crossing
+         mmio_cdc bridge (.cpu(cpu_mmio), .peripheral_clk(peripheral_clk),

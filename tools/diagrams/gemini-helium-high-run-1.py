@@ -1,0 +1,106 @@
+from kit import Diagram
+
+d = Diagram('Gemini Helium High, run 1', 'Prism-Apex',
+            ['8 harts', 'RV32IMAFDC, Zba, Zbb, Zbc, Zbs, Zicond', 'hart 0: 9 stages, up to 2 per cycle, in order', 'harts 1–7: 6 stages, 1 per cycle, in order', '61.1 MHz'], height=1380)
+READS, STORES = 14, 1586  # the two lines in the margins that join both kinds of hart to the RAM
+
+d.group(30, 100, 1540, 560, 'Hart 0', 'Two instructions per cycle, in order. Pipe 0 runs everything, pipe 1 runs ALU operations and branches.')
+F0, F1, F2, D0, D1, D2, X, M, W = d.stages(
+    45, 136, ['F0|address', 'F1|cache data', 'F2|find branches', 'D0|expand', 'D1|decode', 'D2|read, issue', 'X|execute', 'M|memory, long operations', 'W|write back'],
+    width=[125, 160, 150, 145, 145, 155, 285, 205, 140], height=510)
+
+address = d.box(F0 + 5, 395, 115, 60, 'Fetch address', ['8 bytes a cycle'], 'fetch')
+predictor = d.box(F1 + 8, 214, 144, 118, 'Branch predictor', ['1,024 targets, 8,192', 'counters by history,', '1,024 by address,', 'chooser, 8 returns'], 'fetch')
+icache = d.box(F1 + 8, 380, 144, 90, 'Instruction cache', ['32 KiB, 2-way,', '16 B lines'], 'fetch')
+scan = d.box(F2 + 8, 380, 134, 90, 'Branch scan', ['4 half-words,', 'computes direct', 'targets'], 'fetch')
+queue = d.box(D0 + 8, 380, 129, 90, 'Fetch queue', ['16 half-words,', 'up to 4 in, 4 out'], 'fetch')
+expand = d.box(D0 + 8, 520, 129, 76, 'Expand', ['2 instructions,', '16 to 32 bits'], 'issue')
+decode = d.box(D1 + 8, 520, 129, 76, 'Decode', ['2 instructions'], 'issue')
+decoded = d.box(D1 + 8, 380, 129, 90, 'Decoded queue', ['4 instructions,', '2 in, 2 out'], 'issue')
+floats = d.box(D2 + 8, 240, 139, 76, 'FP registers', ['32 × 64 bits,', '3 read, 1 write'], 'issue')
+issue = d.box(D2 + 8, 380, 139, 90, 'Issue', ['1 or 2, in order;', 'waits for loads', 'and long results'], 'issue')
+integers = d.box(D2 + 6, 520, 143, 76, 'Integer registers', ['32 × 32 bits,', '4 read, 2 write'], 'issue')
+bypass = d.box(X + 8, 370, 122, 110, 'Bypass', ['ALU results', 'from M and W,', 'all others', 'from W only'], 'issue')
+alu1 = d.box(X + 152, 207, 121, 60, 'ALU, pipe 1', ['bit operations,', 'branches'], 'execute')
+alu0 = d.box(X + 152, 275, 121, 60, 'ALU, pipe 0', ['bit operations,', 'branches'], 'execute')
+agu = d.box(X + 152, 530, 121, 60, 'Address', ['pipe 0'], 'memory')
+system = d.box(M + 10, 214, 185, 76, 'CSRs and traps', ['CSR instructions', 'run alone'], 'system')
+mdu = d.box(M + 10, 306, 185, 76, 'Multiply, divide', ['multiply 2 cycles,', 'divide 2 bits a cycle'], 'execute')
+fpu = d.box(M + 10, 398, 185, 100, 'FPU', ['one operation at a time:', 'add or multiply 8 cycles,', 'fused 10 cycles, divide', 'and root 1 bit a cycle'], 'float')
+dcache = d.box(M + 10, 515, 185, 90, 'Data cache', ['32 KiB, 2-way,', '16 B lines,', 'write-through'], 'memory')
+stores = d.box(W + 8, 530, 124, 60, 'Store buffer', ['4 entries,', 'read by loads'], 'memory')
+
+d.arrow(address.right(), icache.left())
+d.arrow(predictor.right(), (F2 + 75, 273), scan.top())
+d.arrow(icache.right(), scan.left())
+d.arrow(scan.top(0.2), (scan.top(0.2)[0], 356), (address.top(0.7)[0], 356), address.top(0.7), label='predicted taken', at=(F1 + 80, 351))
+d.arrow(scan.right(), queue.left())
+d.arrow(queue.bottom(), expand.top())
+d.arrow(expand.right(), decode.left())
+d.arrow(decode.top(), decoded.bottom())
+d.arrow(decoded.right(), issue.left())
+d.arrow(floats.bottom(), issue.top())
+d.arrow(integers.top(), issue.bottom())
+d.arrow(issue.right(), bypass.left())
+spine = X + 141
+for unit in (alu1, alu0, mdu, fpu, agu):
+    d.arrow((spine, 425) if unit is not alu1 else bypass.right(), (spine, 425), (spine, unit.left()[1]), unit.left())
+d.arrow(agu.right(), dcache.left())
+d.arrow(dcache.right(), stores.left())
+for alu in (alu0, alu1):
+    d.arrow(alu.right(), (X + 283, alu.right()[1]), (X + 283, 194), (address.top(0.3)[0], 194), address.top(0.3),
+            label='redirect after a wrong prediction' if alu is alu1 else '')
+refill0 = dcache.bottom()
+stores0 = stores.right()
+d.arrow((icache.bottom()[0], 628), icache.bottom())
+
+d.group(30, 690, 1540, 350, 'One of seven workers, harts 1 to 7', 'One instruction per cycle, in order. Same instruction set, CSRs and traps as hart 0.')
+F0, F1, D, X, M, W = d.stages(
+    45, 726, ['F0|predict', 'F1|cache data, expand', 'D|decode, read', 'X|execute', 'M|memory, long operations', 'W|write back'],
+    width=[180, 355, 205, 385, 245, 140], height=300)
+predictor = d.box(F0 + 10, 798, 160, 84, 'Branch predictor', ['128 targets,', '512 counters by history,', '8-entry return stack'], 'fetch')
+address = d.box(F0 + 10, 925, 160, 52, 'Fetch address', ['4 bytes a cycle'], 'fetch')
+icache = d.box(F1 + 10, 913, 160, 76, 'Instruction cache', ['8 KiB, direct-mapped,', '16 B lines'], 'fetch')
+expand = d.box(F1 + 195, 913, 150, 76, 'Align, expand', ['16 to 32 bits;', 'a 16-bit instruction', 'costs one more cycle'], 'issue')
+decode = d.box(D + 10, 905, 185, 92, 'Decode, registers', ['32 × 32-bit integer,', '32 × 64-bit FP; waits for', 'loads and long results'], 'issue')
+bypass = d.box(X + 10, 905, 160, 92, 'Bypass', ['ALU results from M', 'and W, all others', 'from W only'], 'issue')
+alu = d.box(X + 215, 794, 150, 60, 'ALU', ['bit operations,', 'branches'], 'execute')
+agu = d.box(X + 215, 921, 150, 60, 'Address', ['own adder'], 'memory')
+mdu = d.box(M + 10, 772, 225, 44, 'Multiply, divide', ['same unit as in hart 0'], 'execute')
+fpu = d.box(M + 10, 830, 225, 62, 'FPU shared by all workers', ['same unit as in hart 0, one', 'operation at a time, round robin'], 'float')
+dcache = d.box(M + 10, 906, 225, 90, 'Data cache', ['8 KiB, direct-mapped,', '16 B lines,', 'write-through'], 'memory')
+stores = d.box(W + 8, 921, 124, 60, 'Store buffer', ['2 entries,', 'read by loads'], 'memory')
+
+d.arrow(predictor.bottom(), address.top(), label='next')
+d.arrow(address.right(), icache.left())
+d.arrow(icache.right(), expand.left())
+d.arrow(expand.right(), decode.left())
+d.arrow(decode.right(), bypass.left())
+spine = X + 192
+d.arrow(bypass.right(), agu.left())
+d.arrow((spine, 951), (spine, 824), alu.left())
+d.arrow((spine, 866), (M - 10, 866), (M - 10, 794), mdu.left())
+d.arrow((M - 10, 861), fpu.left())
+d.arrow(agu.right(), dcache.left())
+d.arrow(dcache.right(), stores.left())
+d.arrow(alu.top(), (alu.top()[0], 778), (F0 + 90, 778), predictor.top(), label='redirect after a wrong prediction', at=(D + 102, 793))
+d.arrow((READS, 1012), (dcache.bottom()[0], 1012), dcache.bottom(), label='64-bit refills', at=(F1 + 270, 1007))
+d.arrow((icache.bottom()[0], 1012), icache.bottom())
+
+d.group(30, 1070, 1540, 260, 'Shared')
+ram = d.box(60, 1130, 300, 110, 'RAM', ['256 KiB in 4 banks of 64-bit words;', 'each bank serves one refill read a cycle,', 'round robin, beside the writes'], 'memory')
+order = d.box(520, 1130, 330, 110, 'Write order', ['one write a cycle from all harts, round robin;', 'atomics run here, 2 cycles each;', 'every write goes to all data caches:', 'other harts drop the line'], 'memory')
+port = d.box(930, 1140, 180, 90, 'Uncached port', ['ROM and devices for', 'all harts, one access', 'at a time'], 'system')
+bus = d.box(1160, 1155, 120, 60, 'System bus', kind='system', new=False)
+rom = d.box(1330, 1120, 215, 44, 'Boot ROM', kind='memory', new=False)
+devices = d.box(1330, 1186, 215, 72, 'Devices at 100 MHz', ['UART, 2 GPIO, SPI,', 'timer, interrupts'], 'system', new=False)
+d.arrow(ram.left(), (READS, 1185), (READS, 628), (refill0[0], 628), refill0, label='64-bit refills: data first, then instructions', at=(480, 622))
+d.arrow(stores0, (STORES, 560), (STORES, 1055), (order.top()[0], 1055), order.top(), label='stores and atomics of all harts', at=(775, 1105))
+d.arrow(stores.right(), (STORES, 951))
+d.arrow(order.left(), ram.right(), label='write')
+d.arrow(port.right(), bus.left())
+d.arrow(bus.right(0.2), (1305, 1167), (1305, 1142), rom.left())
+d.arrow(bus.right(0.8), (1305, 1203), (1305, 1222), devices.left())
+d.note(60, 1290, ['Hart 0 is wide, with large caches and its own FPU. The seven workers are small, and one FPU serves them all.',
+                  'Multiply, divide, floating-point operations and load misses hold the M stage, so the rest of that hart waits until they finish.'])
+d.save(__file__)

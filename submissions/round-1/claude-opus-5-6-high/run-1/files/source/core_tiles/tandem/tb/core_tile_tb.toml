@@ -1,0 +1,15 @@
+source = "core_tile_tb.sv"
+
+[runner]
+helpers = ["core_tile_env.sv"]
+finish_on_wfi = true
+
+[[cases]]
+name = "directed"
+case = ""
+plusargs = ["FINISH_ON_WFI"]
+
+[[cases]]
+name = "ordinary_wfi"
+case = ""
+plusargs = []

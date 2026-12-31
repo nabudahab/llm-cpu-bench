@@ -1,0 +1,1342 @@
+diff --git a/configs/throughput.toml b/configs/throughput.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e5765f0a083667af905c6a47f4b1e8fb0a49c7a
+--- /dev/null
++++ b/configs/throughput.toml
+@@ -0,0 +1,9 @@
++extends = "duo.toml"
++name = "throughput"
++tile = "../source/core_tiles/base/throughput_tile.toml"
++num_tiles = 4
++memory = "../source/soc/throughput_memory.toml"
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/throughput_system.toml b/configs/throughput_system.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..858809c8a7577d45ad22f95ae4d7b42676f4e2b0
+--- /dev/null
++++ b/configs/throughput_system.toml
+@@ -0,0 +1,14 @@
++extends = "system.toml"
++name = "throughput_system"
++
++[clocks]
++cpu = 83.3333333333333
++peripheral = 76.9230769230769
++
++[socs.mcu]
++manifest = "throughput.toml"
++
++[board.pins.jc]
++input = "mcu.gpio_b_in"
++output = "mcu.gpio_b_out"
++enable = "mcu.gpio_b_oe"
+diff --git a/docs/configuration.md b/docs/configuration.md
+index f3f485fe5d7dc9c1cd83e11925e5a0b8f19dc01f..b672205c7dbc12473e5b38052d54ace0477d0d6d 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -92,12 +92,14 @@ Your SoC manifest uses Base, whose `source/core_tiles/base/core.toml` contains:
+ isa = "rv32imac_zicsr_zifencei"
+ ```
+ 
+-| Letter | Adds | Cores |
++| Extension | Adds | Cores |
+ | --- | --- | --- |
+ | `m` | Multiply and divide | Base |
+ | `a` | LR.W, SC.W and the AMOs | Base, Singlecycle |
+ | `c` | 16-bit compressed encodings | Base, Singlecycle |
+ | `e` in place of `i` | Sixteen integer registers instead of 32 | Base, Singlecycle |
++| `_zba` | Shift-and-add address arithmetic | Base |
++| `_zbb` | Basic bit manipulation, including rotate and byte reverse | Base |
+ 
+ Keep the letters in this order and keep `_zicsr_zifencei`, which adds
+ [CSR instructions](https://docs.riscv.org/reference/isa/v20260120/unpriv/zicsr.html#csrinsts)
+@@ -300,7 +302,8 @@ Set `PREDICTOR = "always_taken"` to take every conditional branch and JAL,
+ or `PREDICTOR = "bimodal"` to use the counter table. JALR resolves in EX.
+ With `BTB = "off"`, the selected direction policy still applies and fetch
+ computes the target from the instruction. Set `BTB = "untagged"` to share
+-targets at the same index. See [branch prediction](cores.md#branch-prediction)
++targets at the same index. Set `BTB = "pc_tagged_indirect"` to also predict
++register-relative jumps at matching PCs. See [branch prediction](cores.md#branch-prediction)
+ for the cold and trained behavior.
+ 
+ | Setting | Values | Meaning |
+@@ -477,6 +480,7 @@ Cache geometry lives in the `[microarchitecture]` table of the cache's own
+ | `DWAYS` | Data cache lines per set | 1, 2, 4, 8; 2 |
+ | `DLINE_BYTES` | Data cache line size in bytes | 8, 16, 32, 64; 16 |
+ | `STORE_QUEUE_SIZE` | `probed_data` [store queue](memory.md#store-queue) entries; `0` removes the queue | 0–2147483647, 4 |
++| `SKIP_CLEAN_SETS` | Skip groups of clean sets during `probed_data` maintenance | Boolean, `false` |
+ 
+ The `I` settings belong to `source/caches/instruction/component.toml` and the `D`
+ settings to `source/caches/live_data/component.toml` and
+@@ -517,10 +521,9 @@ The supplied benches derive their addresses from the selected geometry.
+   crossing. Its eviction trial requires the same-set addresses to fit within
+   installed RAM. The two-way, 16-byte geometry also runs directed timing and
+   error fixtures with `LRU` and `TREE_PLRU`.
+-- A data cache clean or halt visits every set, at least one clock cycle per set.
+-  Base `core_tile_tb` directed cases and the tile and SoC program runners add
+-  the extra scan cycles above the eight-set baseline to their default cycle
+-  limits. An explicit `MAX_CYCLES` override uses the value you pass.
++- With `SKIP_CLEAN_SETS = true`, `probed_data` advances by a group of eight
++  sets when every set in the group is clean. With `false`, it visits each set.
++  The tile and SoC program runners budget for a full scan.
+ 
+ To use eight-way data caches with 64-byte lines in duo, set these values under
+ `[microarchitecture]` in `source/caches/probed_data/component.toml`:
+diff --git a/docs/cores.md b/docs/cores.md
+index b7c14917319cdb182d3d95f5b56079f300ad075f..4c83a9cd4168fefdee6abc262ad54dc8dfe50486 100644
+--- a/docs/cores.md
++++ b/docs/cores.md
+@@ -13,7 +13,7 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
+ 
+ | Core | Execution | ISA options | Tiles and fabric |
+ | --- | --- | --- | --- |
+-| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A and C; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
++| Base | Five-stage pipeline, single issue | RV32I or RV32E; optional M, A, C, Zba and Zbb; Zicsr and Zifencei | Several tiles on `atomic_snoop`, or one tile on `direct` |
+ | Singlecycle | One instruction at a time | RV32I or RV32E; optional A and C; Zicsr and Zifencei | Like Base |
+ | Hazard3 | Pinned upstream pipelined CPU with PMP and optional U mode | Configurable RV32I/E, M, A, C, B and [Z extensions](hazard3.md#native-cpu-reference) | Like Base |
+ 
+@@ -256,6 +256,9 @@ from MEM and WB. Load, multiply, divide and atomic results forward only from WB,
+ so an immediately dependent instruction waits one bubble.
+ Ordinary instructions can retire every cycle.
+ 
++When selected in the ISA string, Zba and Zbb execute on forwarded operands in
++EX. Their results can forward from MEM to the next instruction.
++
+ During an instruction-fetch miss, the instruction in IF/ID still advances to
+ ID/EX when its dependencies and the downstream stages allow. IF/ID then stays
+ empty until the fetch completes, while older instructions continue.
+@@ -272,7 +275,7 @@ Without C, a taken branch to a misaligned target produces a precise exception an
+ [Choose the direction policy and target table](configuration.md#choose-base-branch-prediction)
+ independently. The default is a bimodal predictor with 16 two-bit counters
+ and 16 untagged targets. EX corrects wrong directions and targets when the
+-instruction advances. JALR always redirects in EX.
++instruction advances.
+ 
+ | `PREDICTOR` | Conditional branch | JAL |
+ | --- | --- | --- |
+@@ -291,7 +294,9 @@ The [branch target buffer (BTB)](glossary.md#prism-terms) stores the aligned des
+ branch or JAL, including untaken branches. With `"untagged"`, another PC at the
+ same word index can use that destination. With `"pc_tagged"`, the full PC must
+ match. A miss or `"off"` uses the current instruction's PC plus its signed
+-offset. The adder therefore remains in the fetch path with either BTB mode.
++offset for direct transfers. With `"pc_tagged_indirect"`, JALR also uses
++its last resolved target when its PC matches. A cold or colliding JALR
++falls through and redirects in EX.
+ With `"none"`, fetch always advances sequentially and builds neither table.
+ 
+ Reset makes both tables cold. A result becomes visible one rising edge
+diff --git a/docs/memory.md b/docs/memory.md
+index 1cec0458a7b8a324ac04f7b4ff72f0ddb9cc8deb..5912a6b0b8092726685c89588a93b7bd8b059b7a 100644
+--- a/docs/memory.md
++++ b/docs/memory.md
+@@ -726,6 +726,10 @@ Storage origins and sizes hold whole cache lines; see
+ In the data caches, only the cacheable RAM window allocates lines; ROM and MMIO
+ accesses bypass them and keep their byte enables. Reset and invalidation clear line validity.
+ 
++The `probed_data` cache packs tags with the data words that the core probes.
++A distributed RAM tag copy has separate read ports for snoops and write-back
++addresses. A successful refill installs the coherence state and writes the tag copy.
++
+ A retired store can remain in a [store queue](#store-queue) or dirty in a cache. Cleaning, or eviction of its line, makes it visible to backing RAM.
+ FENCE requests a data clean on every supplied core. On Base, [FENCE can retire during the clean](cores.md#non-blocking-fence).
+ To signal a handoff, put the store that publishes the flag or starts the device after FENCE.
+diff --git a/docs/test-catalog.md b/docs/test-catalog.md
+index 5a32df3b8ae88da6f10c0840a83f7103fb96d13a..8dc885688b9f5cbb79f424c6e69094746bfe9c0a 100644
+--- a/docs/test-catalog.md
++++ b/docs/test-catalog.md
+@@ -51,6 +51,7 @@ these cases too. The `assembly`, `lrsc`, `amo` and `stress` names end with a pro
+ | Bench | Checks | Run with | Guide |
+ | --- | --- | --- | --- |
+ | `source/core_tiles/base/tb/units/amo_alu_tb.sv` | AMO add, logic, signed and unsigned minimum and maximum | `source/core_tiles/base/core.toml` | [Base atomics](cores.md#how-base-executes-atomics) |
++| `source/core_tiles/base/tb/units/bitmanip_tb.sv` | Zba and Zbb results, including all rotate distances and zero-count positions | `source/core_tiles/base/core.toml` | [ISA extensions](configuration.md#1-choose-isa-extensions) |
+ | `source/core_tiles/base/tb/units/branch_control_tb.sv` | Branch comparisons, jump actions, mismatch encodings | `source/core_tiles/base/core.toml` | [Base core](cores.md#modify-the-base-core) |
+ | `source/core_tiles/base/tb/units/branch_pred_tb.sv` | Predictor targets, training delay, saturation, aliasing | `source/core_tiles/base/core.toml` | [Branch prediction](cores.md#branch-prediction) |
+ | `source/core_tiles/base/tb/units/control_tb.sv` | Decode controls, malformed encodings, I/E operands, A encodings, IF source predecode | `source/core_tiles/base/core.toml` | [Test decode](cores.md#2-test-decode-and-execution) |
+diff --git a/source/caches/instruction/throughput.toml b/source/caches/instruction/throughput.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c056d7c388ce86424112ad90d410948cee41b43
+--- /dev/null
++++ b/source/caches/instruction/throughput.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++
++[microarchitecture]
++IIDX_W = 7
++ILINE_BYTES = 32
+diff --git a/source/caches/probed_data/component.toml b/source/caches/probed_data/component.toml
+index 5ee3d260fe04556ea070f2903068bc1926089c1a..edd3bfd92817c691efaae9f6a755c1b152dd813b 100644
+--- a/source/caches/probed_data/component.toml
++++ b/source/caches/probed_data/component.toml
+@@ -1,6 +1,6 @@
+ name = "probed_data"
+ test_tile = "../../core_tiles/base/tile.toml"
+-dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_fabrics/atomic_snoop/fabric.toml"]
++dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_primitives/lut_ram/component.toml", "../../memory_fabrics/atomic_snoop/fabric.toml"]
+ include_dirs = ["rtl", "tb"]
+ files = ["rtl/dcache_word_bank.sv", "rtl/dcache.sv", "rtl/dcache_uarch_pkg.vh", "rtl/store_queue_performance_probe.svh"]
+ verification = "checks/registered_cache_boundary.toml"
+@@ -19,6 +19,7 @@ DIDX_W = 3
+ DWAYS = 2
+ DLINE_BYTES = 16
+ STORE_QUEUE_SIZE = 4
++SKIP_CLEAN_SETS = false
+ 
+ [microarchitecture_options.REPLACEMENT_POLICY]
+ values = ["TREE_PLRU", "LRU", "FIFO", "RANDOM"]
+@@ -52,8 +53,11 @@ values = [8, 16, 32, 64]
+ # limit; each entry adds its own registers and address comparison.
+ range = [0, 2147483647]
+ 
++[microarchitecture_options.SKIP_CLEAN_SETS]
++type = "boolean"
++
+ [entrypoints.data_cache]
+-dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/block_ram/component.toml"]
++dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/block_ram/component.toml", "../../memory_primitives/lut_ram/component.toml"]
+ top = "dcache"
+ files = ["rtl/dcache_word_bank.sv", "rtl/dcache.sv"]
+ 
+diff --git a/source/caches/probed_data/rtl/dcache.sv b/source/caches/probed_data/rtl/dcache.sv
+index 18432dc1e479516284ef1b547c6b6908246bd84e..0f450c1feafc7e4a50bc732965b364a602b019b0 100644
+--- a/source/caches/probed_data/rtl/dcache.sv
++++ b/source/caches/probed_data/rtl/dcache.sv
+@@ -20,6 +20,7 @@
+ // the snapshot while background reads reuse the port. Each BRAM row packs a
+ // tag beside each word of its beat. All victim beats are saved before a
+ // write-back starts, so the requester can present consecutive beats.
++// Separate asynchronous tag reads serve snoops and write-back addresses.
+ // COHERENCE_PROTOCOL selects MSI or MESI line states. Loads use any resident
+ // line; stores modify only an EXCLUSIVE or MODIFIED line. The cache registers
+ // each snoop command before looking it up and answers from registers. A
+@@ -82,11 +83,10 @@ module dcache #(
+             `PRISM_MEMORY_MAP_SOURCE, `PRISM_RAM_BYTES, DLINE_BYTES);
+     end
+ 
+-    // State and a flip-flop copy of the packed BRAM tag. Snoops compare the
+-    // copy, so they never compete with EX probes for the tag read.
++    // Snoops, writebacks, stores and installs update coherence state.
++    // Only a successful line installation writes the tag.
+     typedef struct packed {
+         cache_state_t state;
+-        logic [DTAG_W-1:0] tag; // Meaningful while state != INVALID.
+     } cache_metadata_frame_t;
+     typedef struct packed {
+         cache_metadata_frame_t [DWAYS-1:0] frames;
+@@ -342,6 +342,8 @@ module dcache #(
+     word_t snoop_address_r; // Any byte of the snooped line; held by the bus through the lookup.
+     daddr_t snoop_addr;
+     logic [DWAYS-1:0] snoop_hit; // One bit per way; resident tags are unique within a set.
++    logic [DWAYS-1:0] snoop_dirty; // MODIFIED way selected by the snoop.
++    logic [DWAYS-1:0][DTAG_W-1:0] writeback_tag;
+     logic snoop_request; // The registered command asks for a lookup.
+     logic snoop_answered; // The current lookup command was looked up on an earlier edge.
+     logic snoop_lookup; // This edge looks the line up and applies the command.
+@@ -382,8 +384,27 @@ module dcache #(
+ 
+     assign snoop_addr = daddr_t'(snoop_address_r);
+     for (genvar way = 0; way < DWAYS; way++) begin : snoop_lookup_ways
+-        assign snoop_hit[way] = metadata[snoop_addr.idx].frames[way].state != INVALID &&
+-            metadata[snoop_addr.idx].frames[way].tag == snoop_addr.tag;
++        logic [DTAG_W-1:0] snoop_tag;
++        cache_state_t snoop_state;
++
++        // The write-back victim and snoop read independently of the EX data
++        // banks. Invalidation clears state, so an invalid tag needs no reset.
++        lut_ram #(
++            .WIDTH(DTAG_W),
++            .ADDRESS_WIDTH(DIDX_W),
++            .READ_PORTS(2)
++        ) tags (
++            .clk(clk),
++            .write_enable(fill_complete && beat_high && victim_way == way_t'(way)),
++            .write_address(miss_addr.idx),
++            .write_data(miss_addr.tag),
++            .read_address({wb_set, snoop_addr.idx}),
++            .read_data({writeback_tag[way], snoop_tag})
++        );
++
++        assign snoop_state = metadata[snoop_addr.idx].frames[way].state;
++        assign snoop_hit[way] = snoop_state != INVALID && snoop_tag == snoop_addr.tag;
++        assign snoop_dirty[way] = snoop_hit[way] && snoop_state == MODIFIED;
+     end
+     assign snoop_hit_way = matching_way(snoop_hit);
+     assign snoop_request = snoop_command_r == SNOOP_READ || snoop_command_r == SNOOP_INVALIDATE;
+@@ -432,7 +453,7 @@ module dcache #(
+                 if (!(|snoop_hit)) begin
+                     snoop_report <= SNOOP_MISS;
+                 end
+-                else if (metadata[snoop_addr.idx].frames[snoop_hit_way].state == MODIFIED) begin
++                else if (|snoop_dirty) begin
+                     snoop_report <= SNOOP_DIRTY;
+                 end
+                 else begin
+@@ -549,6 +570,8 @@ module dcache #(
+         end
+     end
+     logic flush_pending; // The scanned set still holds a MODIFIED way.
++    logic cache_dirty; // At least one set can still need a maintenance writeback.
++    logic [DIDX_W-1:0] next_scan_set; // Next set or next group when the current group is clean.
+     logic [DWAYS-1:0] flush_modified;
+     way_t flush_candidate;
+     for (genvar way = 0; way < DWAYS; way++) begin : flush_candidates
+@@ -564,6 +587,43 @@ module dcache #(
+         end
+     end
+     assign capture_flush = state == DCACHE_FLUSH && !snoop_event && flush_pending;
++
++    if (SKIP_CLEAN_SETS) begin : skip_clean_sets
++        // Eight adjacent sets share a dirty summary. After maintenance
++        // starts, only writebacks and snoops change ownership, so a skipped
++        // group stays clean for the rest of the scan.
++        localparam int SETS_PER_GROUP = NUM_SETS < 8 ? NUM_SETS : 8;
++        localparam int GROUPS = NUM_SETS / SETS_PER_GROUP;
++        localparam int GROUP_SHIFT = $clog2(SETS_PER_GROUP);
++        logic [GROUPS-1:0] dirty_groups;
++        for (genvar group = 0; group < GROUPS; group++) begin : summarize
++            logic [SETS_PER_GROUP-1:0][DWAYS-1:0] dirty_ways;
++            for (genvar set_offset = 0; set_offset < SETS_PER_GROUP; set_offset++) begin : group_sets
++                for (genvar way = 0; way < DWAYS; way++) begin : group_ways
++                    assign dirty_ways[set_offset][way] =
++                        metadata[group*SETS_PER_GROUP+set_offset].frames[way].state == MODIFIED;
++                end
++            end
++            assign dirty_groups[group] = |dirty_ways;
++        end
++        assign cache_dirty = |dirty_groups;
++        if (GROUPS > 1) begin : advance_group
++            logic [DIDX_W-1:GROUP_SHIFT] group_index;
++            logic [DIDX_W-1:GROUP_SHIFT] next_group;
++            assign group_index = flush_idx[DIDX_W-1:GROUP_SHIFT];
++            assign next_group = group_index + 1'b1;
++            assign next_scan_set = dirty_groups[group_index] ? flush_idx + 1'b1 :
++                {next_group, {GROUP_SHIFT{1'b0}}};
++        end
++        else begin : advance_set
++            assign next_scan_set = flush_idx + 1'b1;
++        end
++    end
++    else begin : scan_all_sets
++        assign cache_dirty = 1'b1;
++        assign next_scan_set = flush_idx + 1'b1;
++    end
++
+     // UPGRADE issues its request on its first edge, after the late capture
+     // decision has chosen the state. That request stays until the grant or a
+     // snoop withdraws it. The grant clears the request at once; the line
+@@ -747,7 +807,7 @@ module dcache #(
+             DCACHE_WB_LOW, DCACHE_WB_HIGH: begin
+                 memory_request_n.write = 1'b1;
+                 memory_request_n.request = COHERENT_WRITEBACK;
+-                memory_request_n.address = beat_address(metadata[wb_set].frames[wb_way].tag, wb_set, request_beat);
++                memory_request_n.address = beat_address(writeback_tag[wb_way], wb_set, request_beat);
+                 memory_request_n.write_data = victim_words[request_beat];
+             end
+ 
+@@ -1133,7 +1193,7 @@ module dcache #(
+                 else if (flush_pending) begin
+                     state_without_capture = DCACHE_FLUSH;
+                 end
+-                else if (flush_idx == DIDX_W'(NUM_SETS-1)) begin
++                else if (!cache_dirty || flush_idx == DIDX_W'(NUM_SETS-1)) begin
+                     if (dcache.halt) begin
+                         next_flushed = 1;
+                     end
+@@ -1143,7 +1203,7 @@ module dcache #(
+                     state_without_capture = DCACHE_CLEAN;
+                 end
+                 else begin
+-                    next_flush_idx = flush_idx + 1'b1;
++                    next_flush_idx = next_scan_set;
+                 end
+             end
+ 
+@@ -1760,10 +1820,7 @@ module dcache #(
+     end
+ 
+ `ifndef SYNTHESIS
+-    // Benches inspect lines and the held tag comparisons. Each frame pairs its
+-    // state with the register tag copy, which changes with the state when a
+-    // line installs; the data words are the packed BRAM words, which a refill
+-    // replaces beat by beat.
++    // Benches inspect the resident state, installed tag and data of each line.
+     logic [DWAYS-1:0] probe_matches;
+     dcache_set_t [NUM_SETS-1:0] cache;
+     for (genvar way = 0; way < DWAYS; way++) begin : inspection_probe_matches
+@@ -1772,12 +1829,12 @@ module dcache #(
+     for (genvar set_idx = 0; set_idx < NUM_SETS; set_idx++) begin : inspection_sets
+         for (genvar way = 0; way < DWAYS; way++) begin : ways
+             assign cache[set_idx].frames[way].state = metadata[set_idx].frames[way].state;
+-            assign cache[set_idx].frames[way].tag = metadata[set_idx].frames[way].tag;
++            assign cache[set_idx].frames[way].tag = snoop_lookup_ways[way].tags.storage[set_idx];
+             for (genvar word_idx = 0; word_idx < (DLINE_BYTES / 4); word_idx++) begin : words
+                 assign cache[set_idx].frames[way].data[word_idx] =
+                     storage_ways[way].data_banks[word_idx % 2].storage.records.storage[set_idx * LINE_BEATS + word_idx / 2][31:0];
+-                // Every installed word carries the register tag copy; partial
+-                // refills remain controller-owned until installation or invalidation.
++                // Every installed word carries the same tag as the snoop table.
++                // Partial refills remain controller-owned until installation or invalidation.
+                 always @(posedge clk) begin
+                     if (n_rst && state == DCACHE_IDLE && metadata[set_idx].frames[way].state != INVALID) begin
+                         assert (storage_ways[way].data_banks[word_idx % 2].storage.records.storage[set_idx * LINE_BEATS + word_idx / 2][32 +: DTAG_W] ==
+@@ -1804,7 +1861,6 @@ module dcache #(
+             always_ff @(posedge clk or negedge n_rst) begin : metadata_registers
+                 if (!n_rst) begin
+                     metadata[set_idx].frames[way].state <= INVALID;
+-                    metadata[set_idx].frames[way].tag <= '0;
+                 end
+                 else begin
+                     // Memory now holds the line, and no other cache does.
+@@ -1832,7 +1888,6 @@ module dcache #(
+                     // load's line is clean-exclusive only if no other cache
+                     // reported it.
+                     if (selected_fill && beat_high) begin
+-                        metadata[set_idx].frames[way].tag <= miss_addr.tag;
+                         if (miss_write) begin
+                             metadata[set_idx].frames[way].state <= MODIFIED;
+                         end
+diff --git a/source/caches/probed_data/rtl/dcache_uarch_pkg.vh b/source/caches/probed_data/rtl/dcache_uarch_pkg.vh
+index 9ae48c916d26286fdca8866e94a2766b20fc51c1..9bfa45ba201f44c6c82928fc00d6661cb5e0249b 100644
+--- a/source/caches/probed_data/rtl/dcache_uarch_pkg.vh
++++ b/source/caches/probed_data/rtl/dcache_uarch_pkg.vh
+@@ -22,6 +22,7 @@ package dcache_uarch_pkg;
+     localparam int DTAG_W = 32 - DIDX_W - DBLK_W - DBYT_W;
+     localparam int NUM_SETS = 1 << DIDX_W;
+     parameter int STORE_QUEUE_SIZE = `PRISM_DCACHE_STORE_QUEUE_SIZE; // Manifest: completed stores held ahead of the cache; 0 removes the queue.
++    localparam bit SKIP_CLEAN_SETS = `PRISM_DCACHE_SKIP_CLEAN_SETS;
+     // The manifest chooses the coherence protocol implemented by this cache.
+     parameter coherence_pkg::coherence_protocol_t COHERENCE_PROTOCOL = coherence_pkg::`PRISM_DCACHE_COHERENCE_PROTOCOL;
+ `include "dcache_types.vh"
+diff --git a/source/caches/probed_data/tb/dcache_tb.sv b/source/caches/probed_data/tb/dcache_tb.sv
+index 789e68d6248d80072d77dffc7592acbef9a4a73d..e3888a9735525475db18c0d0faf6ae18d7be2e23 100644
+--- a/source/caches/probed_data/tb/dcache_tb.sv
++++ b/source/caches/probed_data/tb/dcache_tb.sv
+@@ -52,8 +52,8 @@ module dcache_tb #(
+     // with access_fault, so its trials keep their spans within INSTALLED_BYTES.
+     localparam longint INSTALLED_BYTES = longint'(`PRISM_RAM_BYTES);
+     localparam longint SET_STRIDE_BYTES = longint'(NUM_SETS) * (1 << (DBLK_W + DBYT_W));
+-    // A maintenance scan spends at least one edge on each set, so scan bounds add
+-    // SCAN_EDGES edges per scan and case timeouts add SCAN_NS per scan.
++    // Budget one edge per set for a full scan. The cases budget dirty-line
++    // writeback separately.
+     localparam int SCAN_EDGES = NUM_SETS;
+     localparam longint SCAN_NS = 10 * longint'(NUM_SETS); // 10 ns per edge
+ 
+diff --git a/source/caches/probed_data/throughput.toml b/source/caches/probed_data/throughput.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3cf101505f79e53b880f696ce23a8b1c94d5c69
+--- /dev/null
++++ b/source/caches/probed_data/throughput.toml
+@@ -0,0 +1,6 @@
++extends = "component.toml"
++
++[microarchitecture]
++DIDX_W = 6
++DLINE_BYTES = 32
++SKIP_CLEAN_SETS = true
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7c786745cbfb16fbd4d0d2115feff3d2e7..fbe2bf9ebe6348c0bd10c8bc927c4603c2858a59 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -4,7 +4,7 @@ name = "base"
+ retirement_stream = true
+ dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml", "../common/component.toml", "../common/register_file/component.toml", "../common/reservation_set/component.toml", "../common/compressed_control/component.toml", "../../memory_primitives/lut_ram/component.toml"]
+ test_tile = "tile.toml"
+-unit_tests = ["control_tb", "branch_control_tb", "branch_pred_tb", "datapath_reporter_tb", "pipeline_register_tb", "forwarding_tb", "hazard_tb", "csr_file_tb", "multiplier_tb", "divider_tb", "amo_alu_tb", "datapath_tb", "core_tile_tb"]
++unit_tests = ["control_tb", "branch_control_tb", "branch_pred_tb", "datapath_reporter_tb", "pipeline_register_tb", "forwarding_tb", "hazard_tb", "csr_file_tb", "multiplier_tb", "divider_tb", "amo_alu_tb", "bitmanip_tb", "datapath_tb", "core_tile_tb"]
+ 
+ include_dirs = [
+   "rtl",
+@@ -37,6 +37,7 @@ files = [
+   "rtl/pipeline/units/multiplier.sv",
+   "rtl/pipeline/units/divider.sv",
+   "rtl/pipeline/units/amo_alu.sv",
++  "rtl/pipeline/units/bitmanip.sv",
+ ]
+ 
+ test_dirs = [
+@@ -67,7 +68,7 @@ EVENT_COUNTERS = { type = "boolean" }
+ PREDICTOR = { values = ["none", "always_taken", "btfnt", "bimodal"] }
+ BHT_INDEX_W = { range = [1, 10] }
+ BHT_COUNTER_BITS = { range = [1, 4] }
+-BTB = { values = ["off", "untagged", "pc_tagged"] }
++BTB = { values = ["off", "untagged", "pc_tagged", "pc_tagged_indirect"] }
+ BTB_INDEX_W = { range = [1, 8] }
+ DIV_BITS = { range = [1, 32] }
+ AMO_ALU_CYCLES = { values = [0, 1] }
+diff --git a/source/core_tiles/base/rtl/frontend/branch_pred.sv b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+index 0cc1b9903a77dc6379bbb6e234738dd213993e7a..0e6da8405a2dc9625d892b60656e9cab27467e72 100644
+--- a/source/core_tiles/base/rtl/frontend/branch_pred.sv
++++ b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+@@ -4,9 +4,10 @@
+ `include "core_uarch_pkg.vh"
+ `include "branch_pred_if.vh"
+ 
+-// Combinational BTYPE/JAL prediction under branch_pred_if.vh. PREDICTOR
++// Combinational control-transfer prediction under branch_pred_if.vh. PREDICTOR
+ // chooses sequential fetch, always taken, backward taken or a bimodal BHT.
+-// BTB selects decoded targets, an untagged table or a PC-tagged table.
++// BTB selects decoded targets, an untagged table or a PC-tagged table. The
++// indirect mode uses the last resolved JALR target at a matching PC.
+ // Each enabled table trains one rising edge after feedback capture.
+ // Asynchronous active-low n_rst clears pending training and valid bits.
+ module branch_pred (
+@@ -21,6 +22,7 @@ module branch_pred (
+     localparam bit USE_BTB = PREDICTOR != "none" && BTB != "off";
+     datapath_packets_pkg::branch_feedback_t training;
+     logic resolve_branch;
++    logic update_target;
+     logic resolve_taken;
+     logic predict_taken;
+     logic target_hit;
+@@ -30,6 +32,7 @@ module branch_pred (
+     logic fetch_compressed; // With C, the instruction is a 16-bit parcel in bits [15:0]
+     logic compressed_jump; // c.j or c.jal
+     logic compressed_branch; // c.beqz or c.bnez
++    logic fetch_indirect; // JALR, c.jr or c.jalr
+     logic offset_negative; // Sign of the BTYPE or c.beqz/c.bnez offset
+     word_t fetch_target;
+     // Both tables use word indices. A tagged target also matches the
+@@ -38,6 +41,7 @@ module branch_pred (
+ 
+     assign resolve_branch = training.enable &&
+         (training.opcode == JAL || training.opcode == BTYPE);
++    assign update_target = resolve_branch || (PREDICT_INDIRECT && training.enable && training.opcode == JALR);
+     assign resolve_taken = training.action == BRANCH;
+     // Quadrant 1 holds c.jal (funct3 001), c.j (101), c.beqz (110) and c.bnez (111).
+     assign fetch_compressed = C_EXTENSION && bpif.fetch.instruction.raw[1:0] != 2'b11;
+@@ -47,6 +51,11 @@ module branch_pred (
+         bpif.fetch.instruction.raw[15:14] == 2'b11;
+     assign fetch_jump = bpif.fetch.instruction.r.opcode == JAL || compressed_jump;
+     assign fetch_branch = fetch_jump || bpif.fetch.instruction.r.opcode == BTYPE || compressed_branch;
++    assign fetch_indirect = PREDICT_INDIRECT &&
++        (bpif.fetch.instruction.r.opcode == JALR ||
++        (fetch_compressed && bpif.fetch.instruction.raw[15:13] == 3'b100 &&
++            bpif.fetch.instruction.raw[11:7] != '0 &&
++            bpif.fetch.instruction.raw[6:0] == 7'b0000010));
+     assign offset_negative = fetch_compressed ? bpif.fetch.instruction.raw[12] : bpif.fetch.instruction.raw[31];
+ 
+     // fetch_target is the fetch PC plus the instruction's PC-relative offset,
+@@ -180,13 +189,14 @@ module branch_pred (
+         logic [31:PC_ZERO_BITS] stored_target;
+         logic tag_match;
+ 
+-        // The target is PC-relative even on an untaken outcome. Invalid
+-        // entries select the decoded target, so payloads need no reset.
++        // Direct transfers save their PC-relative target even if untaken.
++        // Invalid entries select the decoded direct target or fall through
++        // on an indirect jump, so payloads need no reset.
+         always_ff @(posedge clk or negedge n_rst) begin
+             if (!n_rst) begin
+                 valid <= '0;
+             end
+-            else if (resolve_branch) begin
++            else if (update_target) begin
+                 valid[update] <= 1'b1;
+             end
+         end
+@@ -196,14 +206,14 @@ module branch_pred (
+             .ADDRESS_WIDTH(BTB_INDEX_W)
+         ) target (
+             .clk(clk),
+-            .write_enable(resolve_branch),
++            .write_enable(update_target),
+             .write_address(update),
+             .write_data(training.target[31:PC_ZERO_BITS]),
+             .read_address(lookup),
+             .read_data(stored_target)
+         );
+ 
+-        if (BTB == "pc_tagged") begin : tags
++        if (BTB == "pc_tagged" || PREDICT_INDIRECT) begin : tags
+             word_t stored_source; // PC of the branch that wrote the entry
+ 
+             lut_ram #(
+@@ -211,7 +221,7 @@ module branch_pred (
+                 .ADDRESS_WIDTH(BTB_INDEX_W)
+             ) source (
+                 .clk(clk),
+-                .write_enable(resolve_branch),
++                .write_enable(update_target),
+                 .write_address(update),
+                 .write_data(training.pc),
+                 .read_address(lookup),
+@@ -231,7 +241,8 @@ module branch_pred (
+         assign saved_target = '0;
+     end
+ 
+-    assign bpif.prediction.action = fetch_branch && predict_taken ? BRANCH : CONTINUE;
++    assign bpif.prediction.action =
++        (fetch_branch && predict_taken) || (fetch_indirect && target_hit) ? BRANCH : CONTINUE;
+     assign bpif.prediction.target = target_hit ? saved_target : fetch_target;
+ endmodule
+ `endif // BRANCH_PRED
+diff --git a/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh b/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
+index 31a2f388d0617bcac9b1ce8ad66e6bf25226af36..b55d4acefb8a1cf9f38184aeabc269bc5447acc0 100644
+--- a/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
++++ b/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
+@@ -6,15 +6,18 @@
+ 
+ // The datapath supplies the fetch PC and instruction. The predictor responds
+ // combinationally on every lookup. The caller decides when to consume the word.
+-// Assert feedback.enable only on the rising clk edge when a BTYPE or JAL
+-// instruction leaves EX. Each enabled table accepts one result per edge.
++// Report resolved control transfers on the edge they leave EX, using the
++// expanded opcode for compressed instructions. Each table accepts one result
++// per edge. The direction table uses BTYPE and JAL. An indirect target table
++// also accepts JALR.
+ // Lookups see the update after the following edge. A predictor with both
+ // tables disabled ignores feedback.
+-// CONTINUE selects fall-through. Only BTYPE and JAL can select BRANCH.
+-// JALR always redirects in EX. With C, use the instruction's halfword PC
+-// and place its first parcel in bits [15:0]. Report a compressed branch or
+-// jump using the opcode of its expansion. Asynchronous active-low n_rst
+-// discards buffered feedback and makes every table entry cold.
++// CONTINUE selects fall-through. BTYPE and JAL can select BRANCH. JALR
++// selects BRANCH only when indirect prediction is enabled and the PC tag
++// matches. EX checks the predicted target against the resolved register
++// target. With C, use the instruction's halfword PC and place its first
++// parcel in bits [15:0]. Asynchronous active-low n_rst discards buffered
++// feedback and makes every table entry cold.
+ interface branch_pred_if;
+     import riscv_pkg::*;
+     import core_uarch_pkg::*;
+diff --git a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+index bbd00aff522c58837691519ef1a13a24bbc9cc0e..fe0687e6770b5f8c334f203dc1ced764bc248a7f 100644
+--- a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+@@ -13,6 +13,8 @@ package core_uarch_pkg;
+     parameter bit M_EXTENSION = `PRISM_ISA_M;
+     parameter bit A_EXTENSION = `PRISM_ISA_A;
+     parameter bit C_EXTENSION = `PRISM_ISA_C;
++    localparam bit ZBA_EXTENSION = `PRISM_ISA_ZBA;
++    localparam bit ZBB_EXTENSION = `PRISM_ISA_ZBB;
+     localparam int REGISTER_COUNT = E_EXTENSION ? 16 : 32;
+     localparam bit EVENT_COUNTERS = `PRISM_CORE_EVENT_COUNTERS;
+     localparam csridx_t CSR_CONTROL_TRANSFERS = 12'hfc0;
+@@ -41,7 +43,8 @@ package core_uarch_pkg;
+     localparam logic [25:0] ISA_EXTENSIONS = 26'(A_EXTENSION) | (26'(C_EXTENSION) << 2) |
+         (E_EXTENSION ? (26'd1 << 4) : (26'd1 << 8)) | (26'(M_EXTENSION) << 12);
+     localparam string ISA_MARCH = {"rv32", E_EXTENSION ? "e" : "i", M_EXTENSION ? "m" : "",
+-        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "", "_zicsr_zifencei"};
++        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "",
++        ZBA_EXTENSION ? "_zba" : "", ZBB_EXTENSION ? "_zbb" : "", "_zicsr_zifencei"};
+ 
+     // Low PC bits that instruction alignment keeps zero: 2-byte alignment
+     // with C, 4-byte alignment otherwise.
+@@ -194,9 +197,17 @@ package core_uarch_pkg;
+         R_IMMEDIATE     = 3'b011, // Decoded upper immediate for LUI
+         CSR             = 3'b100, // Old CSR value returned to integer rd
+         MUL_OUT         = 3'b101, // Multiplier result, completed in MEM
+-        DIV_OUT         = 3'b110 // Divider result, completed in MEM
++        DIV_OUT         = 3'b110, // Divider result, completed in MEM
++        BITMANIP_OUT    = 3'b111 // Zba/Zbb result, completed in EX
+     } register_source_t;
+ 
++    typedef enum logic [4:0] {
++        BITMANIP_NONE, SH1ADD, SH2ADD, SH3ADD,
++        ANDN, ORN, XNOR, CLZ, CTZ, CPOP,
++        MIN, MINU, MAX, MAXU, SEXT_B, SEXT_H, ZEXT_H,
++        ROL, ROR, ORC_B, REV8
++    } bitmanip_op_t;
++
+     typedef enum logic [1:0] {
+         CSR_WRITE = 2'b00, // Replace with operand
+         CSR_SET   = 2'b01, // Old value OR operand
+@@ -220,6 +231,7 @@ package core_uarch_pkg;
+     localparam int BHT_COUNTER_BITS = `PRISM_CORE_BHT_COUNTER_BITS;
+     localparam string BTB = `PRISM_CORE_BTB;
+     localparam int BTB_INDEX_W = `PRISM_CORE_BTB_INDEX_W;
++    localparam bit PREDICT_INDIRECT = BTB == "pc_tagged_indirect" && PREDICTOR != "none";
+ 
+     // Payload loads are separate from these occupancy actions: a late redirect
+     // invalidates one bit without gating or clearing the wide payload flops.
+diff --git a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+index e1d79129c4793bc91962c56fd4d75a183edee366..c7e563f36cb6f055758f4e5de27f3bcb551bbebd 100644
+--- a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+@@ -66,6 +66,7 @@ package datapath_packets_pkg;
+         csr_control_t csr;
+         memory_control_t memory;
+         alu_control_t alu;
++        bitmanip_op_t bitmanip; // Meaningful only when writeback.source is BITMANIP_OUT.
+         mulop_t multiply; // Meaningful only when writeback.source is MUL_OUT.
+         divop_t divide; // Meaningful only when writeback.source is DIV_OUT.
+         logic divide_reuse; // set by datapath build_idex (conditions there); control.sv leaves it 0
+diff --git a/source/core_tiles/base/rtl/pipeline/datapath.sv b/source/core_tiles/base/rtl/pipeline/datapath.sv
+index d6dd24fbf53c35dd6db7139c7be66d8b07e7d0cc..0ff1112b4bfe2654cdf1789d792270aeaeb2610b 100644
+--- a/source/core_tiles/base/rtl/pipeline/datapath.sv
++++ b/source/core_tiles/base/rtl/pipeline/datapath.sv
+@@ -24,6 +24,7 @@
+ `include "csr_file.sv"
+ `include "alu.sv"
+ `include "multiplier.sv"
++`include "bitmanip.sv"
+ `include "divider.sv"
+ `include "amo_alu.sv"
+ `include "reservation_set.sv"
+@@ -489,16 +490,15 @@ module datapath #(
+     assign bpif.fetch = '{pc: C_EXTENSION ? fetch_pc : icache.address,
+         instruction: fetch_instr};
+ 
+-    // EX trains the predictor when the branch advances. The predictor trains
+-    // JAL and BTYPE opcodes; a 16-bit jump or branch reports its expansion's.
++    // Report the expanded opcode for compressed control transfers.
+     always_comb begin : predictor_feedback
+         bpif.feedback = branch_feedback(idex_r, branch_target_ex, bctif.pcSRC,
+             ex_fire && idex_r.valid);
+         if (C_EXTENSION && idex_r.control.branch.kind != CMP_NONE) begin
+             bpif.feedback.opcode = BTYPE;
+         end
+-        else if (C_EXTENSION && idex_r.control.branch.unconditional && !idex_r.control.is_jalr) begin
+-            bpif.feedback.opcode = JAL;
++        else if (C_EXTENSION && idex_r.control.branch.unconditional) begin
++            bpif.feedback.opcode = idex_r.control.is_jalr ? JALR : JAL;
+         end
+     end
+ 
+@@ -550,24 +550,15 @@ module datapath #(
+     assign branch_target_ex = idex_r.control.is_jalr
+         ? {jalr_sum[31:1], 1'b0} : idex_r.branch.target;
+ 
+-    // The predictor predicts BTYPE/JAL. JALR always recovers in EX using its
+-    // forwarded base+immediate target, with bit 0 cleared by the JALR rule.
+-    // A packet that arrives with a fault never redirects: its trap in MEM
+-    // discards whatever was fetched behind it.
++    // A JALR resolves from forwarded operands in EX. The other transfers
++    // use the PC-relative target comparison prepared in ID. A fault carried
++    // into EX defers redirection to its trap in MEM.
++    logic indirect_mispredict;
++    assign indirect_mispredict = !PREDICT_INDIRECT || branch_prediction_wrong(
++        1'b1, idex_r.instruction.prediction.action,
++        branch_target_ex != idex_r.instruction.prediction.target);
+     assign branch_mispredict = idex_r.valid && !idex_r.exception.valid &&
+-        (idex_r.control.is_jalr ||
+-        bctif.prediction_wrong);
+-`ifndef SYNTHESIS
+-
+-    // Unconditional JALR recovery relies on a sequential fetch prediction.
+-    // A predictor that supplies JALR targets must also compare resolved targets.
+-    always @(posedge clk) if (n_rst && idex_r.valid && idex_r.control.is_jalr) begin
+-        assert (idex_r.instruction.prediction.action == CONTINUE)
+-        else begin
+-            $fatal(1, "JALR prediction requires target-aware redirect detection");
+-        end
+-    end
+-`endif
++        (idex_r.control.is_jalr ? indirect_mispredict : bctif.prediction_wrong);
+     word_t completed_load;
+     logic selected_load_unsigned;
+     assign dcache.size = exmem_r.control.memory.size;
+@@ -1107,6 +1098,19 @@ module datapath #(
+     assign aluif.port_b = idex_r.control.alu.immediate_b ? idex_r.imm : operand_b;
+     assign execute_result.alu_out = aluif.port_out;
+ 
++    word_t bitmanip_result;
++    if (ZBA_EXTENSION || ZBB_EXTENSION) begin : bitmanip_execution
++        bitmanip bitmanip_unit (
++            .op(idex_r.control.bitmanip),
++            .rs1(operand_a),
++            .rs2(aluif.port_b),
++            .result(bitmanip_result)
++        );
++    end
++    else begin : no_bitmanip
++        assign bitmanip_result = '0;
++    end
++
+     // Zmmul: the product of the forwarded rs1/rs2 values is captured with the
+     // EX/MEM payload, so a held MEM packet keeps its own captured product and
+     // only an EX instruction entering MEM replaces it. The product reaches
+@@ -1574,6 +1578,10 @@ module datapath #(
+                 exmem_n.writeback_value = execute_result.csr.read_data;
+             end
+ 
++            BITMANIP_OUT: begin
++                exmem_n.writeback_value = bitmanip_result;
++            end
++
+             default: begin
+                 exmem_n.writeback_value = execute_result.alu_out;
+             end
+diff --git a/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv b/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv
+new file mode 100644
+index 0000000000000000000000000000000000000000..f7f487d2ee766ceef875909a3ce2725ff641bd2e
+--- /dev/null
++++ b/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv
+@@ -0,0 +1,164 @@
++`ifndef BASE_BITMANIP
++`define BASE_BITMANIP
++`include "core_uarch_pkg.vh"
++
++// Combinational Zba and Zbb execution on the forwarded EX operands.
++// For RORI, the caller supplies the immediate in rs2. Rotates use its low five bits.
++module bitmanip (
++    input core_uarch_pkg::bitmanip_op_t op,
++    input riscv_pkg::word_t rs1,
++    input riscv_pkg::word_t rs2,
++    output riscv_pkg::word_t result
++);
++    import core_uarch_pkg::*;
++    import riscv_pkg::*;
++
++    word_t scaled_address;
++    word_t address_sum;
++    always_comb begin
++        case (op)
++            SH1ADD: begin
++                scaled_address = rs1 << 1;
++            end
++
++            SH2ADD: begin
++                scaled_address = rs1 << 2;
++            end
++
++            default: begin
++                scaled_address = rs1 << 3;
++            end
++        endcase
++    end
++    assign address_sum = rs2 + scaled_address;
++
++    // Reverse CTZ's input so both zero counts use the same priority tree.
++    word_t leading_input;
++    logic [15:0] leading_half;
++    logic [7:0] leading_quarter;
++    logic [3:0] leading_nibble;
++    logic [1:0] leading_pair;
++    logic skip_half;
++    logic skip_quarter;
++    logic skip_nibble;
++    logic skip_pair;
++    logic [15:0][1:0] count_pairs;
++    logic [7:0][2:0] count_nibbles;
++    logic [3:0][3:0] count_bytes;
++    logic [1:0][4:0] count_halves;
++    logic [5:0] count_all;
++    logic [4:0] right_shift;
++    logic [63:0] repeated_bits;
++    word_t rotated;
++    logic unsigned_less;
++    logic signed_less;
++    word_t byte_nonzero;
++
++    for (genvar bit_index = 0; bit_index < 32; bit_index++) begin : zero_count_input
++        assign leading_input[bit_index] = op == CTZ ? rs1[31-bit_index] : rs1[bit_index];
++    end
++    assign skip_half = leading_input[31:16] == '0;
++    assign leading_half = skip_half ? leading_input[15:0] : leading_input[31:16];
++    assign skip_quarter = leading_half[15:8] == '0;
++    assign leading_quarter = skip_quarter ? leading_half[7:0] : leading_half[15:8];
++    assign skip_nibble = leading_quarter[7:4] == '0;
++    assign leading_nibble = skip_nibble ? leading_quarter[3:0] : leading_quarter[7:4];
++    assign skip_pair = leading_nibble[3:2] == '0;
++    assign leading_pair = skip_pair ? leading_nibble[1:0] : leading_nibble[3:2];
++
++    // Each sum has room for all bits in its slice to be set.
++    for (genvar pair = 0; pair < 16; pair++) begin : population_pairs
++        assign count_pairs[pair] = 2'(rs1[2*pair]) + 2'(rs1[2*pair+1]);
++    end
++    for (genvar nibble = 0; nibble < 8; nibble++) begin : population_nibbles
++        assign count_nibbles[nibble] = 3'(count_pairs[2*nibble]) + 3'(count_pairs[2*nibble+1]);
++    end
++    for (genvar byte_index = 0; byte_index < 4; byte_index++) begin : population_bytes
++        assign count_bytes[byte_index] = 4'(count_nibbles[2*byte_index]) + 4'(count_nibbles[2*byte_index+1]);
++        assign byte_nonzero[8*byte_index +: 8] = {8{|rs1[8*byte_index +: 8]}};
++    end
++    for (genvar half = 0; half < 2; half++) begin : population_halves
++        assign count_halves[half] = 5'(count_bytes[2*half]) + 5'(count_bytes[2*half+1]);
++    end
++    assign count_all = 6'(count_halves[0]) + 6'(count_halves[1]);
++
++    assign right_shift = op == ROL ? -rs2[4:0] : rs2[4:0];
++    assign repeated_bits = {rs1, rs1} >> right_shift;
++    assign rotated = repeated_bits[31:0];
++    assign unsigned_less = rs1 < rs2;
++    assign signed_less = rs1[31] != rs2[31] ? rs1[31] : unsigned_less;
++
++    always_comb begin
++        case (op)
++            SH1ADD, SH2ADD, SH3ADD: begin
++                result = address_sum;
++            end
++
++            ANDN: begin
++                result = rs1 & ~rs2;
++            end
++
++            ORN: begin
++                result = rs1 | ~rs2;
++            end
++
++            XNOR: begin
++                result = rs1 ~^ rs2;
++            end
++
++            CLZ, CTZ: begin
++                result = rs1 == '0 ? 32'd32 :
++                    word_t'({skip_half, skip_quarter, skip_nibble, skip_pair, !leading_pair[1]});
++            end
++
++            CPOP: begin
++                result = word_t'(count_all);
++            end
++
++            MIN: begin
++                result = signed_less ? rs1 : rs2;
++            end
++
++            MINU: begin
++                result = unsigned_less ? rs1 : rs2;
++            end
++
++            MAX: begin
++                result = signed_less ? rs2 : rs1;
++            end
++
++            MAXU: begin
++                result = unsigned_less ? rs2 : rs1;
++            end
++
++            SEXT_B: begin
++                result = {{24{rs1[7]}}, rs1[7:0]};
++            end
++
++            SEXT_H: begin
++                result = {{16{rs1[15]}}, rs1[15:0]};
++            end
++
++            ZEXT_H: begin
++                result = {16'b0, rs1[15:0]};
++            end
++
++            ROL, ROR: begin
++                result = rotated;
++            end
++
++            ORC_B: begin
++                result = byte_nonzero;
++            end
++
++            REV8: begin
++                result = {rs1[7:0], rs1[15:8], rs1[23:16], rs1[31:24]};
++            end
++
++            default: begin
++                result = '0;
++            end
++        endcase
++    end
++endmodule
++`endif
+diff --git a/source/core_tiles/base/rtl/pipeline/units/control.sv b/source/core_tiles/base/rtl/pipeline/units/control.sv
+index 46240552a5373c92e322b1f2dcab2659458f26e3..0a080c6111cb159550dd4bf5fa6bacfa63155abb 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/control.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/control.sv
+@@ -10,7 +10,8 @@
+ // encodings raise a decode exception and clear controls, as do CSR
+ // instructions naming an address outside csr_implemented or writing a
+ // read-only CSR. M_EXTENSION enables multiply and divide together;
+-// A_EXTENSION enables LR.W, SC.W and the word AMOs.
++// A_EXTENSION enables LR.W, SC.W and the word AMOs. The Zba and Zbb
++// parameters enable address generation and basic bit manipulation.
+ // E_EXTENSION rejects upper integer operands while preserving immediate fields.
+ module control #(
+     parameter bit M_EXTENSION = core_uarch_pkg::M_EXTENSION
+@@ -25,6 +26,97 @@ module control #(
+         $error("Decode parameters are derived from core_uarch_pkg; edit that package instead");
+     end
+ 
++    function automatic bitmanip_op_t decode_bitmanip(input instruction_t instruction);
++        // Match funct7 and funct3 alongside the opcode. Unary encodings
++        // also match rs2, which is fixed in OP or part of imm in OP-IMM.
++        casez ({instruction.r.opcode, instruction.r.funct3, instruction.raw[31:20]})
++            22'b0110011_010_0010000_?????: begin
++                return ZBA_EXTENSION ? SH1ADD : BITMANIP_NONE;
++            end
++
++            22'b0110011_100_0010000_?????: begin
++                return ZBA_EXTENSION ? SH2ADD : BITMANIP_NONE;
++            end
++
++            22'b0110011_110_0010000_?????: begin
++                return ZBA_EXTENSION ? SH3ADD : BITMANIP_NONE;
++            end
++
++            22'b0110011_111_0100000_?????: begin
++                return ZBB_EXTENSION ? ANDN : BITMANIP_NONE;
++            end
++
++            22'b0110011_110_0100000_?????: begin
++                return ZBB_EXTENSION ? ORN : BITMANIP_NONE;
++            end
++
++            22'b0110011_100_0100000_?????: begin
++                return ZBB_EXTENSION ? XNOR : BITMANIP_NONE;
++            end
++
++            22'b0010011_001_0110000_00000: begin
++                return ZBB_EXTENSION ? CLZ : BITMANIP_NONE;
++            end
++
++            22'b0010011_001_0110000_00001: begin
++                return ZBB_EXTENSION ? CTZ : BITMANIP_NONE;
++            end
++
++            22'b0010011_001_0110000_00010: begin
++                return ZBB_EXTENSION ? CPOP : BITMANIP_NONE;
++            end
++
++            22'b0110011_100_0000101_?????: begin
++                return ZBB_EXTENSION ? MIN : BITMANIP_NONE;
++            end
++
++            22'b0110011_101_0000101_?????: begin
++                return ZBB_EXTENSION ? MINU : BITMANIP_NONE;
++            end
++
++            22'b0110011_110_0000101_?????: begin
++                return ZBB_EXTENSION ? MAX : BITMANIP_NONE;
++            end
++
++            22'b0110011_111_0000101_?????: begin
++                return ZBB_EXTENSION ? MAXU : BITMANIP_NONE;
++            end
++
++            22'b0010011_001_0110000_00100: begin
++                return ZBB_EXTENSION ? SEXT_B : BITMANIP_NONE;
++            end
++
++            22'b0010011_001_0110000_00101: begin
++                return ZBB_EXTENSION ? SEXT_H : BITMANIP_NONE;
++            end
++
++            22'b0110011_100_0000100_00000: begin
++                return ZBB_EXTENSION ? ZEXT_H : BITMANIP_NONE;
++            end
++
++            22'b0110011_001_0110000_?????: begin
++                return ZBB_EXTENSION ? ROL : BITMANIP_NONE;
++            end
++
++            22'b0110011_101_0110000_?????,
++            22'b0010011_101_0110000_?????: begin
++                return ZBB_EXTENSION ? ROR : BITMANIP_NONE;
++            end
++
++            22'b0010011_101_0010100_00111: begin
++                return ZBB_EXTENSION ? ORC_B : BITMANIP_NONE;
++            end
++
++            22'b0010011_101_0110100_11000: begin
++                return ZBB_EXTENSION ? REV8 : BITMANIP_NONE;
++            end
++
++            default: begin
++                return BITMANIP_NONE;
++            end
++        endcase
++    endfunction
++
+     logic illegal_instruction; // Each recognized encoding explicitly clears the default fault.
+     always_comb begin
+         // Zero is the disabled value of every control, including fields added
+@@ -470,6 +562,13 @@ module control #(
+             end
+         endcase
+ 
++        // OP and OP-IMM supply the register and immediate selections above.
++        cif.control.bitmanip = decode_bitmanip(cif.instruction);
++        if (cif.control.bitmanip != BITMANIP_NONE) begin
++            cif.control.writeback.source = BITMANIP_OUT;
++            illegal_instruction = 1'b0;
++        end
++
+         if (E_EXTENSION &&
+             ((cif.control.read_rs1 && cif.instruction.r.rs1[4]) ||
+             (cif.control.read_rs2 && cif.instruction.r.rs2[4]) ||
+diff --git a/source/core_tiles/base/tb/units/bitmanip_tb.sv b/source/core_tiles/base/tb/units/bitmanip_tb.sv
+new file mode 100644
+index 0000000000000000000000000000000000000000..f7c6051f2d2c28596e6702b3c16c24c3f068fda1
+--- /dev/null
++++ b/source/core_tiles/base/tb/units/bitmanip_tb.sv
+@@ -0,0 +1,77 @@
++`timescale 1ns/1ps
++`include "bitmanip.sv"
++
++// Check the standalone Zba and Zbb execution unit with edge operands and
++// single-bit operands at every position. Rotates exercise all encoded shifts.
++// Run: make sim source/core_tiles/base/core.toml BENCH=bitmanip_tb
++module bitmanip_tb;
++    import core_uarch_pkg::*;
++    import riscv_pkg::*;
++
++    bitmanip_op_t op;
++    word_t rs1;
++    word_t rs2;
++    word_t result;
++    int unsigned checks = 0;
++
++    bitmanip dut (.op(op), .rs1(rs1), .rs2(rs2), .result(result));
++
++    task automatic check(input bitmanip_op_t operation, input word_t left,
++                         input word_t right, input word_t expected);
++        op = operation;
++        rs1 = left;
++        rs2 = right;
++        #1;
++        assert (result === expected)
++        else begin
++            $fatal(1, "bitmanip.sv %s: rs1=%h rs2=%h result=%h expected=%h",
++                operation.name(), left, right, result, expected);
++        end
++        checks++;
++    endtask
++
++    initial begin
++        check(BITMANIP_NONE, '1, '1, '0);
++        check(SH1ADD, 32'h80000001, '1, 32'd1);
++        check(SH2ADD, 32'h40000003, '1, 32'd11);
++        check(SH3ADD, 32'h20000005, '1, 32'd39);
++
++        check(ANDN, 32'd12, 32'd10, 32'd4);
++        check(ORN, 32'd12, 32'd10, 32'hfffffffd);
++        check(XNOR, 32'd12, 32'd10, 32'hfffffff9);
++        check(MIN, '1, 32'd1, '1);
++        check(MINU, '1, 32'd1, 32'd1);
++        check(MAX, 32'd1, '1, 32'd1);
++        check(MAXU, 32'd1, '1, '1);
++
++        check(SEXT_B, 32'h123480fe, '0, 32'hfffffffe);
++        check(SEXT_H, 32'h123480fe, '0, 32'hffff80fe);
++        check(ZEXT_H, 32'h123480fe, '0, 32'h000080fe);
++        check(SEXT_B, 32'hffff007f, '0, 32'h0000007f);
++        check(SEXT_H, 32'hffff7fff, '0, 32'h00007fff);
++        check(ORC_B, 32'h007f8000, '0, 32'h00ffff00);
++        check(REV8, 32'h123480fe, '0, 32'hfe803412);
++
++        check(CLZ, '0, '0, 32'd32);
++        check(CTZ, '0, '0, 32'd32);
++        check(CPOP, '0, '0, '0);
++        check(CPOP, '1, '0, 32'd32);
++        check(CPOP, 32'h5555aaaa, '0, 32'd16);
++        for (int position = 0; position < 32; position++) begin
++            word_t one_bit;
++            word_t shift_with_high_bit;
++
++            one_bit = 32'd1 << position;
++            shift_with_high_bit = word_t'(position + 32);
++            check(CLZ, one_bit, '0, word_t'(31 - position));
++            check(CTZ, one_bit, '0, word_t'(position));
++            check(CPOP, one_bit, '0, 32'd1);
++            // Bit 5 is set in rs2 to check that rotates reduce the shift modulo 32.
++            check(ROL, 32'd1, shift_with_high_bit, one_bit);
++            check(ROR, 32'd1, shift_with_high_bit, 32'd1 << ((32 - position) % 32));
++        end
++
++        $display("PASS bitmanip_tb: %0d checks", checks);
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/base/tb/units/branch_pred_tb.sv b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+index 1a620ceb075a5d278c1d8c92547520b994de5234..10bd88c27f1defeaa22768cb46e478123f73785f 100644
+--- a/source/core_tiles/base/tb/units/branch_pred_tb.sv
++++ b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+@@ -12,6 +12,7 @@
+ // enabled on consecutive edges trains every record, including two at one
+ // index. With C, feedback at each upper-parcel PC trains the entry that a
+ // lookup at that PC reads, and trained c.j/c.beqz targets keep bit 1.
++// Indirect mode also checks JALR and c.jr hits, replacement and PC aliases.
+ // Run: make sim source/core_tiles/base/core.toml BENCH=branch_pred_tb.sv
+ module branch_pred_tb;
+     import riscv_pkg::*;
+@@ -354,6 +355,22 @@ module branch_pred_tb;
+ 
+     endtask
+ 
++    task automatic check_indirect();
++        expect_prediction(0, 32'h00008067, CONTINUE, 0); // jalr x0,0(x1)
++        train(0, 32'h1000, BRANCH, JALR);
++        expect_prediction(0, 32'h00008067, BRANCH, 32'h1000); // jalr x0,0(x1)
++        expect_prediction(ALIAS_STRIDE, 32'h00008067, CONTINUE, 0); // jalr x0,0(x1)
++        train(0, 32'h2000, BRANCH, JALR);
++        expect_prediction(0, 32'h00008067, BRANCH, 32'h2000); // jalr x0,0(x1)
++        if (C_EXTENSION) begin
++            train(2, 32'h3002, BRANCH, JALR);
++            expect_prediction(2, 32'h00008082, BRANCH, 32'h3002); // c.jr x1
++            expect_prediction(2, 32'h00009082, BRANCH, 32'h3002); // c.jalr x1
++            expect_prediction(2, 32'h00009002, CONTINUE, 0); // c.ebreak
++        end
++        reset_tables();
++    endtask
++
+     initial begin
+         requests = '0;
+         feedback = '0;
+@@ -362,6 +379,9 @@ module branch_pred_tb;
+         end
+         n_rst = 1;
+         check_configuration();
++        if (PREDICT_INDIRECT) begin
++            check_indirect();
++        end
+         if (PREDICTOR == "bimodal" && BTB == "untagged" &&
+             BHT_COUNTER_BITS == 2 && BHT_INDEX_W == 4 && BTB_INDEX_W == 4) begin
+             check_default_tables();
+diff --git a/source/core_tiles/base/tb/units/control_tb.sv b/source/core_tiles/base/tb/units/control_tb.sv
+index be424f795d57265a690b005655d78281f8ea9d3a..a9105d031e65de97a33fcfdf302c9dae0b93794e 100644
+--- a/source/core_tiles/base/tb/units/control_tb.sv
++++ b/source/core_tiles/base/tb/units/control_tb.sv
+@@ -6,8 +6,8 @@
+ `include "trap_causes_pkg.vh"
+ 
+ // The Base control decoder receives legal and malformed instructions. The control,
+-// control_exception, register_operands and source_use fixtures check decode controls,
+-// exceptions and register dependencies.
++// control_exception, register_operands, source_use and bitmanip fixtures check
++// decode controls, exceptions, register dependencies and extension gating.
+ // Each fixture is in the adjacent control_tb_<case>.svh file.
+ // Run: make sim source/core_tiles/base/core.toml BENCH=control_tb
+ module control_tb #(
+@@ -32,11 +32,16 @@ module control_tb #(
+         `include "control_tb_source_use.svh"
+     end
+ 
++    if (1) begin : bitmanip
++        `include "control_tb_bitmanip.svh"
++    end
++
+     initial begin
+         wait (control.done);
+         wait (control_exception.done);
+         wait (register_operands.done);
+         wait (source_use.done);
++        wait (bitmanip.done);
+         $display("PASS: control_tb: every directed case");
+         $finish;
+     end
+diff --git a/source/core_tiles/base/tb/units/control_tb_bitmanip.svh b/source/core_tiles/base/tb/units/control_tb_bitmanip.svh
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9ee2f22d6600056d46843dc789f611a7161853c
+--- /dev/null
++++ b/source/core_tiles/base/tb/units/control_tb_bitmanip.svh
+@@ -0,0 +1,67 @@
++// Drive each Zba and Zbb encoding with x2 and, for binary forms, x3.
++// Check EX forwarding, source selection and illegal-instruction traps when
++// an extension is absent or a fixed immediate field has a reserved value.
++// Run: make sim source/core_tiles/base/core.toml BENCH=control_tb
++        import datapath_packets_pkg::*;
++
++        control_if request();
++        control dut(request);
++        bit done;
++
++        task automatic check(
++            input word_t instruction,
++            input bit enabled,
++            input bit read_rs2,
++            input bitmanip_op_t op
++        );
++            control_tb.bitmanip.request.instruction.raw = instruction;
++            #1;
++            if (enabled) begin
++                assert (!control_tb.bitmanip.request.exception_valid &&
++                    control_tb.bitmanip.request.control.bitmanip == op &&
++                    control_tb.bitmanip.request.control.read_rs1 &&
++                    control_tb.bitmanip.request.control.read_rs2 == read_rs2 &&
++                    control_tb.bitmanip.request.control.writeback.source == BITMANIP_OUT &&
++                    control_tb.bitmanip.request.control.writeback.mem_forwardable)
++                else begin
++                    $fatal(1, "Incorrect bit manipulation decode for %08x", instruction);
++                end
++            end
++            else begin
++                assert (control_tb.bitmanip.request.exception_valid &&
++                    control_tb.bitmanip.request.exception_cause == trap_causes_pkg::ILLEGAL_INSTRUCTION[7:0] &&
++                    control_tb.bitmanip.request.exception_mtval == instruction &&
++                    control_tb.bitmanip.request.control == '0)
++                else begin
++                    $fatal(1, "Expected cleared controls and a decode exception for %08x", instruction);
++                end
++            end
++        endtask
++
++        initial begin
++            check(32'h203120b3, ZBA_EXTENSION, 1, SH1ADD); // sh1add x1,x2,x3
++            check(32'h203140b3, ZBA_EXTENSION, 1, SH2ADD); // sh2add x1,x2,x3
++            check(32'h203160b3, ZBA_EXTENSION, 1, SH3ADD); // sh3add x1,x2,x3
++            check(32'h403170b3, ZBB_EXTENSION, 1, ANDN); // andn x1,x2,x3
++            check(32'h403160b3, ZBB_EXTENSION, 1, ORN); // orn x1,x2,x3
++            check(32'h403140b3, ZBB_EXTENSION, 1, XNOR); // xnor x1,x2,x3
++            check(32'h60011093, ZBB_EXTENSION, 0, CLZ); // clz x1,x2
++            check(32'h60111093, ZBB_EXTENSION, 0, CTZ); // ctz x1,x2
++            check(32'h60211093, ZBB_EXTENSION, 0, CPOP); // cpop x1,x2
++            check(32'h60311093, 0, 0, BITMANIP_NONE); // reserved unary OP-IMM, imm=0x603
++            check(32'h0a3140b3, ZBB_EXTENSION, 1, MIN); // min x1,x2,x3
++            check(32'h0a3150b3, ZBB_EXTENSION, 1, MINU); // minu x1,x2,x3
++            check(32'h0a3160b3, ZBB_EXTENSION, 1, MAX); // max x1,x2,x3
++            check(32'h0a3170b3, ZBB_EXTENSION, 1, MAXU); // maxu x1,x2,x3
++            check(32'h60411093, ZBB_EXTENSION, 0, SEXT_B); // sext.b x1,x2
++            check(32'h60511093, ZBB_EXTENSION, 0, SEXT_H); // sext.h x1,x2
++            check(32'h080140b3, ZBB_EXTENSION, 1, ZEXT_H); // zext.h x1,x2 (rs2=x0)
++            check(32'h083140b3, 0, 0, BITMANIP_NONE); // OP with zext.h funct7/funct3 and rs2=x3
++            check(32'h603110b3, ZBB_EXTENSION, 1, ROL); // rol x1,x2,x3
++            check(32'h603150b3, ZBB_EXTENSION, 1, ROR); // ror x1,x2,x3
++            check(32'h61f15093, ZBB_EXTENSION, 0, ROR); // rori x1,x2,31
++            check(32'h28715093, ZBB_EXTENSION, 0, ORC_B); // orc.b x1,x2
++            check(32'h69815093, ZBB_EXTENSION, 0, REV8); // rev8 x1,x2
++            check(32'h6b815093, 0, 0, BITMANIP_NONE); // RV64 rev8 encoding
++            done = 1;
++        end
+diff --git a/source/core_tiles/base/tb/units/control_tb_control_exception.svh b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+index 0c6437b9877e6402dca49ee6fccc65c00f49d4a4..edbec5b1d495d04b2b45fdc5f80a8d92d3da0c5b 100644
+--- a/source/core_tiles/base/tb/units/control_tb_control_exception.svh
++++ b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+@@ -91,7 +91,7 @@
+             check(32'h402081b3, 0, 0, 0); // sub x3,x1,x2
+             check(32'h4020d1b3, 0, 0, 0); // sra x3,x1,x2
+             check(32'h402091b3, 1, 8'd2, 32'h402091b3); // sll x3,x1,x2 with funct7 0x20
+-            check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // and x3,x1,x2 with funct7 0x20
++            check(32'h4020a1b3, 1, 8'd2, 32'h4020a1b3); // slt x3,x1,x2 with funct7 0x20
+             check(32'h00109193, 0, 0, 0); // slli x3,x1,1
+             check(32'h4010d193, 0, 0, 0); // srai x3,x1,1
+             check(32'h40109193, 1, 8'd2, 32'h40109193); // slli x3,x1,1 with imm[11:5] 0x20
+diff --git a/source/core_tiles/base/throughput_core.toml b/source/core_tiles/base/throughput_core.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dd8f76c48c9d68ce749c12a2d91d2c1fb9988ff
+--- /dev/null
++++ b/source/core_tiles/base/throughput_core.toml
+@@ -0,0 +1,7 @@
++extends = "core.toml"
++isa = "rv32imac_zba_zbb_zicsr_zifencei"
++
++[microarchitecture]
++BHT_INDEX_W = 6
++BTB = "pc_tagged_indirect"
++BTB_INDEX_W = 6
+diff --git a/source/core_tiles/base/throughput_tile.toml b/source/core_tiles/base/throughput_tile.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..39ebe2ccc05861db3096e8a2716add1c584f015d
+--- /dev/null
++++ b/source/core_tiles/base/throughput_tile.toml
+@@ -0,0 +1,10 @@
++name = "base_throughput"
++core = "throughput_core.toml"
++instruction_cache = "../../caches/instruction/throughput.toml"
++data_cache = "../../caches/probed_data/throughput.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1
+diff --git a/source/soc/throughput_memory.toml b/source/soc/throughput_memory.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..45bffbcf4576e653b620ee3eeff2224f91790709
+--- /dev/null
++++ b/source/soc/throughput_memory.toml
+@@ -0,0 +1,2 @@
++extends = "memory.toml"
++ram_bytes = 131072

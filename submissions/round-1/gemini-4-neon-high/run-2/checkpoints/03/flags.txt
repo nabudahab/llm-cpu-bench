@@ -1,0 +1,1 @@
+-O3 -funroll-loops -fomit-frame-pointer -falign-functions=8 -falign-loops=8 -falign-jumps=8 -fpeel-loops -mbranch-cost=4 -fipa-pta -fgcse-sm -fgcse-las -finline-limit=1000 -fsched-pressure -fmodulo-sched -fmodulo-sched-allow-regmoves -malign-data=natural

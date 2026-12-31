@@ -1,0 +1,129 @@
+    // Local enables bypass the common exception mux. Check each
+    // against the retirement of its instruction, even on a squash.
+    always @(posedge clk) begin
+        if (active) begin
+            if (system_commit !== (commit && m[0].system_op)) begin
+                $fatal(1, "SYSTEM retirement mismatch at %h", m[0].fetch.pc);
+            end
+            if (arithmetic_start !== (commit && m[0].pipelined)) begin
+                $fatal(1, "Arithmetic retirement mismatch at %h", m[0].fetch.pc);
+            end
+            if ((fp_request && fp_ready && !fp_fault) !==
+                    (commit && m[0].fp_compute && !m[0].pipelined)) begin
+                $fatal(1, "Serial FP retirement mismatch at %h", m[0].fetch.pc);
+            end
+        end
+    end
+
+    // Capture effects at retirement, including stores accepted into the
+    // buffer. Writeback supplies register values, including high products.
+    datapath_report_pkg::retirement_t [2:0] ordered;
+    datapath_report_pkg::retirement_t [2:0] response;
+    datapath_report_pkg::retirement_t [2:0] completed;
+    logic [63:0] sequence_number;
+    logic [2:0] event_valid;
+    assign event_valid = {triple, dual || second_trap, commit || enter};
+    byte_mask_t effect_mask;
+    beat_t store_value;
+    beat_t read_value;
+
+    function automatic beat_t keep_bytes(input beat_t data, input byte_mask_t mask);
+        for (int i = 0; i < BEAT_BYTES; i++) begin
+            keep_bytes[8*i+:8] = data[8*i+:8] & {8{mask[i]}};
+        end
+    endfunction
+
+    // An upper word moves down four lanes in the retirement format.
+    // An aligned doubleword already starts at lane zero.
+    assign effect_mask = combined_beat ? 8'h0f : (address[2] ? {4'b0, lanes[7:4]} : lanes);
+    // A floating store can post its address with an early result or
+    // a completion. Report the payload the buffer takes in response.
+    always_comb begin
+        store_value = address[2] ? {32'b0, write_data[63:32]} : write_data;
+        if (m[0].atomic) begin
+            store_value = {32'b0, coherent.parallel_reply.replacement};
+        end
+        else if (defer_store && waiting[1]) begin
+            store_value = {32'hffff_ffff, early_value};
+        end
+        else if (defer_store) begin
+            store_value = double_complete ? double_result : single_result;
+        end
+    end
+    assign read_value = address[2] ? {32'b0, read_data[63:32]} : read_data;
+
+    always_comb begin
+        ordered = '0;
+        for (int lane = 0; lane < 3; lane++) begin
+            if (event_valid[lane]) begin
+                ordered[lane].valid = 1'b1;
+                ordered[lane].order = sequence_number + 64'(lane);
+                ordered[lane].pc = m[lane].fetch.pc;
+                ordered[lane].instruction = m[lane].fetch.instruction;
+                ordered[lane].pc_after = result[lane].next_pc;
+                if ((commit || (second_trap && lane == 0)) && m[lane].rd != 0) begin
+                    ordered[lane].rd_write = 1'b1;
+                    ordered[lane].rd = m[lane].rd;
+                end
+            end
+        end
+        if (enter) begin
+            ordered[{1'b0, second_trap}].trap = 1'b1;
+            ordered[{1'b0, second_trap}].cause = cause;
+            ordered[{1'b0, second_trap}].pc_after = mtvec;
+            if (m_interrupt || m[0].fetch.fault) begin
+                ordered[0].instruction = '0;
+            end
+        end
+        else if (commit) begin
+            ordered[0].halt = terminal;
+            if (returning) begin
+                ordered[0].pc_after = mepc;
+            end
+            // Two instructions that share a beat still retire with
+            // separate word addresses and four-byte effects.
+            if (combined_beat) begin
+                ordered[1].memory_completed = 1'b1;
+                ordered[1].memory_address = address ^ 32'd4;
+                if (memory_load) begin
+                    ordered[1].read_mask = effect_mask;
+                    ordered[1].read_value = {32'b0, other_word};
+                end
+                else begin
+                    ordered[1].write_mask = effect_mask;
+                    ordered[1].write_value = {32'b0, other_payload};
+                end
+            end
+            if (memory_op && (!second_memory || dual)) begin
+                ordered[{1'b0, second_memory}].memory_completed = 1'b1;
+                ordered[{1'b0, second_memory}].memory_address = address;
+                if (memory_load) begin
+                    ordered[{1'b0, second_memory}].read_mask = effect_mask;
+                    ordered[{1'b0, second_memory}].read_value = keep_bytes(read_value, effect_mask);
+                end
+                if (memory_store && !(m[0].atomic && atomic_op == SC && sc_failed)) begin
+                    ordered[{1'b0, second_memory}].write_mask = effect_mask;
+                    ordered[{1'b0, second_memory}].write_value = keep_bytes(store_value, effect_mask);
+                end
+            end
+        end
+        completed = response;
+        for (int lane = 0; lane < 3; lane++) begin
+            if (response[lane].rd_write) begin
+                completed[lane].rd_value = value[lane];
+            end
+        end
+    end
+
+    always_ff @(posedge clk or negedge n_rst) begin
+        if (!n_rst) begin
+            sequence_number <= '0;
+            response <= '0;
+            report.retired <= '0;
+        end
+        else begin
+            sequence_number <= sequence_number + 64'(count) + 64'(enter);
+            response <= ordered;
+            report.retired <= completed;
+        end
+    end

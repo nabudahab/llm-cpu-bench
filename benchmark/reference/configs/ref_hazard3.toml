@@ -1,0 +1,5 @@
+# The reference with the Hazard3 core.
+extends = "ref_two_gpio.toml"
+name = "ref_hazard3"
+tile = "../source/core_tiles/hazard3/tile.toml"
+target_clock_mhz = 45.4545454545455 # Simulation clock; the board clock is in system_hazard3.toml.

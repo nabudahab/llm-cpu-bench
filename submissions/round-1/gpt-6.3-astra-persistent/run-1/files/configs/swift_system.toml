@@ -1,0 +1,11 @@
+extends = "system.toml"
+name = "swift_system"
+
+[clocks]
+cpu = 90.9090909090909
+
+[socs.mcu]
+manifest = "swift.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

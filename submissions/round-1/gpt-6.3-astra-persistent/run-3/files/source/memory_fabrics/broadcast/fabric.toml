@@ -1,0 +1,30 @@
+name = "broadcast"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml", "../../core_tiles/forge/arithmetic.toml"]
+verification = "checks/ordering.toml"
+files = ["rtl/fp_arbiter.sv", "rtl/broadcast_fabric.sv"]
+include_dirs = ["rtl"]
+max_tiles = 4
+test_tile = "../../core_tiles/forge/tile.toml"
+test_soc = "../../../configs/forge.toml"
+test_dirs = ["tb"]
+unit_tests = ["broadcast_fabric_tb", "fp_arbiter_tb"]
+
+[interfaces]
+cache = "prism_parallel_ram_v1"
+memory = "prism_blocking_memory_v2"
+coherent = "prism_shared_word_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+
+[entrypoints.fabric]
+top = "broadcast_fabric"
+files = ["rtl/fp_arbiter.sv", "rtl/broadcast_fabric.sv"]
+
+[capabilities]
+arbitration = "round_robin"
+uncached_byte_masks = true
+# The idle coherence sideband uses 16-byte lines. Reservations track words.
+coherent_line_bytes = 16
+evidence = ["rtl/broadcast_fabric.sv"]

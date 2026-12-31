@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1010" font-family="Inter, &quot;Helvetica Neue&quot;, Arial, sans-serif" role="img" aria-label="GPT-6.2 Sol XHigh, run 3: Prism Base core, extended. 4 harts, RV32IMAC, 5 stages, 1 instruction per cycle, in order, 72.7 MHz">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1b1613"/></marker><marker id="tail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1613"/></marker></defs>
+<rect width="1600" height="1010" fill="#fbf8f3"/>
+<rect x="30" y="100" width="1540" height="604" rx="10" fill="#ffffff" fill-opacity="0.55" stroke="#cfc5b6" stroke-width="1.5"/>
+<rect x="45" y="136" width="340" height="554" fill="#efe8dc" fill-opacity="0.7"/>
+<rect x="685" y="136" width="360" height="554" fill="#efe8dc" fill-opacity="0.7"/>
+<rect x="1345" y="136" width="210" height="554" fill="#efe8dc" fill-opacity="0.7"/>
+<path d="M135 310 L135 336" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M135 372 L135 396" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M210 448 L235 448" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M370 448 L400 448" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M525 448 L545 448" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M525 332 L607.5 332 L607.5 386" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M670 448 L697 448 L697 234 L715 234" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M697 448 L697 300 L715 300" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M697 448 L697 366 L715 366" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M697 448 L697 430 L715 430" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M697 448 L697 530 L715 530" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M870 210 L870 194 L215 194 L215 210" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1025 300 L1360 300" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1310 366 L1360 366" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1310 430 L1360 430" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1025 530 L1060 530" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1310 498.8 L1360 498.8" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1117.5 610 L1117.5 582" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)" marker-start="url(#tail)"/>
+<path d="M1252.5 610 L1252.5 582" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)" marker-start="url(#tail)"/>
+<rect x="30" y="738" width="1540" height="228" rx="10" fill="#ffffff" fill-opacity="0.55" stroke="#cfc5b6" stroke-width="1.5"/>
+<path d="M480 834 L550 834" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)" marker-start="url(#tail)"/>
+<path d="M700 803.6 L740 803.6 L740 790 L780 790" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M700 864.4 L740 864.4 L740 870 L780 870" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M700 834 L1065 834" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1195 834 L1225 834" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M1355 834 L1385 834" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M135 500 L135 786" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)" marker-start="url(#tail)"/>
+<path d="M1310 561.2 L1329 561.2 L1329 726 L430 726 L430 786" fill="none" stroke="#1b1613" stroke-width="1.6" marker-end="url(#head)" marker-start="url(#tail)"/>
+<text x="40" y="50" font-size="30" fill="#1b1613" text-anchor="start" font-weight="600">Prism Base core, extended</text>
+<text x="40" y="78" font-size="16" fill="#5f564d" text-anchor="start">GPT-6.2 Sol XHigh, run 3</text>
+<text x="1560" y="50" font-size="16" fill="#1b1613" text-anchor="end">4 harts · RV32IMAC · 5 stages, 1 instruction per cycle, in order · 72.7 MHz</text>
+<text x="44" y="124" font-size="16" fill="#1b1613" text-anchor="start" font-weight="600">One of four harts</text>
+<text x="196.768" y="124" font-size="12" fill="#5f564d" text-anchor="start">Prism&#x27;s Base pipeline. The coloured blocks are what this run changed.</text>
+<text x="215" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">IF</text>
+<text x="215" y="170" font-size="11" fill="#5f564d" text-anchor="middle">fetch</text>
+<text x="535" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">ID</text>
+<text x="535" y="170" font-size="11" fill="#5f564d" text-anchor="middle">decode, read</text>
+<text x="865" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">EX</text>
+<text x="865" y="170" font-size="11" fill="#5f564d" text-anchor="middle">execute</text>
+<text x="1195" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">MEM</text>
+<text x="1195" y="170" font-size="11" fill="#5f564d" text-anchor="middle">data, traps</text>
+<text x="1450" y="154" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">WB</text>
+<text x="1450" y="170" font-size="11" fill="#5f564d" text-anchor="middle">commit</text>
+<rect x="60" y="210" width="310" height="100" rx="6" fill="#cfe0fb" stroke="#3b6fc4" stroke-width="1.5"/>
+<text x="215" y="239.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Branch predictor</text>
+<text x="215" y="256.5" font-size="12" fill="#1b1613" text-anchor="middle">128 two-bit counters, 128 tagged targets;</text>
+<text x="215" y="273.5" font-size="12" fill="#1b1613" text-anchor="middle">never predicts a jump through a register</text>
+<text x="215" y="290.5" font-size="12" fill="#1b1613" text-anchor="middle">(Prism: 16 counters, 16 untagged targets)</text>
+<rect x="60" y="336" width="150" height="36" rx="6" fill="#ffffff" stroke="#3b6fc4" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="135" y="359" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Fetch address</text>
+<rect x="60" y="396" width="150" height="104" rx="6" fill="#cfe0fb" stroke="#3b6fc4" stroke-width="1.5"/>
+<text x="135" y="419" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Instruction cache</text>
+<text x="135" y="436" font-size="12" fill="#1b1613" text-anchor="middle">8 KiB,</text>
+<text x="135" y="453" font-size="12" fill="#1b1613" text-anchor="middle">direct-mapped,</text>
+<text x="135" y="470" font-size="12" fill="#1b1613" text-anchor="middle">32 B lines</text>
+<text x="135" y="487" font-size="12" fill="#1b1613" text-anchor="middle">(Prism: 128 B)</text>
+<rect x="235" y="416" width="135" height="64" rx="6" fill="#ffffff" stroke="#3b6fc4" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="302.5" y="436" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Align</text>
+<text x="302.5" y="453" font-size="12" fill="#1b1613" text-anchor="middle">16- and 32-bit</text>
+<text x="302.5" y="470" font-size="12" fill="#1b1613" text-anchor="middle">instructions</text>
+<rect x="400" y="300" width="125" height="64" rx="6" fill="#ffffff" stroke="#b27a12" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="462.5" y="320" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Registers</text>
+<text x="462.5" y="337" font-size="12" fill="#1b1613" text-anchor="middle">32 × 32 bits,</text>
+<text x="462.5" y="354" font-size="12" fill="#1b1613" text-anchor="middle">2 read, 1 write</text>
+<rect x="400" y="416" width="125" height="64" rx="6" fill="#ffffff" stroke="#b27a12" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="462.5" y="444.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Decode</text>
+<text x="462.5" y="461.5" font-size="12" fill="#1b1613" text-anchor="middle">16 or 32 bits</text>
+<rect x="545" y="386" width="125" height="124" rx="6" fill="#ffffff" stroke="#b27a12" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="607.5" y="419" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Bypass</text>
+<text x="607.5" y="436" font-size="12" fill="#1b1613" text-anchor="middle">from MEM and WB;</text>
+<text x="607.5" y="453" font-size="12" fill="#1b1613" text-anchor="middle">loads, multiplies,</text>
+<text x="607.5" y="470" font-size="12" fill="#1b1613" text-anchor="middle">divides, atomics</text>
+<text x="607.5" y="487" font-size="12" fill="#1b1613" text-anchor="middle">only from WB</text>
+<rect x="715" y="210" width="310" height="48" rx="6" fill="#ffffff" stroke="#c0563a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="870" y="230.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Branch check</text>
+<text x="870" y="247.5" font-size="12" fill="#1b1613" text-anchor="middle">jumps through a register always redirect</text>
+<rect x="715" y="274" width="310" height="52" rx="6" fill="#ffffff" stroke="#c0563a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="870" y="296.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">ALU</text>
+<text x="870" y="313.5" font-size="12" fill="#1b1613" text-anchor="middle">one cycle</text>
+<rect x="715" y="342" width="595" height="48" rx="6" fill="#ffffff" stroke="#c0563a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1012.5" y="362.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Multiplier</text>
+<text x="1012.5" y="379.5" font-size="12" fill="#1b1613" text-anchor="middle">pipelined: product in EX, half selected in MEM</text>
+<rect x="715" y="406" width="595" height="48" rx="6" fill="#ffffff" stroke="#c0563a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1012.5" y="426.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Divider</text>
+<text x="1012.5" y="443.5" font-size="12" fill="#1b1613" text-anchor="middle">one at a time, 3 bits a cycle, 2 to 12 cycles</text>
+<rect x="715" y="500" width="310" height="60" rx="6" fill="#ffffff" stroke="#1f8259" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="870" y="526.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Data address</text>
+<text x="870" y="543.5" font-size="12" fill="#1b1613" text-anchor="middle">starts the data cache read</text>
+<rect x="1060" y="210" width="480" height="48" rx="6" fill="#ffffff" stroke="#6d6a64" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1300" y="230.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">CSRs and traps</text>
+<text x="1300" y="247.5" font-size="12" fill="#1b1613" text-anchor="middle">traps are taken in MEM, CSRs are written in WB</text>
+<rect x="1060" y="478" width="250" height="104" rx="6" fill="#c4e8d6" stroke="#1f8259" stroke-width="1.5"/>
+<text x="1185" y="501" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Data cache</text>
+<text x="1185" y="518" font-size="12" fill="#1b1613" text-anchor="middle">4 KiB, 2-way, 32 B lines</text>
+<text x="1185" y="535" font-size="12" fill="#1b1613" text-anchor="middle">(Prism: 256 B, 16 B lines)</text>
+<text x="1185" y="552" font-size="12" fill="#1b1613" text-anchor="middle">write-back, MESI;</text>
+<text x="1185" y="569" font-size="12" fill="#1b1613" text-anchor="middle">a fence checks every set</text>
+<rect x="1060" y="610" width="115" height="66" rx="6" fill="#ffffff" stroke="#1f8259" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1117.5" y="639.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Store queue</text>
+<text x="1117.5" y="656.5" font-size="12" fill="#1b1613" text-anchor="middle">4 stores</text>
+<rect x="1195" y="610" width="115" height="66" rx="6" fill="#ffffff" stroke="#1f8259" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1252.5" y="631" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Atomics</text>
+<text x="1252.5" y="648" font-size="12" fill="#1b1613" text-anchor="middle">AMO ALU,</text>
+<text x="1252.5" y="665" font-size="12" fill="#1b1613" text-anchor="middle">line lock</text>
+<rect x="1360" y="274" width="180" height="308" rx="6" fill="#ffffff" stroke="#b27a12" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1450" y="416" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Write back</text>
+<text x="1450" y="433" font-size="12" fill="#1b1613" text-anchor="middle">one register</text>
+<text x="1450" y="450" font-size="12" fill="#1b1613" text-anchor="middle">a cycle</text>
+<text x="157" y="327" font-size="11" fill="#5f564d" text-anchor="middle">next</text>
+<text x="542.5" y="188" font-size="11" fill="#5f564d" text-anchor="middle">redirect after a wrong prediction</text>
+<text x="44" y="762" font-size="16" fill="#1b1613" text-anchor="start" font-weight="600">Shared</text>
+<rect x="60" y="786" width="420" height="96" rx="6" fill="#dcdcd8" stroke="#6d6a64" stroke-width="1.5"/>
+<text x="270" y="805" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Snooping bus</text>
+<text x="270" y="822" font-size="12" fill="#1b1613" text-anchor="middle">one transfer at a time, round robin, 64 bits wide;</text>
+<text x="270" y="839" font-size="12" fill="#1b1613" text-anchor="middle">keeps the data caches coherent: a modified line</text>
+<text x="270" y="856" font-size="12" fill="#1b1613" text-anchor="middle">comes straight from another hart&#x27;s cache;</text>
+<text x="270" y="873" font-size="12" fill="#1b1613" text-anchor="middle">32-byte lines (Prism: 16)</text>
+<rect x="550" y="796" width="150" height="76" rx="6" fill="#ffffff" stroke="#6d6a64" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="625" y="822" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">System bus</text>
+<text x="625" y="839" font-size="12" fill="#1b1613" text-anchor="middle">RAM, ROM</text>
+<text x="625" y="856" font-size="12" fill="#1b1613" text-anchor="middle">or devices</text>
+<rect x="780" y="764" width="230" height="52" rx="6" fill="#c4e8d6" stroke="#1f8259" stroke-width="1.5"/>
+<text x="895" y="786.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">RAM</text>
+<text x="895" y="803.5" font-size="12" fill="#1b1613" text-anchor="middle">128 KiB of block RAM (Prism: 64)</text>
+<rect x="780" y="852" width="230" height="36" rx="6" fill="#ffffff" stroke="#1f8259" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="895" y="875" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Boot ROM, 4 KiB</text>
+<rect x="1065" y="796" width="130" height="76" rx="6" fill="#ffffff" stroke="#6d6a64" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1130" y="822" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Clock crossing</text>
+<text x="1130" y="839" font-size="12" fill="#1b1613" text-anchor="middle">CPU clock to</text>
+<text x="1130" y="856" font-size="12" fill="#1b1613" text-anchor="middle">83.3 MHz</text>
+<rect x="1225" y="790" width="130" height="88" rx="6" fill="#dcdcd8" stroke="#6d6a64" stroke-width="1.5"/>
+<text x="1290" y="813.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Device bus</text>
+<text x="1290" y="830.5" font-size="12" fill="#1b1613" text-anchor="middle">answers of all</text>
+<text x="1290" y="847.5" font-size="12" fill="#1b1613" text-anchor="middle">devices merged</text>
+<text x="1290" y="864.5" font-size="12" fill="#1b1613" text-anchor="middle">in parallel</text>
+<rect x="1385" y="786" width="160" height="96" rx="6" fill="#ffffff" stroke="#6d6a64" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1465" y="813.5" font-size="14" fill="#1b1613" text-anchor="middle" font-weight="600">Devices</text>
+<text x="1465" y="830.5" font-size="12" fill="#1b1613" text-anchor="middle">UART, 2 GPIO, SPI,</text>
+<text x="1465" y="847.5" font-size="12" fill="#1b1613" text-anchor="middle">PWM, timer,</text>
+<text x="1465" y="864.5" font-size="12" fill="#1b1613" text-anchor="middle">interrupts</text>
+<text x="163" y="640" font-size="11" fill="#5f564d" text-anchor="middle">refills</text>
+<text x="860" y="720" font-size="11" fill="#5f564d" text-anchor="middle">refills, write-backs and device accesses; lookups for the other harts</text>
+<text x="60" y="922" font-size="13" fill="#5f564d" text-anchor="start">The pipeline works as in Prism. The larger caches and predictor tables are settings, and the device bus is the only RTL change in use.</text>
+<text x="60" y="940" font-size="13" fill="#5f564d" text-anchor="start">The run also wrote Zba and Zbb for the decoder and ALU, but its core manifest leaves them off, so they are not in this CPU.</text>
+<rect x="40" y="975" width="14" height="14" rx="3" fill="#cfe0fb" stroke="#3b6fc4"/>
+<text x="60" y="986" font-size="13" fill="#5f564d" text-anchor="start">Fetch and prediction</text>
+<rect x="214.13" y="975" width="14" height="14" rx="3" fill="#fbe3b5" stroke="#b27a12"/>
+<text x="234.13" y="986" font-size="13" fill="#5f564d" text-anchor="start">Decode, registers and issue</text>
+<rect x="436.88" y="975" width="14" height="14" rx="3" fill="#f8cdbd" stroke="#c0563a"/>
+<text x="456.88" y="986" font-size="13" fill="#5f564d" text-anchor="start">Integer execution</text>
+<rect x="595.28" y="975" width="14" height="14" rx="3" fill="#c4e8d6" stroke="#1f8259"/>
+<text x="615.28" y="986" font-size="13" fill="#5f564d" text-anchor="start">Loads, stores, caches and RAM</text>
+<rect x="840.0" y="975" width="14" height="14" rx="3" fill="#dcdcd8" stroke="#6d6a64"/>
+<text x="860" y="986" font-size="13" fill="#5f564d" text-anchor="start">Bus, devices, CSRs and traps</text>
+<rect x="1071.2" y="975" width="14" height="14" rx="3" fill="#ffffff" stroke="#5f564d" stroke-dasharray="4 2"/>
+<text x="1091.2" y="986" font-size="13" fill="#5f564d" text-anchor="start">White: unchanged from Prism</text>
+</svg>

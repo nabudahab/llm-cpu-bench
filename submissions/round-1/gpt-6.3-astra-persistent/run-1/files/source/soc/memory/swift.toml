@@ -1,0 +1,3 @@
+extends = "../memory.toml"
+ram_bytes = 163840
+rom_bytes = 8192

@@ -1,0 +1,4 @@
+# Prism's configs/base.toml with 128 KiB of RAM.
+extends = "../configs/base.toml"
+name = "ref_base"
+memory = "memory_128k.toml"

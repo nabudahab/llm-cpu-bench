@@ -1,0 +1,7 @@
+extends = "core.toml"
+isa = "rv32imac_zba_zbb_zicsr_zifencei"
+
+[microarchitecture]
+BHT_INDEX_W = 6
+BTB = "pc_tagged_indirect"
+BTB_INDEX_W = 6

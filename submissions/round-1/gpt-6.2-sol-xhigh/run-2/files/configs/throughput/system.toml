@@ -1,0 +1,12 @@
+extends = "../system.toml"
+name = "throughput_board"
+
+[clocks]
+cpu = 90.9090909090909
+peripheral = 83.33333333333333
+
+[socs.mcu]
+manifest = "soc.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

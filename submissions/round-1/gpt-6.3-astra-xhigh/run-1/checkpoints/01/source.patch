@@ -1,0 +1,102 @@
+diff --git a/configs/quad.toml b/configs/quad.toml
+new file mode 100644
+index 0000000..243d8ed
+--- /dev/null
++++ b/configs/quad.toml
+@@ -0,0 +1,8 @@
++extends = "duo.toml"
++name = "quad"
++num_tiles = 4
++memory = "quad_memory.toml"
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/quad_memory.toml b/configs/quad_memory.toml
+new file mode 100644
+index 0000000..5bfe55f
+--- /dev/null
++++ b/configs/quad_memory.toml
+@@ -0,0 +1,2 @@
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/quad_system.toml b/configs/quad_system.toml
+new file mode 100644
+index 0000000..4706d87
+--- /dev/null
++++ b/configs/quad_system.toml
+@@ -0,0 +1,31 @@
++# Four harts on Nexys Video with a separate 100 MHz peripheral clock.
++name = "quad_system"
++
++[clocks] # Frequencies in MHz.
++cpu = 111.11111111111111 # CPU, fabric, RAM and ROM clock.
++peripheral = 100 # Peripheral register and serial clock.
++
++[socs.mcu] # Instance name used in pin connections.
++manifest = "quad.toml"
++clock = "cpu"
++peripheral_clock = "peripheral"
++
++[board]
++platform = "nexys_video"
++
++[board.pins] # Resource name on the left; SoC signal on the right.
++uart_rx = { input = "mcu.uart_rx" } # J13 USB-UART into the SoC.
++uart_tx = { output = "mcu.uart_tx" } # SoC UART out through J13.
++leds = { output = "mcu.gpio_out" } # GPIO A output n drives LED n.
++switches = { input = "mcu.gpio_in" } # GPIO A input n reads switch n.
++sck = { resource = "ja", bit = 0, output = "mcu.spi_sck" } # SPI and QSPI on Pmod JA.
++cs = { resource = "ja", bit = 1, output = "mcu.spi_cs_n" }
++mosi = { resource = "ja", bit = 2, output = "mcu.spi_mosi" }
++miso = { resource = "ja", bit = 3, input = "mcu.spi_miso" }
++dq = { resource = "ja", bit = 4, input = "mcu.qspi_dq_in", output = "mcu.qspi_dq_out", enable = "mcu.qspi_dq_oe" }
++jb = { output = "mcu.pwm_out", enable = "mcu.pwm_oe", width = 8 } # PWM channels 0-7 on Pmod JB.
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
++
++[board.spi."mcu.spi"] # Return timing for SPI inputs on JA.
++min_divider = 4 # Allow four peripheral clocks for SPI return data.
++input_delay_ns = 5 # Device clock-to-data delay plus SCK and data trace delays.
+diff --git a/source/caches/instruction/component.toml b/source/caches/instruction/component.toml
+index e7d90c9..9978948 100644
+--- a/source/caches/instruction/component.toml
++++ b/source/caches/instruction/component.toml
+@@ -13,7 +13,7 @@ instruction = "prism_core_instruction_v1"
+ 
+ [microarchitecture]
+ REPLACEMENT_POLICY = "TREE_PLRU"
+-IIDX_W = 4
++IIDX_W = 9
+ IWAYS = 1
+ ILINE_BYTES = 8
+ 
+diff --git a/source/caches/probed_data/component.toml b/source/caches/probed_data/component.toml
+index 5ee3d26..a7db12a 100644
+--- a/source/caches/probed_data/component.toml
++++ b/source/caches/probed_data/component.toml
+@@ -15,7 +15,7 @@ coherent = "prism_coherent_bus_v1"
+ [microarchitecture]
+ REPLACEMENT_POLICY = "TREE_PLRU"
+ COHERENCE_PROTOCOL = "MESI"
+-DIDX_W = 3
++DIDX_W = 6
+ DWAYS = 2
+ DLINE_BYTES = 16
+ STORE_QUEUE_SIZE = 4
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7..a0ff848 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -54,10 +54,10 @@ data_cache_instance = "data_cache"
+ [microarchitecture]
+ EVENT_COUNTERS = false
+ PREDICTOR = "bimodal"
+-BHT_INDEX_W = 4
++BHT_INDEX_W = 6
+ BHT_COUNTER_BITS = 2
+ BTB = "untagged"
+-BTB_INDEX_W = 4
++BTB_INDEX_W = 7
+ DIV_BITS = 3
+ AMO_ALU_CYCLES = 1
+ RESERVATION_BYTES = 4

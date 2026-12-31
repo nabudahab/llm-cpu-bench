@@ -1,0 +1,4 @@
+name = "vela"
+core = "core.toml"
+instruction_cache = false
+data_cache = false

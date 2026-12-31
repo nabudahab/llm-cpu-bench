@@ -1,0 +1,10 @@
+name = "base_throughput"
+core = "throughput_core.toml"
+instruction_cache = "../../caches/instruction/throughput.toml"
+data_cache = "../../caches/probed_data/throughput.toml"
+
+[capabilities]
+benchmark_profile_prefix = "PROFILE_BASE"
+
+[capabilities.benchmark_parameters]
+PROFILE_BASE = 1

@@ -1,0 +1,29 @@
+name = "nova_icache_dm"
+dependencies = ["../../contracts/component.toml", "../../memory_primitives/block_ram/component.toml"]
+include_dirs = ["rtl", "../../core_tiles/nova/rtl/packages", "../../core_tiles/nova/rtl/interfaces"]
+files = ["rtl/nova_icache_pkg.vh", "rtl/nova_icache.sv"]
+verification = "checks/boundary.toml"
+test_dirs = ["tb"]
+unit_tests = []
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+instruction = "nova_instruction_v1"
+
+[microarchitecture]
+IIDX_W = 7
+IWAYS = 1
+ILINE_BYTES = 64
+
+[microarchitecture_options.IIDX_W]
+range = [1, 14]
+
+[microarchitecture_options.IWAYS]
+values = [1, 2, 4]
+
+[microarchitecture_options.ILINE_BYTES]
+values = [8, 16, 32, 64]
+
+[entrypoints.instruction_cache]
+top = "nova_icache"
+files = ["rtl/nova_icache.sv"]

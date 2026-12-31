@@ -1,0 +1,72 @@
+from kit import Diagram
+
+d = Diagram('Claude Opus 5.6 High, run 2', 'Vela',
+            ['8 harts', 'RV32IMAFD, Zba, Zbb, Zbs', '8 stages, up to 2 instructions per cycle, in order', '114.3 MHz'], height=1030)
+
+d.group(30, 100, 1540, 580, 'One of eight harts', 'Either lane can use any unit. A pair may hold one each of: FP, integer multiply or divide, load or store, branch.')
+F0, F1, D, IS, X1, X2, X3, X4 = d.stages(
+    45, 136, ['F0|address', 'F1|cache data, predict', 'D|decode', 'IS|read, bypass, issue', 'X1|execute', 'X2|cache data', 'X3|late execute', 'X4|write'],
+    width=[160, 205, 155, 190, 200, 190, 200, 210], height=530)
+
+address = d.box(F0 + 10, 455, 140, 60, 'Fetch address', ['16 bytes a cycle'], 'fetch')
+predictor = d.box(F1 + 15, 210, 175, 106, 'Branch predictor', ['2 × 512 targets,', '3 × 8,192 counters: by', 'history, address, chooser;', '8-entry return stack'], 'fetch')
+queue = d.box(F1 + 15, 346, 175, 48, 'Fetch queue', ['3 groups of 16 bytes'], 'fetch')
+icache = d.box(F1 + 15, 440, 175, 90, 'Instruction cache', ['16 KiB,', 'direct-mapped,', '32 B lines'], 'fetch')
+decode = d.box(D + 10, 342, 135, 56, 'Decode', ['2 instructions'], 'issue')
+floats = d.box(IS + 10, 214, 165, 66, 'FP registers', ['32 × 64 bits,', '4 read, 2 write'], 'issue')
+issue = d.box(IS + 10, 318, 165, 104, 'Bypass and issue', ['up to 2 from a', '4-entry buffer; takes', 'results from X1 to X4'], 'issue')
+integers = d.box(IS + 10, 452, 165, 66, 'Integer registers', ['32 × 32 bits,', '4 read, 2 write'], 'issue')
+system = d.box(IS + 10, 542, 165, 78, 'System unit', ['runs alone: CSRs,', 'fences, traps,', 'interrupts'], 'system')
+
+fused = d.box(X1 + 25, 210, 740, 58, 'FPU, 6 stages', ['pipelined single and double add, multiply, fused multiply-add and convert to floating point;', 'starts in X1, ends two cycles after X4'], 'float')
+short = d.box(X1 + 25, 278, 555, 42, 'FP compare, move, convert to integer', ['pipelined; beside them, one division or square root at a time'], 'float')
+multiply = d.box(X1 + 25, 330, 555, 42, 'Integer multiplier, bit counts', ['pipelined'], 'execute')
+divide = d.box(X1 + 25, 382, 555, 42, 'Integer divider', ['one at a time, beside the pipeline'], 'execute')
+alu_1 = d.box(X1 + 25, 438, 150, 46, 'ALU, lane 1', ['early branches'], 'execute')
+alu_0 = d.box(X1 + 25, 494, 150, 46, 'ALU, lane 0', ['early branches'], 'execute')
+agu = d.box(X1 + 25, 560, 150, 60, 'Address', ['1 load or store'], 'memory')
+dcache = d.box(X2 + 5, 552, 178, 76, 'Data cache', ['32 KiB, direct-mapped,', 'write-through, 32 B lines,', 'forwards older stores'], 'memory')
+late_1 = d.box(X3 + 15, 438, 165, 46, 'Late ALU, lane 1', ['late branches'], 'execute')
+late_0 = d.box(X3 + 15, 494, 165, 46, 'Late ALU, lane 0', ['late branches'], 'execute')
+request = d.box(X3 + 15, 552, 165, 76, 'Align, request', ['one request at a time;', 'a load that misses is', 'fetched again'], 'memory')
+store = d.box(X4 + 20, 560, 165, 60, 'Store', ['writes the cache on a hit'], 'memory')
+
+d.arrow(address.right(), icache.left())
+d.arrow(predictor.left(), (F0 + 108, 263), address.top(0.7), label='next', at=(F0 + 88, 330))
+d.arrow(icache.top(), queue.bottom())
+d.arrow(queue.right(), decode.left())
+d.arrow(decode.right(), issue.left())
+d.arrow(floats.bottom(), issue.top())
+d.arrow(integers.top(), issue.bottom())
+spine = X1 + 8
+d.arrow(issue.right(), (spine, 370), (spine, multiply.left()[1]), multiply.left())
+for unit in (fused, short, divide, alu_1, alu_0, agu):
+    d.arrow((spine, 370), (spine, unit.left()[1]), unit.left())
+d.arrow(alu_1.right(), late_1.left(), label='operands not ready yet')
+d.arrow(alu_0.right(), late_0.left(), label='operands not ready yet')
+d.arrow(agu.right(), dcache.left())
+d.arrow(dcache.right(), request.left())
+d.arrow(request.right(), store.left())
+d.arrow(late_1.right(), (X4 + 200, 461), (X4 + 200, 190), (F0 + 52, 190), address.top(0.3), label='redirect after a wrong prediction', at=(X4 + 10, 184))
+
+d.group(30, 710, 1540, 270, 'Shared')
+devices = d.box(60, 830, 210, 72, 'Devices at 100 MHz', ['UART, 2 GPIO, SPI,', 'timer, interrupts'], 'system', new=False)
+rom = d.box(60, 764, 210, 44, 'Boot ROM', kind='memory', new=False)
+bus = d.box(330, 790, 130, 72, 'System bus', kind='system', new=False)
+special = d.box(520, 780, 200, 92, 'Special unit', ['atomics, device accesses', 'and boot ROM fetches,', 'one at a time'], 'system')
+fabric = d.box(830, 780, 320, 92, 'Memory pipeline', ['5 stages, never stalls, one order for all harts;', 'each cycle one 32-byte line read', 'and one 8-byte store'], 'memory')
+queues = d.box(1270, 762, 255, 56, 'Store queues', ['32 entries for each hart'], 'memory', copies=4)
+ram = d.box(1270, 846, 255, 56, 'RAM', ['256 KiB, one 32-byte read port'], 'memory')
+d.arrow(fabric.top(0.1), (862, 650), (F1 + 102, 650), icache.bottom(), label='32-byte lines')
+d.arrow((X2 + 94, 780), dcache.bottom(), label='lines, invalidations', at=(X2 + 30, 699))
+d.arrow(request.bottom(), (X3 + 97, 696), (1120, 696), (1120, 780), label='misses, atomics, devices', at=(X3 + 172, 650))
+d.arrow(store.bottom(), (X4 + 102, 762))
+d.arrow(queues.left(), (1210, 790), (1210, 808), (1150, 808))
+d.arrow((1150, 850), (1210, 850), (1210, 874), ram.left(), both=True)
+d.arrow(fabric.left(), special.right(), both=True)
+d.arrow(special.left(), bus.right())
+d.arrow(bus.left(0.3), (300, 811.6), (300, 786), rom.right())
+d.arrow(bus.left(0.8), (300, 847.6), (300, 866), devices.right())
+d.note(60, 934, ['Every store goes to RAM, in one order for all harts, and the data caches of the other harts drop that line.',
+                 'Nothing stalls after issue. A second ALU in X3 lets an instruction issue beside the word load it depends on.'])
+d.save(__file__)

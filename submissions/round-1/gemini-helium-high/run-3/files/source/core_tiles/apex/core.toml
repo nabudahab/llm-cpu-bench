@@ -1,0 +1,66 @@
+name = "apex"
+dependencies = ["../../contracts/coherence.toml"]
+uarch = "rtl/packages/core_uarch_pkg.vh"
+isa = "rv32imafdb_zicsr_zifencei_zicond"
+retirement_stream = false
+unit_full_sources = true
+test_tile = "tile.toml"
+unit_tests = ["core_tile_tb"]
+test_dirs = ["tb"]
+include_dirs = ["rtl", "rtl/packages", "rtl/fpu", "rtl/cache", "rtl/pipeline"]
+files = [
+    "rtl/packages/core_uarch_pkg.vh",
+    "rtl/packages/apex_pkg.vh",
+    "rtl/fpu/apex_fpu_pkg.vh",
+    "rtl/fpu/apex_fma_pipe.sv",
+    "rtl/fpu/apex_fdiv_sqrt.sv",
+    "rtl/fpu/apex_fpu.sv",
+    "rtl/cache/apex_icache.sv",
+    "rtl/cache/apex_dcache.sv",
+    "rtl/pipeline/apex_alu.sv",
+    "rtl/pipeline/apex_muldiv.sv",
+    "rtl/pipeline/apex_csr.sv",
+    "rtl/pipeline/apex_decode.sv",
+    "rtl/pipeline/apex_bpred.sv",
+    "rtl/pipeline/apex_core.sv",
+    "rtl/core_tile.sv",
+]
+
+[interfaces]
+instruction = "prism_core_instruction_v1"
+data = "prism_core_data_v1"
+cache = "prism_cache_fabric_v1"
+coherent = "prism_coherent_bus_v1"
+report = "prism_retirement_v1"
+
+[entrypoints.tile]
+top = "core_tile"
+files = [
+    "rtl/fpu/apex_fma_pipe.sv",
+    "rtl/fpu/apex_fdiv_sqrt.sv",
+    "rtl/fpu/apex_fpu.sv",
+    "rtl/cache/apex_icache.sv",
+    "rtl/cache/apex_dcache.sv",
+    "rtl/pipeline/apex_alu.sv",
+    "rtl/pipeline/apex_muldiv.sv",
+    "rtl/pipeline/apex_csr.sv",
+    "rtl/pipeline/apex_decode.sv",
+    "rtl/pipeline/apex_bpred.sv",
+    "rtl/pipeline/apex_core.sv",
+    "rtl/core_tile.sv",
+]
+
+[capabilities]
+validated_execution_contracts = ["prism_ram_upload_v1"]
+status = "implemented"
+xlen = 32
+compiler_abi = "ilp32d"
+benchmark_counters = true
+privilege_modes = ["m"]
+interrupt_inputs = ["software", "timer", "external"]
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+shared_memory_atomics = true
+evidence = ["rtl/core_tile.sv", "rtl/pipeline/apex_core.sv", "rtl/fpu/apex_fpu.sv"]
+limitations = ["Retirement stream disabled."]

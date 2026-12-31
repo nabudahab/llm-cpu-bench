@@ -1,0 +1,2 @@
+extends = "memory.toml"
+ram_bytes = 131072

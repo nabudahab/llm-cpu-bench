@@ -1,0 +1,4 @@
+name = "forge"
+core = "core.toml"
+instruction_cache = "../../caches/word_stream/component.toml"
+data_cache = "../../caches/word_stream/component.toml"

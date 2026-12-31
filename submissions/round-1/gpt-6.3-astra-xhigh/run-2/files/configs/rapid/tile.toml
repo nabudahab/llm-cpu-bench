@@ -1,0 +1,4 @@
+name = "rapid"
+core = "core.toml"
+instruction_cache = "instruction.toml"
+data_cache = "data.toml"

@@ -1,0 +1,46 @@
+# 4-hart Phoenix Spark-2W RV32IMAFDCB + Zicsr + Zifencei + Zicond + Zcb + Zfa SoC:
+# Slot 0: 2-wide superscalar Spark-2W with 64 KiB I$/D$, 3-table TAGE, local FPU/DIV
+# Slots 1..3: 2-wide superscalar Spark-2W with 64 KiB I$/D$, 3-table TAGE, shared FPU/DIV pool
+name = "phoenix"
+tiles = [
+  "../source/core_tiles/phoenix/tile_spark_loc.toml",
+  "../source/core_tiles/phoenix/tile_spark_sh.toml",
+  "../source/core_tiles/phoenix/tile_spark_sh.toml",
+  "../source/core_tiles/phoenix/tile_spark_sh.toml",
+]
+fabric = "../source/memory_fabrics/dir_mesh/fabric.toml"
+memory = "../source/soc/memory_phoenix.toml"
+
+assembly = "../source/soc/component.toml"
+boot_service = "../boot/service.toml"
+target_clock_mhz = 100
+
+[components]
+ram = "../source/soc/memory/bram_wide.toml"
+rom = "../source/soc/memory/rom.toml"
+system_bus = "../source/soc/buses/blocking.toml"
+peripheral_bus = "../source/soc/buses/mmio.toml"
+
+[peripherals.uart]
+component = "../source/soc/peripherals/uart/component.toml"
+connections = { rx = "uart_rx", tx = "uart_tx" }
+
+[peripherals.gpio_a]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_in", gpio_out = "gpio_out", gpio_oe = "gpio_oe" }
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+
+[peripherals.spi]
+component = "../source/soc/peripherals/spi/component.toml"
+connections = { miso = "spi_miso", mosi = "spi_mosi", sck = "spi_sck", cs_n = "spi_cs_n", qspi_dq_in = "qspi_dq_in", qspi_dq_out = "qspi_dq_out", qspi_dq_oe = "qspi_dq_oe" }
+
+[peripherals.irq]
+component = "../source/soc/peripherals/interrupt_controller/component.toml"
+connections = {}
+
+[peripherals.timer]
+component = "../source/soc/peripherals/timer/component.toml"
+connections = {}

@@ -1,0 +1,42 @@
+diff --git a/configs/performance.toml b/configs/performance.toml
+new file mode 100644
+index 0000000..5fbea31
+--- /dev/null
++++ b/configs/performance.toml
+@@ -0,0 +1,10 @@
++# Four-hart SoC for the Nexys Video performance build.
++extends = "duo.toml"
++name = "performance"
++num_tiles = 4
++memory = "performance_memory.toml"
++target_clock_mhz = 111.1111111111111
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/performance_memory.toml b/configs/performance_memory.toml
+new file mode 100644
+index 0000000..5bfe55f
+--- /dev/null
++++ b/configs/performance_memory.toml
+@@ -0,0 +1,2 @@
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/performance_system.toml b/configs/performance_system.toml
+new file mode 100644
+index 0000000..5b8e949
+--- /dev/null
++++ b/configs/performance_system.toml
+@@ -0,0 +1,12 @@
++# Nexys Video pin routes for the performance SoC.
++extends = "system.toml"
++name = "performance_system"
++
++[clocks]
++cpu = 111.1111111111111
++
++[socs.mcu]
++manifest = "performance.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

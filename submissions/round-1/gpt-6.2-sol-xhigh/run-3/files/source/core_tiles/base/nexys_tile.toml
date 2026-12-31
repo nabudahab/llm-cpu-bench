@@ -1,0 +1,10 @@
+name = "base_nexys"
+core = "nexys_core.toml"
+instruction_cache = "../../caches/instruction/nexys.toml"
+data_cache = "../../caches/probed_data/nexys.toml"
+
+[capabilities]
+benchmark_profile_prefix = "PROFILE_BASE"
+
+[capabilities.benchmark_parameters]
+PROFILE_BASE = 1

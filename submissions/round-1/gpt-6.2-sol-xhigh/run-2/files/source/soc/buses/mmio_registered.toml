@@ -1,0 +1,10 @@
+extends = "mmio.toml"
+name = "mmio_decode_registered"
+files = ["rtl/mmio_decode_bus.sv", "rtl/registered_mmio_decode_bus.sv"]
+
+[entrypoints.bus]
+top = "registered_mmio_decode_bus"
+files = ["rtl/mmio_decode_bus.sv", "rtl/registered_mmio_decode_bus.sv"]
+
+[covered_by]
+registered_mmio_decode_bus = "mmio_decode_bus_tb"

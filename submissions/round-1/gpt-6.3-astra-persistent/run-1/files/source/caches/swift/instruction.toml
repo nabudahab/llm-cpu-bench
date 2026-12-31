@@ -1,0 +1,26 @@
+name = "fetch_pair"
+test_tile = "../../core_tiles/swift/tile.toml"
+dependencies = ["../../contracts/component.toml", "../../soc/contracts.toml", "../../memory_primitives/block_ram/component.toml"]
+include_dirs = ["rtl"]
+files = ["rtl/fetch_pair.sv"]
+verification = "../checks/cacheless_boundary.toml"
+test_dirs = ["tb"]
+unit_tests = ["fetch_pair_tb"]
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+instruction = "prism_fetch_block_v1"
+
+[microarchitecture]
+IIDX_W = 12
+IWAYS = 1
+ILINE_BYTES = 8
+
+[microarchitecture_options]
+IIDX_W = { range = [8, 13] }
+IWAYS = { values = [1] }
+ILINE_BYTES = { values = [8] }
+
+[entrypoints.instruction_cache]
+top = "fetch_pair"
+files = ["rtl/fetch_pair.sv"]

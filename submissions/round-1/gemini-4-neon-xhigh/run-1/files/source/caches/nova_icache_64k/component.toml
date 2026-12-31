@@ -1,0 +1,27 @@
+name = "nova_icache_64k"
+verification = "../checks/registered_cache_boundary.toml"
+dependencies = ["../../contracts/component.toml"]
+include_dirs = ["../nova_icache/rtl"]
+files = ["../nova_icache/rtl/nova_icache_if.vh", "../nova_icache/rtl/icache_uarch_pkg.vh", "../nova_icache/rtl/nova_icache.sv"]
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+instruction = "nova_icache_v1"
+
+[microarchitecture]
+IIDX_W = 10
+IWAYS = 2
+ILINE_BYTES = 32
+
+[microarchitecture_options.IIDX_W]
+range = [1, 20]
+
+[microarchitecture_options.IWAYS]
+values = [1, 2]
+
+[microarchitecture_options.ILINE_BYTES]
+values = [32]
+
+[entrypoints.instruction_cache]
+top = "nova_icache"
+files = ["../nova_icache/rtl/nova_icache.sv"]

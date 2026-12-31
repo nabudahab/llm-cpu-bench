@@ -1,0 +1,10 @@
+name = "bench"
+core = "bench.toml"
+instruction_cache = "../../caches/instruction/bench.toml"
+data_cache = "../../caches/probed_data/bench.toml"
+
+[capabilities]
+benchmark_profile_prefix = "PROFILE_BASE"
+
+[capabilities.benchmark_parameters]
+PROFILE_BASE = 1

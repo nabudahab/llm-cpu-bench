@@ -1,0 +1,799 @@
+{
+  "schema_version": 1,
+  "soc": "swift",
+  "hart_count": 4,
+  "tile": "swift",
+  "core": "swift",
+  "isa": "rv32imafd",
+  "extensions": 4393,
+  "interfaces": {
+    "instruction": "prism_fetch_pair_v1",
+    "data": "prism_parallel_access_v1",
+    "cache": "prism_cache_fabric_v1",
+    "report": "prism_retirement_v1",
+    "coherent": "prism_parallel_ram_v1"
+  },
+  "harts": [
+    {
+      "hart": 0,
+      "core": "swift",
+      "march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+      "misa": 1073746217,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zicond",
+        "zmmul",
+        "zalrsc",
+        "zaamo"
+      ]
+    },
+    {
+      "hart": 1,
+      "core": "swift",
+      "march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+      "misa": 1073746217,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zicond",
+        "zmmul",
+        "zalrsc",
+        "zaamo"
+      ]
+    },
+    {
+      "hart": 2,
+      "core": "swift",
+      "march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+      "misa": 1073746217,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zicond",
+        "zmmul",
+        "zalrsc",
+        "zaamo"
+      ]
+    },
+    {
+      "hart": 3,
+      "core": "swift",
+      "march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+      "misa": 1073746217,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zicond",
+        "zmmul",
+        "zalrsc",
+        "zaamo"
+      ]
+    }
+  ],
+  "hardware": {
+    "compiler_abi": "ilp32d",
+    "status": "implemented",
+    "xlen": 32,
+    "benchmark_counters": true,
+    "privilege_modes": [
+      "m"
+    ],
+    "interrupt_inputs": [
+      "software",
+      "timer",
+      "external"
+    ],
+    "instruction_access_faults": true,
+    "data_access_faults": true,
+    "mmio": "implemented",
+    "validated_execution_contracts": [
+      "prism_ram_upload_v1"
+    ],
+    "shared_memory_atomics": true,
+    "validated_timer_wfi_resume": true,
+    "validated_trap_programs": true,
+    "evidence": [
+      "/work/prism/source/core_tiles/swift/rtl/swift_core.sv",
+      "/work/prism/source/core_tiles/swift/rtl/swift_machine.sv",
+      "/work/prism/source/memory_fabrics/parallel_fabric/rtl/parallel_fabric.sv"
+    ],
+    "limitations": [
+      "Parallel memory ports require a common clock for tiles, fabric and RAM."
+    ],
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "zicsr",
+      "zifencei",
+      "zba",
+      "zbb",
+      "zbc",
+      "zbs",
+      "zicond",
+      "zmmul",
+      "zalrsc",
+      "zaamo"
+    ],
+    "custom_extensions": [],
+    "compiler_march": "rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei",
+    "native_march": "rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei",
+    "reservation_bytes": 4
+  },
+  "compiler": {
+    "march": "rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei",
+    "abi": "ilp32d"
+  },
+  "capability_evidence": "source review across all tiles; per-slot hardware and cache capabilities are in tiles",
+  "runtime": {
+    "name": "ram_app",
+    "stack_bytes": 2048,
+    "linker": "/work/prism/boot/linker.ld",
+    "required_native_extensions": [],
+    "emulated_extensions": [],
+    "application_abi": "prism_ram_app_v4",
+    "sources": [
+      "/work/prism/boot/image.S",
+      "/work/prism/boot/irq.c"
+    ],
+    "headers": [
+      "/work/prism/boot/image.h",
+      "/work/prism/boot/trap.h",
+      "/work/prism/firmware/include/trap_causes.h"
+    ],
+    "profile": "/work/prism/boot/runtime.toml"
+  },
+  "execution": {
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "zicsr",
+      "zifencei",
+      "zba",
+      "zbb",
+      "zbc",
+      "zbs",
+      "zicond",
+      "zmmul",
+      "zalrsc",
+      "zaamo"
+    ],
+    "status": "implemented"
+  },
+  "reference_simulator_isa": "rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei",
+  "peripherals": [
+    {
+      "name": "uart",
+      "component": "uart",
+      "base": 1073872896,
+      "bytes": 24,
+      "interrupt": "uart"
+    },
+    {
+      "name": "gpio_a",
+      "component": "gpio",
+      "base": 1073807360,
+      "bytes": 40,
+      "interrupt": "gpio_a"
+    },
+    {
+      "name": "pwm",
+      "component": "pwm",
+      "base": 1074069504,
+      "bytes": 128,
+      "interrupt": "pwm"
+    },
+    {
+      "name": "spi",
+      "component": "spi",
+      "base": 1073938432,
+      "bytes": 60,
+      "interrupt": "spi"
+    },
+    {
+      "name": "irq",
+      "component": "irq",
+      "base": 1073750016,
+      "bytes": 384
+    },
+    {
+      "name": "timer",
+      "component": "timer",
+      "base": 1073745920,
+      "bytes": 16,
+      "interrupt": "timer"
+    },
+    {
+      "name": "gpio_b",
+      "component": "gpio",
+      "base": 1073811456,
+      "bytes": 40,
+      "interrupt": "gpio_b"
+    }
+  ],
+  "memory_map": {
+    "schema_version": 1,
+    "source": "source/soc/memory/swift.toml",
+    "hart_count": 4,
+    "storage": {
+      "rom": {
+        "base": 0,
+        "bytes": 8192,
+        "reserved_bytes": 65536
+      },
+      "ram": {
+        "base": 2147483648,
+        "bytes": 163840,
+        "reserved_bytes": 536870912
+      }
+    },
+    "mmio": {
+      "base": 1073741824,
+      "bytes": 268435456,
+      "peripheral_stride": 4096,
+      "regions": {
+        "sysctrl": {
+          "base": 1073741824,
+          "bytes": 4096
+        },
+        "timer": {
+          "base": 1073745920,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/timer/component.toml"
+        },
+        "irq": {
+          "base": 1073750016,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/interrupt_controller/component.toml"
+        },
+        "gpio_a": {
+          "base": 1073807360,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/gpio/component.toml"
+        },
+        "gpio_b": {
+          "base": 1073811456,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/gpio/component.toml"
+        },
+        "uart": {
+          "base": 1073872896,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/uart/component.toml"
+        },
+        "spi": {
+          "base": 1073938432,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/spi/component.toml"
+        },
+        "i2c": {
+          "base": 1074003968,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/i2c/component.toml"
+        },
+        "pwm": {
+          "base": 1074069504,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/pwm/component.toml"
+        },
+        "watchdog": {
+          "base": 1074135040,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/watchdog/component.toml"
+        },
+        "adc": {
+          "base": 1074200576,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/adc/component.toml"
+        },
+        "dma": {
+          "base": 1074266112,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/dma/component.toml"
+        },
+        "accelerator_0": {
+          "base": 1074790400,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 0 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_1": {
+          "base": 1074794496,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 1 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_2": {
+          "base": 1074798592,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 2 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_3": {
+          "base": 1074802688,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 3 command/control reservation; hardware and register contract are undefined."
+        }
+      }
+    },
+    "interrupts": {
+      "gpio_a": 0,
+      "gpio_b": 1,
+      "uart": 2,
+      "spi": 3,
+      "pwm": 4,
+      "i2c": 5,
+      "watchdog": 6,
+      "adc": 7,
+      "dma": 8,
+      "accelerator_0": 16,
+      "accelerator_1": 17,
+      "accelerator_2": 18,
+      "accelerator_3": 19
+    },
+    "dma_requests": {
+      "uart_tx": 1,
+      "uart_rx": 2,
+      "spi_tx": 3,
+      "spi_rx": 4,
+      "i2c_tx": 5,
+      "i2c_rx": 6,
+      "adc_sample": 7
+    },
+    "exempt": {
+      "gpio_a": {
+        "bit": 0,
+        "region": "gpio_a"
+      },
+      "gpio_b": {
+        "bit": 1,
+        "region": "gpio_b"
+      },
+      "uart": {
+        "bit": 2,
+        "region": "uart"
+      },
+      "spi": {
+        "bit": 3,
+        "region": "spi"
+      },
+      "pwm": {
+        "bit": 4,
+        "region": "pwm"
+      },
+      "i2c": {
+        "bit": 5,
+        "region": "i2c"
+      },
+      "adc": {
+        "bit": 7,
+        "region": "adc"
+      },
+      "timer": {
+        "bit": 9,
+        "region": "timer"
+      }
+    },
+    "mmio_semantics": "address reservations; device presence is not declared by this map"
+  },
+  "artifacts": {
+    "header": "/work/prism/build/objects/swift-5595b53867/tile-array/generated/prism_memory_map.h",
+    "harts_header": "/work/prism/build/objects/swift-5595b53867/tile-array/generated/prism_harts.h",
+    "linker_regions": "/work/prism/build/objects/swift-5595b53867/tile-array/generated/memory.ld",
+    "runtime_linker": "/work/prism/build/objects/swift-5595b53867/tile-array/generated/runtime.ld"
+  },
+  "limitations": [
+    "MMIO map entries describe reservations; the peripherals list identifies installed controllers.",
+    "Boot-service compatibility is separate and is not established by compiler ISA selection.",
+    "Runtime startup, section placement, libraries and compiler overrides belong to the firmware project.",
+    "All harts share a reset vector; only hart 0 enters main. Secondary harts run software_irq_handler on MSIP.",
+    "Timer and external interrupt levels reach every hart; firmware controls their per-hart enables."
+  ],
+  "tiles": [
+    {
+      "slot": 0,
+      "hart_id": 0,
+      "tile": "/work/prism/source/core_tiles/swift/tile.toml",
+      "core": "/work/prism/source/core_tiles/swift/core.toml",
+      "core_name": "swift",
+      "isa": "rv32imafd",
+      "extensions": 4393,
+      "data_cache": "/work/prism/source/caches/swift/data.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/swift/rtl/swift_decode.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_frontend.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_issue.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_alu.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_count.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_product.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_divide.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_machine.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp_round.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_single.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_double.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_core.sv",
+        "/work/prism/source/core_tiles/swift/rtl/core_tile.sv",
+        "/work/prism/source/caches/swift/rtl/fetch_pair.sv",
+        "/work/prism/source/caches/swift/rtl/parallel_access.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "shared_memory_atomics": true,
+        "validated_timer_wfi_resume": true,
+        "validated_trap_programs": true,
+        "evidence": [
+          "rtl/swift_core.sv",
+          "rtl/swift_machine.sv",
+          "../../memory_fabrics/parallel_fabric/rtl/parallel_fabric.sv"
+        ],
+        "limitations": [
+          "Parallel memory ports require a common clock for tiles, fabric and RAM."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zicond",
+          "zmmul",
+          "zalrsc",
+          "zaamo"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "native_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "allocates_lines": false,
+        "evidence": [
+          "rtl/parallel_access.sv"
+        ]
+      },
+      "coherent_interface": "prism_parallel_ram_v1",
+      "coherence_protocol": null,
+      "coherence": "unimplemented"
+    },
+    {
+      "slot": 1,
+      "hart_id": 1,
+      "tile": "/work/prism/source/core_tiles/swift/tile.toml",
+      "core": "/work/prism/source/core_tiles/swift/core.toml",
+      "core_name": "swift",
+      "isa": "rv32imafd",
+      "extensions": 4393,
+      "data_cache": "/work/prism/source/caches/swift/data.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/swift/rtl/swift_decode.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_frontend.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_issue.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_alu.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_count.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_product.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_divide.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_machine.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp_round.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_single.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_double.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_core.sv",
+        "/work/prism/source/core_tiles/swift/rtl/core_tile.sv",
+        "/work/prism/source/caches/swift/rtl/fetch_pair.sv",
+        "/work/prism/source/caches/swift/rtl/parallel_access.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "shared_memory_atomics": true,
+        "validated_timer_wfi_resume": true,
+        "validated_trap_programs": true,
+        "evidence": [
+          "rtl/swift_core.sv",
+          "rtl/swift_machine.sv",
+          "../../memory_fabrics/parallel_fabric/rtl/parallel_fabric.sv"
+        ],
+        "limitations": [
+          "Parallel memory ports require a common clock for tiles, fabric and RAM."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zicond",
+          "zmmul",
+          "zalrsc",
+          "zaamo"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "native_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "allocates_lines": false,
+        "evidence": [
+          "rtl/parallel_access.sv"
+        ]
+      },
+      "coherent_interface": "prism_parallel_ram_v1",
+      "coherence_protocol": null,
+      "coherence": "unimplemented"
+    },
+    {
+      "slot": 2,
+      "hart_id": 2,
+      "tile": "/work/prism/source/core_tiles/swift/tile.toml",
+      "core": "/work/prism/source/core_tiles/swift/core.toml",
+      "core_name": "swift",
+      "isa": "rv32imafd",
+      "extensions": 4393,
+      "data_cache": "/work/prism/source/caches/swift/data.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/swift/rtl/swift_decode.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_frontend.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_issue.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_alu.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_count.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_product.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_divide.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_machine.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp_round.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_single.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_double.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_core.sv",
+        "/work/prism/source/core_tiles/swift/rtl/core_tile.sv",
+        "/work/prism/source/caches/swift/rtl/fetch_pair.sv",
+        "/work/prism/source/caches/swift/rtl/parallel_access.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "shared_memory_atomics": true,
+        "validated_timer_wfi_resume": true,
+        "validated_trap_programs": true,
+        "evidence": [
+          "rtl/swift_core.sv",
+          "rtl/swift_machine.sv",
+          "../../memory_fabrics/parallel_fabric/rtl/parallel_fabric.sv"
+        ],
+        "limitations": [
+          "Parallel memory ports require a common clock for tiles, fabric and RAM."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zicond",
+          "zmmul",
+          "zalrsc",
+          "zaamo"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "native_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "allocates_lines": false,
+        "evidence": [
+          "rtl/parallel_access.sv"
+        ]
+      },
+      "coherent_interface": "prism_parallel_ram_v1",
+      "coherence_protocol": null,
+      "coherence": "unimplemented"
+    },
+    {
+      "slot": 3,
+      "hart_id": 3,
+      "tile": "/work/prism/source/core_tiles/swift/tile.toml",
+      "core": "/work/prism/source/core_tiles/swift/core.toml",
+      "core_name": "swift",
+      "isa": "rv32imafd",
+      "extensions": 4393,
+      "data_cache": "/work/prism/source/caches/swift/data.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/swift/rtl/swift_decode.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_frontend.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_issue.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_alu.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_count.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_product.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_divide.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_machine.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp_round.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_fp.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_single.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_double.sv",
+        "/work/prism/source/core_tiles/swift/rtl/swift_core.sv",
+        "/work/prism/source/core_tiles/swift/rtl/core_tile.sv",
+        "/work/prism/source/caches/swift/rtl/fetch_pair.sv",
+        "/work/prism/source/caches/swift/rtl/parallel_access.sv"
+      ],
+      "hardware": {
+        "compiler_abi": "ilp32d",
+        "status": "implemented",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "shared_memory_atomics": true,
+        "validated_timer_wfi_resume": true,
+        "validated_trap_programs": true,
+        "evidence": [
+          "rtl/swift_core.sv",
+          "rtl/swift_machine.sv",
+          "../../memory_fabrics/parallel_fabric/rtl/parallel_fabric.sv"
+        ],
+        "limitations": [
+          "Parallel memory ports require a common clock for tiles, fabric and RAM."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zicond",
+          "zmmul",
+          "zalrsc",
+          "zaamo"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "native_march": "rv32imafd_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "allocates_lines": false,
+        "evidence": [
+          "rtl/parallel_access.sv"
+        ]
+      },
+      "coherent_interface": "prism_parallel_ram_v1",
+      "coherence_protocol": null,
+      "coherence": "unimplemented"
+    }
+  ],
+  "cores": [
+    "swift",
+    "swift",
+    "swift",
+    "swift"
+  ]
+}

@@ -1,0 +1,8 @@
+extends = "core.toml"
+isa = "rv32imacb_zicond_zicsr_zifencei"
+test_tile = "quartet.toml"
+
+[microarchitecture]
+BHT_INDEX_W = 7
+BTB = "trained"
+BTB_INDEX_W = 7

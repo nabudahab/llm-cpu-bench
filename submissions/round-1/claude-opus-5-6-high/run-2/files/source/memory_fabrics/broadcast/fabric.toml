@@ -1,0 +1,27 @@
+# Key reference: docs/manifests.md (paths in component manifests are manifest-relative).
+name = "broadcast"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/stateful.toml"
+include_dirs = ["rtl"]
+files = ["rtl/broadcast_fabric.sv", "rtl/store_queue_ram.sv"]
+test_dirs = ["tb"]
+unit_tests = ["broadcast_fabric_tb", "store_queue_ram_tb"]
+
+[interfaces]
+cache = "prism_line_fabric_v1"
+memory = "prism_blocking_memory_v2"
+line_memory = "prism_line_memory_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+
+[entrypoints.fabric]
+top = "broadcast_fabric"
+files = ["rtl/broadcast_fabric.sv", "rtl/store_queue_ram.sv"]
+
+[capabilities]
+parameterized_tiles = true
+arbitration = "round_robin"
+evidence = ["rtl/broadcast_fabric.sv", "tb/broadcast_fabric_tb.sv"]
+limitations = ["Tiles share the fabric clock."]

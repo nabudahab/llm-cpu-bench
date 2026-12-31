@@ -1,0 +1,6 @@
+extends = "../../source/caches/probed_data/component.toml"
+
+[microarchitecture]
+DIDX_W = 6
+DLINE_BYTES = 16
+SKIP_CLEAN_SETS = true

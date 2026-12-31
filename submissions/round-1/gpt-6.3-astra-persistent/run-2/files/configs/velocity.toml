@@ -1,0 +1,11 @@
+extends = "duo.toml"
+name = "velocity"
+tile = "../source/core_tiles/velocity/tile.toml"
+fabric = "../source/memory_fabrics/velocity/fabric.toml"
+num_tiles = 4
+memory = "../source/soc/velocity.toml"
+target_clock_mhz = 100
+
+[peripherals.gpio_b]
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

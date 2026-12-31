@@ -1,0 +1,17 @@
+# Key reference: docs/manifests.md (paths in component manifests are manifest-relative).
+name = "mirrored"
+dependencies = ["../../../contracts/coherence.toml", "../../contracts.toml"]
+files = ["rtl/mirror_bank.sv", "rtl/mirror_copy.sv", "rtl/mirrored_ram.sv"]
+
+test_dirs = ["tb"]
+unit_tests = ["mirrored_ram_tb"]
+
+[interfaces]
+memory = "prism_mirrored_ram64_v1"
+
+[capabilities]
+storage_primitive = "RAMB*"
+
+[entrypoints.component]
+top = "mirrored_ram"
+files = ["rtl/mirror_bank.sv", "rtl/mirror_copy.sv", "rtl/mirrored_ram.sv"]

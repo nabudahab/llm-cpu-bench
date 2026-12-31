@@ -1,0 +1,11 @@
+# The reference system on a Nexys Video at 100 MHz. GPIO B drives and reads Pmod JB.
+extends = "system_base.toml"
+name = "system_two_gpio"
+
+[socs.mcu]
+manifest = "ref_two_gpio.toml"
+clock = "cpu"
+peripheral_clock = "peripheral"
+
+[board.pins]
+jb = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

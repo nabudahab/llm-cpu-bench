@@ -1,0 +1,1 @@
+-O3 -funroll-all-loops -finline-functions -finline-limit=800 -march=rv32imafd_zicsr_zifencei_zba_zbb_zbs_zicond -mabi=ilp32d

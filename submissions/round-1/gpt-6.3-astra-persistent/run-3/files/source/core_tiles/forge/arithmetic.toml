@@ -1,0 +1,13 @@
+name = "forge_arithmetic"
+dependencies = ["../../contracts/component.toml"]
+include_dirs = ["rtl"]
+files = [
+    "rtl/forge_fp_pkg.vh",
+    "rtl/forge_fast.sv",
+    "rtl/forge_double.sv",
+    "rtl/forge_product.sv",
+    "rtl/forge_round.sv",
+    "rtl/forge_fraction.sv",
+    "rtl/forge_word.sv",
+    "rtl/forge_fpu.sv",
+]

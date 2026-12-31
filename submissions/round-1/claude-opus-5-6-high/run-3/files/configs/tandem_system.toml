@@ -1,0 +1,12 @@
+# Nexys Video system running the six-hart Tandem SoC. Key reference: docs/manifests.md.
+name = "tandem_system"
+extends = "system.toml"
+
+[clocks]
+cpu = 142.85714285714286 # CPU, fabric, RAM and ROM clock: 7 ns.
+
+[socs.mcu]
+manifest = "tandem.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" } # GPIO B on Pmod JC.

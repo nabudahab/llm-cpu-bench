@@ -1,0 +1,4 @@
+name = "vortex_s_lean"
+core = "core_lean.toml"
+instruction_cache = "../../caches/vortex_icache/component_16k.toml"
+data_cache = "../../caches/vortex_dcache/component_16k.toml"

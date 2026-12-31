@@ -1,0 +1,5 @@
+extends = "component.toml"
+name = "large_instruction"
+
+[microarchitecture]
+IIDX_W = 9

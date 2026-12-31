@@ -1,0 +1,60 @@
+name = "dir_mesh"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/stateful.toml"
+include_dirs = ["rtl", "../../core_tiles/phoenix/rtl/packages", "../../core_tiles/phoenix/rtl/units"]
+files = [
+  "../../core_tiles/phoenix/rtl/packages/phoenix_pkg.vh",
+  "../../core_tiles/phoenix/rtl/packages/phoenix_fpu_pkg.vh",
+  "../../core_tiles/phoenix/rtl/units/phoenix_div.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_fast.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_fma.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_cvt.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_divsqrt.sv",
+  "rtl/phoenix_fpu_pool.sv",
+  "rtl/dir_mesh_bus.sv",
+]
+lint_waivers = ["WIDTHEXPAND", "WIDTHTRUNC", "UNOPTFLAT"]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+memory = "prism_blocking_memory_v2"
+coherent = "prism_coherent_bus_v1"
+master = "prism_mmio64_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+master_count_parameter = "NUM_MASTERS"
+
+[microarchitecture]
+WIDE_RAM_PORT = true
+
+[microarchitecture_options.WIDE_RAM_PORT]
+type = "boolean"
+
+[entrypoints.fabric]
+top = "dir_mesh_bus"
+files = [
+  "../../core_tiles/phoenix/rtl/units/phoenix_div.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_fast.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_fma.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_cvt.sv",
+  "../../core_tiles/phoenix/rtl/units/phoenix_fpu_divsqrt.sv",
+  "rtl/phoenix_fpu_pool.sv",
+  "rtl/dir_mesh_bus.sv",
+]
+
+[capabilities]
+coherence = ["MESI"]
+parameterized_tiles = true
+arbitration = "round_robin"
+transaction_order = "atomic_line"
+clean_line_sources = ["FROM_MEMORY"]
+dirty_peer_supply = true
+uncached_byte_masks = true
+snooped_master_beats = true
+coherent_line_bytes = 32
+coherent_line_sizes = [32]
+paced_line_beats = false
+evidence = ["rtl/dir_mesh_bus.sv"]
+limitations = ["Every tile requires a 32-byte coherent line and shared clock/reset."]

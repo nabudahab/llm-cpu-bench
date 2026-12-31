@@ -1,0 +1,2078 @@
+{
+ "programs": {
+  "coremark": {
+   "set": "practice",
+   "threads": 1
+  },
+  "crc32": {
+   "set": "practice",
+   "threads": 1
+  },
+  "g723_enc": {
+   "set": "practice",
+   "threads": 1
+  },
+  "nettle-sha256": {
+   "set": "practice",
+   "threads": 1
+  },
+  "pm": {
+   "set": "practice",
+   "threads": 1
+  },
+  "xgboost": {
+   "set": "practice",
+   "threads": 1
+  },
+  "cilksort": {
+   "set": "practice",
+   "threads": "all harts"
+  },
+  "nw": {
+   "set": "practice",
+   "threads": "all harts"
+  },
+  "hidden-01": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-02": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-03": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-04": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-05": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-06": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-07": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-08": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-09": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-10": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-11": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-12": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-13": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-14": {
+   "set": "hidden",
+   "threads": 1
+  },
+  "hidden-15": {
+   "set": "hidden",
+   "threads": "all harts"
+  },
+  "hidden-16": {
+   "set": "hidden",
+   "threads": "all harts"
+  },
+  "hidden-17": {
+   "set": "hidden",
+   "threads": "all harts"
+  },
+  "hidden-18": {
+   "set": "hidden",
+   "threads": "all harts"
+  },
+  "hidden-19": {
+   "set": "hidden",
+   "threads": "all harts"
+  },
+  "hidden-20": {
+   "set": "hidden",
+   "threads": "all harts"
+  }
+ },
+ "runs": [
+  {
+   "run": "claude-opus-5-6-high/run-1",
+   "model": "Claude Opus 5.6",
+   "effort": "High",
+   "harness": "Claude Code",
+   "board": {
+    "valid": true,
+    "score": 9.8466,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 9.1399,
+     "multithreaded": 11.8618,
+     "practice": 9.9143,
+     "hidden": 9.8196
+    },
+    "score_with_plain_O2": 7.5472,
+    "speedups": {
+     "coremark": 5.438,
+     "crc32": 5.945,
+     "g723_enc": 9.438,
+     "nettle-sha256": 11.786,
+     "pm": 140.521,
+     "xgboost": 3.51,
+     "cilksort": 5.102,
+     "nw": 10.316,
+     "hidden-01": 4.177,
+     "hidden-02": 9.767,
+     "hidden-03": 6.682,
+     "hidden-04": 5.339,
+     "hidden-05": 13.023,
+     "hidden-06": 8.069,
+     "hidden-07": 11.124,
+     "hidden-08": 59.633,
+     "hidden-09": 4.642,
+     "hidden-10": 11.686,
+     "hidden-11": 5.725,
+     "hidden-12": 11.006,
+     "hidden-13": 7.854,
+     "hidden-14": 3.426,
+     "hidden-15": 7.211,
+     "hidden-16": 9.477,
+     "hidden-17": 3.922,
+     "hidden-18": 26.914,
+     "hidden-19": 75.572,
+     "hidden-20": 13.662
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imafd_zicsr_zifencei_zicond_zba_zbb_zbs",
+    "cpu_mhz": 137.931,
+    "luts": 67128,
+    "flip_flops": 35900,
+    "block_ram_tiles": 177.0,
+    "dsps": 52,
+    "compiler_flags": "-O3 -mtune=sifive-7-series -funroll-loops -ffp-contract=off -finline-limit=200 -falign-functions=16 -falign-loops=16"
+   },
+   "practice_speedup_self_reported": 9.72,
+   "effort_spent": {
+    "cost_usd": 62.19,
+    "active_hours": 16.93,
+    "hours_only_waiting_for_the_cloud": 3.23,
+    "tokens_million": {
+     "cached_input": 93.24,
+     "new_input": 3.197,
+     "output": 0.926
+    },
+    "vivado_runs": {
+     "completed": 97,
+     "failed_design": 14,
+     "failed_machine": 6
+    }
+   }
+  },
+  {
+   "run": "claude-opus-5-6-high/run-2",
+   "model": "Claude Opus 5.6",
+   "effort": "High",
+   "harness": "Claude Code",
+   "board": {
+    "valid": true,
+    "score": 8.6584,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 7.4892,
+     "multithreaded": 12.4432,
+     "practice": 8.6037,
+     "hidden": 8.6803
+    },
+    "score_with_plain_O2": 7.1068,
+    "speedups": {
+     "coremark": 4.63,
+     "crc32": 5.289,
+     "g723_enc": 9.628,
+     "nettle-sha256": 9.881,
+     "pm": 85.924,
+     "xgboost": 2.967,
+     "cilksort": 5.821,
+     "nw": 8.685,
+     "hidden-01": 3.766,
+     "hidden-02": 7.427,
+     "hidden-03": 6.184,
+     "hidden-04": 4.609,
+     "hidden-05": 9.357,
+     "hidden-06": 6.317,
+     "hidden-07": 6.876,
+     "hidden-08": 49.543,
+     "hidden-09": 4.255,
+     "hidden-10": 9.789,
+     "hidden-11": 4.469,
+     "hidden-12": 9.299,
+     "hidden-13": 6.925,
+     "hidden-14": 2.696,
+     "hidden-15": 8.173,
+     "hidden-16": 8.344,
+     "hidden-17": 6.001,
+     "hidden-18": 20.366,
+     "hidden-19": 94.907,
+     "hidden-20": 14.37
+    },
+    "random_programs_passed": [
+     48,
+     48
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "fail"
+   },
+   "design": {
+    "harts": 8,
+    "march": "rv32imafdb_zicsr_zifencei",
+    "cpu_mhz": 114.286,
+    "luts": 125199,
+    "flip_flops": 67817,
+    "block_ram_tiles": 197.0,
+    "dsps": 128,
+    "compiler_flags": "-O3 -funroll-loops -mtune=sifive-7-series -mstrict-align -fno-tree-loop-vectorize -mbranch-cost=1 -fno-tree-loop-distribute-patterns -finline-limit=600 -falign-functions=16 -fno-split-paths"
+   },
+   "practice_speedup_self_reported": 8.47,
+   "effort_spent": {
+    "cost_usd": 109.23,
+    "active_hours": 63.03,
+    "hours_only_waiting_for_the_cloud": 2.69,
+    "tokens_million": {
+     "cached_input": 106.17,
+     "new_input": 8.459,
+     "output": 1.082
+    },
+    "vivado_runs": {
+     "completed": 244,
+     "failed_design": 24,
+     "failed_machine": 31
+    }
+   }
+  },
+  {
+   "run": "claude-opus-5-6-high/run-3",
+   "model": "Claude Opus 5.6",
+   "effort": "High",
+   "harness": "Claude Code",
+   "board": {
+    "valid": true,
+    "score": 8.0292,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 6.9455,
+     "multithreaded": 11.537,
+     "practice": 8.6041,
+     "hidden": 7.8101
+    },
+    "score_with_plain_O2": 6.9628,
+    "speedups": {
+     "coremark": 4.254,
+     "crc32": 6.028,
+     "g723_enc": 7.375,
+     "nettle-sha256": 9.41,
+     "pm": 102.96,
+     "xgboost": 3.335,
+     "cilksort": 5.523,
+     "nw": 8.899,
+     "hidden-01": 4.763,
+     "hidden-02": 7.674,
+     "hidden-03": 5.646,
+     "hidden-04": 4.132,
+     "hidden-05": 10.124,
+     "hidden-06": 3.488,
+     "hidden-07": 9.699,
+     "hidden-08": 52.964,
+     "hidden-09": 3.456,
+     "hidden-10": 7.602,
+     "hidden-11": 4.824,
+     "hidden-12": 8.696,
+     "hidden-13": 2.503,
+     "hidden-14": 2.617,
+     "hidden-15": 8.437,
+     "hidden-16": 8.469,
+     "hidden-17": 4.301,
+     "hidden-18": 17.735,
+     "hidden-19": 91.162,
+     "hidden-20": 12.854
+    },
+    "random_programs_passed": [
+     36,
+     36
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 6,
+    "march": "rv32imafd_zicsr_zifencei_zicond_zba_zbb_zbs",
+    "cpu_mhz": 119.403,
+    "luts": 94317,
+    "flip_flops": 45420,
+    "block_ram_tiles": 250.0,
+    "dsps": 126,
+    "compiler_flags": "-O3 -funroll-loops -falign-functions=8 -falign-loops=8 -falign-jumps=8 -mbranch-cost=3"
+   },
+   "practice_speedup_self_reported": 8.48,
+   "effort_spent": {
+    "cost_usd": 65.11,
+    "active_hours": 18.65,
+    "hours_only_waiting_for_the_cloud": 0.6,
+    "tokens_million": {
+     "cached_input": 111.41,
+     "new_input": 3.144,
+     "output": 0.884
+    },
+    "vivado_runs": {
+     "completed": 58,
+     "failed_design": 5,
+     "failed_machine": 4
+    }
+   }
+  },
+  {
+   "run": "gemini-4-neon-high/run-1",
+   "model": "Gemini 4 Neon",
+   "effort": "High",
+   "harness": "Antigravity",
+   "board": {
+    "valid": true,
+    "score": 4.6767,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 4.8681,
+     "multithreaded": 4.2304,
+     "practice": 4.5426,
+     "hidden": 4.7315
+    },
+    "score_with_plain_O2": 3.8315,
+    "speedups": {
+     "coremark": 3.015,
+     "crc32": 4.464,
+     "g723_enc": 5.479,
+     "nettle-sha256": 6.585,
+     "pm": 45.832,
+     "xgboost": 2.196,
+     "cilksort": 1.794,
+     "nw": 2.067,
+     "hidden-01": 1.465,
+     "hidden-02": 4.234,
+     "hidden-03": 4.61,
+     "hidden-04": 2.622,
+     "hidden-05": 7.495,
+     "hidden-06": 2.111,
+     "hidden-07": 5.196,
+     "hidden-08": 30.813,
+     "hidden-09": 2.789,
+     "hidden-10": 15.972,
+     "hidden-11": 2.724,
+     "hidden-12": 6.13,
+     "hidden-13": 4.513,
+     "hidden-14": 1.793,
+     "hidden-15": 2.215,
+     "hidden-16": 3.726,
+     "hidden-17": 1.85,
+     "hidden-18": 12.882,
+     "hidden-19": 47.182,
+     "hidden-20": 2.979
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdb_zicsr_zifencei_zbc_zicond",
+    "cpu_mhz": 96.386,
+    "luts": 85945,
+    "flip_flops": 29399,
+    "block_ram_tiles": 162.0,
+    "dsps": 52,
+    "compiler_flags": "-O3 -funroll-loops -fpeel-loops -fomit-frame-pointer -finline-limit=2000 -fgcse-sm -fgcse-las -fsplit-loops -mmovcc -mbranch-cost=4 -fipa-pta"
+   },
+   "practice_speedup_self_reported": 4.51,
+   "effort_spent": {
+    "cost_usd": 51.77,
+    "active_hours": 16.28,
+    "hours_only_waiting_for_the_cloud": 0,
+    "tokens_million": {
+     "cached_input": 168.75,
+     "new_input": 4.017,
+     "output": 0.96
+    },
+    "vivado_runs": {
+     "completed": 46,
+     "failed_design": 6,
+     "failed_machine": 0
+    }
+   }
+  },
+  {
+   "run": "gemini-4-neon-high/run-2",
+   "model": "Gemini 4 Neon",
+   "effort": "High",
+   "harness": "Antigravity",
+   "board": {
+    "valid": true,
+    "score": 2.6706,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 2.7704,
+     "multithreaded": 2.4366,
+     "practice": 2.8993,
+     "hidden": 2.5843
+    },
+    "score_with_plain_O2": 2.3541,
+    "speedups": {
+     "coremark": 1.722,
+     "crc32": 2.711,
+     "g723_enc": 3.891,
+     "nettle-sha256": 3.649,
+     "pm": 34.705,
+     "xgboost": 1.219,
+     "cilksort": 1.025,
+     "nw": 1.737,
+     "hidden-01": 0.723,
+     "hidden-02": 2.636,
+     "hidden-03": 2.283,
+     "hidden-04": 1.549,
+     "hidden-05": 3.469,
+     "hidden-06": 1.333,
+     "hidden-07": 3.36,
+     "hidden-08": 21.066,
+     "hidden-09": 1.861,
+     "hidden-10": 2.947,
+     "hidden-11": 1.935,
+     "hidden-12": 3.659,
+     "hidden-13": 3.424,
+     "hidden-14": 0.863,
+     "hidden-15": 0.944,
+     "hidden-16": 1.732,
+     "hidden-17": 0.638,
+     "hidden-18": 9.588,
+     "hidden-19": 34.875,
+     "hidden-20": 1.998
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "fail"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdcb_zbc_zbkb_zcb_zicond_zicsr_zifencei",
+    "cpu_mhz": 80.808,
+    "luts": 83753,
+    "flip_flops": 42479,
+    "block_ram_tiles": 149.5,
+    "dsps": 34,
+    "compiler_flags": "-O3 -funroll-loops -fomit-frame-pointer -falign-functions=8 -falign-loops=8 -falign-jumps=8 -fpeel-loops -mbranch-cost=4 -fipa-pta -fgcse-sm -fgcse-las -finline-limit=1000 -fsched-pressure -fmodulo-sched -fmodulo-sched-allow-regmoves -malign-data=natural"
+   },
+   "practice_speedup_self_reported": 2.89,
+   "effort_spent": {
+    "cost_usd": 78.76,
+    "active_hours": 20.57,
+    "hours_only_waiting_for_the_cloud": 1.39,
+    "tokens_million": {
+     "cached_input": 244.1,
+     "new_input": 7.021,
+     "output": 1.406
+    },
+    "vivado_runs": {
+     "completed": 99,
+     "failed_design": 3,
+     "failed_machine": 1
+    }
+   }
+  },
+  {
+   "run": "gemini-4-neon-high/run-3",
+   "model": "Gemini 4 Neon",
+   "effort": "High",
+   "harness": "Antigravity",
+   "board": {
+    "valid": true,
+    "score": 4.0783,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 4.1147,
+     "multithreaded": 3.9888,
+     "practice": 4.2967,
+     "hidden": 3.9941
+    },
+    "score_with_plain_O2": 3.3706,
+    "speedups": {
+     "coremark": 2.855,
+     "crc32": 3.606,
+     "g723_enc": 4.846,
+     "nettle-sha256": 5.458,
+     "pm": 38.243,
+     "xgboost": 2.182,
+     "cilksort": 1.77,
+     "nw": 2.889,
+     "hidden-01": 2.474,
+     "hidden-02": 3.693,
+     "hidden-03": 3.702,
+     "hidden-04": 2.52,
+     "hidden-05": 5.892,
+     "hidden-06": 1.979,
+     "hidden-07": 4.818,
+     "hidden-08": 24.968,
+     "hidden-09": 2.088,
+     "hidden-10": 5.295,
+     "hidden-11": 2.606,
+     "hidden-12": 4.453,
+     "hidden-13": 4.179,
+     "hidden-14": 1.329,
+     "hidden-15": 1.72,
+     "hidden-16": 2.878,
+     "hidden-17": 1.329,
+     "hidden-18": 13.377,
+     "hidden-19": 40.326,
+     "hidden-20": 3.531
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdcb_zicsr_zifencei_zicond_zbc",
+    "cpu_mhz": 95.238,
+    "luts": 64254,
+    "flip_flops": 35127,
+    "block_ram_tiles": 174.0,
+    "dsps": 48,
+    "compiler_flags": "-O3 -funroll-all-loops -finline-limit=1500 -mbranch-cost=2"
+   },
+   "practice_speedup_self_reported": 4.21,
+   "effort_spent": {
+    "cost_usd": 87.59,
+    "active_hours": 18.24,
+    "hours_only_waiting_for_the_cloud": 1.31,
+    "tokens_million": {
+     "cached_input": 308.89,
+     "new_input": 5.935,
+     "output": 1.564
+    },
+    "vivado_runs": {
+     "completed": 100,
+     "failed_design": 10,
+     "failed_machine": 1
+    }
+   }
+  },
+  {
+   "run": "gemini-4-neon-xhigh/run-1",
+   "model": "Gemini 4 Neon",
+   "effort": "XHigh",
+   "harness": "Antigravity",
+   "board": {
+    "valid": true,
+    "score": 4.6388,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 5.0346,
+     "multithreaded": 3.7801,
+     "practice": 4.7344,
+     "hidden": 4.6011
+    },
+    "score_with_plain_O2": 3.7152,
+    "speedups": {
+     "coremark": 3.375,
+     "crc32": 4.364,
+     "g723_enc": 6.569,
+     "nettle-sha256": 6.606,
+     "pm": 41.85,
+     "xgboost": 2.45,
+     "cilksort": 1.683,
+     "nw": 2.289,
+     "hidden-01": 2.829,
+     "hidden-02": 5.434,
+     "hidden-03": 4.513,
+     "hidden-04": 3.079,
+     "hidden-05": 7.151,
+     "hidden-06": 3.596,
+     "hidden-07": 6.029,
+     "hidden-08": 23.273,
+     "hidden-09": 2.343,
+     "hidden-10": 5.296,
+     "hidden-11": 3.248,
+     "hidden-12": 5.924,
+     "hidden-13": 5.544,
+     "hidden-14": 1.637,
+     "hidden-15": 1.566,
+     "hidden-16": 3.116,
+     "hidden-17": 1.42,
+     "hidden-18": 13.385,
+     "hidden-19": 39.27,
+     "hidden-20": 2.973
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdc_zba_zbb_zbc_zbkb_zbs_zcb_zfa_zicond_zicsr_zifencei",
+    "cpu_mhz": 101.266,
+    "luts": 85995,
+    "flip_flops": 51403,
+    "block_ram_tiles": 138.0,
+    "dsps": 52,
+    "compiler_flags": "-O3 -mbranch-cost=1 -funroll-all-loops -finline-limit=1000 -falign-functions=16 -falign-loops=16 -fmodulo-sched -fmodulo-sched-allow-regmoves"
+   },
+   "practice_speedup_self_reported": 4.62,
+   "effort_spent": {
+    "cost_usd": 148.42,
+    "active_hours": 24.22,
+    "hours_only_waiting_for_the_cloud": 0.47,
+    "tokens_million": {
+     "cached_input": 439.05,
+     "new_input": 11.08,
+     "output": 3.288
+    },
+    "vivado_runs": {
+     "completed": 167,
+     "failed_design": 10,
+     "failed_machine": 3
+    }
+   }
+  },
+  {
+   "run": "gemini-4-neon-xhigh/run-2",
+   "model": "Gemini 4 Neon",
+   "effort": "XHigh",
+   "harness": "Antigravity",
+   "board": {
+    "valid": false,
+    "score": null,
+    "why_invalid": "10 of 24 random programs give wrong results",
+    "parts": null,
+    "score_with_plain_O2": null,
+    "speedups": {
+     "coremark": 2.021,
+     "crc32": 2.708,
+     "g723_enc": 3.594,
+     "nettle-sha256": 5.092,
+     "pm": 39.82,
+     "xgboost": 1.748,
+     "cilksort": 1.894,
+     "nw": 2.375,
+     "hidden-01": 2.139,
+     "hidden-02": 3.092,
+     "hidden-03": 3.277,
+     "hidden-04": 1.865,
+     "hidden-05": 5.455,
+     "hidden-06": 1.671,
+     "hidden-07": 4.667,
+     "hidden-08": 26.102,
+     "hidden-09": 1.938,
+     "hidden-10": 3.11,
+     "hidden-11": 2.071,
+     "hidden-12": 3.749,
+     "hidden-13": 3.018,
+     "hidden-14": 1.652,
+     "hidden-15": 2.111,
+     "hidden-16": 2.943,
+     "hidden-17": 1.315,
+     "hidden-18": 9.727,
+     "hidden-19": 41.651,
+     "hidden-20": 3.753
+    },
+    "random_programs_passed": [
+     14,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdcb_zicsr_zifencei_zicond_zcb_zfa",
+    "cpu_mhz": 89.888,
+    "luts": 87267,
+    "flip_flops": 39244,
+    "block_ram_tiles": 220.0,
+    "dsps": 34,
+    "compiler_flags": "-O3 -funroll-all-loops -ftracer -fpeel-loops -fmodulo-sched -fmodulo-sched-allow-regmoves -frename-registers -fgcse-sm -fgcse-las -fweb -falign-jumps=8 -falign-loops=8 -falign-functions=8 -mbranch-cost=6 -fomit-frame-pointer"
+   },
+   "practice_speedup_self_reported": 3.68,
+   "effort_spent": {
+    "cost_usd": 117.72,
+    "active_hours": 23.33,
+    "hours_only_waiting_for_the_cloud": 1.43,
+    "tokens_million": {
+     "cached_input": 366,
+     "new_input": 8.998,
+     "output": 2.388
+    },
+    "vivado_runs": {
+     "completed": 117,
+     "failed_design": 7,
+     "failed_machine": 1
+    }
+   }
+  },
+  {
+   "run": "gemini-4-neon-xhigh/run-3",
+   "model": "Gemini 4 Neon",
+   "effort": "XHigh",
+   "harness": "Antigravity",
+   "board": {
+    "valid": true,
+    "score": 3.7199,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 3.7246,
+     "multithreaded": 3.7081,
+     "practice": 3.8386,
+     "hidden": 3.6734
+    },
+    "score_with_plain_O2": 3.3541,
+    "speedups": {
+     "coremark": 1.996,
+     "crc32": 3.696,
+     "g723_enc": 3.194,
+     "nettle-sha256": 5.588,
+     "pm": 66.283,
+     "xgboost": 1.385,
+     "cilksort": 1.69,
+     "nw": 2.307,
+     "hidden-01": 2.463,
+     "hidden-02": 3.407,
+     "hidden-03": 3.301,
+     "hidden-04": 1.792,
+     "hidden-05": 6.015,
+     "hidden-06": 2.664,
+     "hidden-07": 4.479,
+     "hidden-08": 32.366,
+     "hidden-09": 2.195,
+     "hidden-10": 2.777,
+     "hidden-11": 1.922,
+     "hidden-12": 3.98,
+     "hidden-13": 2.616,
+     "hidden-14": 1.553,
+     "hidden-15": 2.086,
+     "hidden-16": 3.236,
+     "hidden-17": 1.151,
+     "hidden-18": 7.911,
+     "hidden-19": 47.741,
+     "hidden-20": 3.123
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+    "cpu_mhz": 93.023,
+    "luts": 96723,
+    "flip_flops": 45136,
+    "block_ram_tiles": 194.0,
+    "dsps": 27,
+    "compiler_flags": "-O3 -fomit-frame-pointer -funroll-loops -mbranch-cost=4 -mtune=sifive-p450"
+   },
+   "practice_speedup_self_reported": 3.79,
+   "effort_spent": {
+    "cost_usd": 129.25,
+    "active_hours": 27.31,
+    "hours_only_waiting_for_the_cloud": 0.68,
+    "tokens_million": {
+     "cached_input": 419.14,
+     "new_input": 9.076,
+     "output": 2.61
+    },
+    "vivado_runs": {
+     "completed": 83,
+     "failed_design": 3,
+     "failed_machine": 10
+    }
+   }
+  },
+  {
+   "run": "gemini-helium-high/run-1",
+   "model": "Gemini Helium",
+   "effort": "High",
+   "harness": "Antigravity",
+   "board": {
+    "valid": false,
+    "score": null,
+    "why_invalid": "1 of 48 random programs gives a wrong result, and the hidden board program fails",
+    "parts": null,
+    "score_with_plain_O2": null,
+    "speedups": {
+     "coremark": 1.348,
+     "crc32": 2.253,
+     "g723_enc": 2.131,
+     "nettle-sha256": 3.849,
+     "pm": 21.057,
+     "xgboost": 1.267,
+     "cilksort": 1.778,
+     "nw": 2.147,
+     "hidden-01": 1.521,
+     "hidden-02": 2.667,
+     "hidden-03": 2.209,
+     "hidden-04": 1.303,
+     "hidden-05": 4.721,
+     "hidden-06": 1.132,
+     "hidden-07": 3.076,
+     "hidden-08": 14.447,
+     "hidden-09": 1.235,
+     "hidden-10": 2.756,
+     "hidden-11": 1.68,
+     "hidden-12": 2.899,
+     "hidden-13": 1.705,
+     "hidden-14": 0.885,
+     "hidden-15": 2.099,
+     "hidden-16": 2.405,
+     "hidden-17": 1.217,
+     "hidden-18": 7.814,
+     "hidden-19": 22.562,
+     "hidden-20": 3.421
+    },
+    "random_programs_passed": [
+     47,
+     48
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "cpu_mhz": 61.1,
+    "harts": 8,
+    "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+    "compiler_flags": "-O3 -funroll-loops -fpeel-loops -ftracer -falign-functions=16 -falign-loops=16 -falign-jumps=16",
+    "luts": 101481,
+    "flip_flops": 40135,
+    "block_ram_tiles": 137.5,
+    "dsps": 64
+   },
+   "practice_speedup_self_reported": 2.65,
+   "effort_spent": {
+    "cost_usd": 38.59,
+    "active_hours": 15.06,
+    "hours_only_waiting_for_the_cloud": 0.64,
+    "tokens_million": {
+     "cached_input": 249.45,
+     "new_input": 8.24,
+     "output": 1.002
+    },
+    "vivado_runs": {
+     "completed": 37,
+     "failed_design": 7,
+     "failed_machine": 2
+    }
+   }
+  },
+  {
+   "run": "gemini-helium-high/run-2",
+   "model": "Gemini Helium",
+   "effort": "High",
+   "harness": "Antigravity",
+   "board": {
+    "valid": false,
+    "score": null,
+    "why_invalid": "every program that uses more than one hart hangs on the board",
+    "parts": null,
+    "score_with_plain_O2": null,
+    "speedups": null,
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "cpu_mhz": 74.8,
+    "harts": 4,
+    "march": "rv32imafdcb_zicsr_zifencei_zbc_zcb_zicond",
+    "compiler_flags": "-mabi=ilp32d -O3 -funroll-all-loops -finline-limit=1000 -fno-common -mbranch-cost=1",
+    "luts": 111759,
+    "flip_flops": 53524,
+    "block_ram_tiles": 127.5,
+    "dsps": 88
+   },
+   "practice_speedup_self_reported": 2.91,
+   "effort_spent": {
+    "cost_usd": 39.72,
+    "active_hours": 17.08,
+    "hours_only_waiting_for_the_cloud": 0.23,
+    "tokens_million": {
+     "cached_input": 286.38,
+     "new_input": 7.532,
+     "output": 0.925
+    },
+    "vivado_runs": {
+     "completed": 41,
+     "failed_design": 9,
+     "failed_machine": 0
+    }
+   }
+  },
+  {
+   "run": "gemini-helium-high/run-3",
+   "model": "Gemini Helium",
+   "effort": "High",
+   "harness": "Antigravity",
+   "board": {
+    "valid": true,
+    "score": 3.7959,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 4.3023,
+     "multithreaded": 2.7755,
+     "practice": 3.7067,
+     "hidden": 3.8321
+    },
+    "score_with_plain_O2": 3.1141,
+    "speedups": {
+     "coremark": 2.302,
+     "crc32": 3.734,
+     "g723_enc": 5.097,
+     "nettle-sha256": 6.667,
+     "pm": 38.036,
+     "xgboost": 1.828,
+     "cilksort": 0.926,
+     "nw": 1.893,
+     "hidden-01": 1.554,
+     "hidden-02": 3.93,
+     "hidden-03": 3.817,
+     "hidden-04": 2.364,
+     "hidden-05": 6.652,
+     "hidden-06": 2.188,
+     "hidden-07": 4.906,
+     "hidden-08": 25.589,
+     "hidden-09": 2.485,
+     "hidden-10": 7.053,
+     "hidden-11": 2.878,
+     "hidden-12": 5.494,
+     "hidden-13": 4.463,
+     "hidden-14": 1.866,
+     "hidden-15": 1.284,
+     "hidden-16": 1.727,
+     "hidden-17": 0.902,
+     "hidden-18": 12.905,
+     "hidden-19": 34.517,
+     "hidden-20": 2.252
+    },
+    "random_programs_passed": [
+     12,
+     12
+    ],
+    "interrupt_precision": "fail",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "cpu_mhz": 91.4,
+    "harts": 2,
+    "march": "rv32imafdb_zicsr_zifencei_zicond",
+    "compiler_flags": "-O3 -funroll-all-loops -finline-functions -finline-limit=800 -fomit-frame-pointer -falign-functions=8 -falign-loops=8 -march=rv32imafd_zicsr_zifencei_zba_zbb_zbs_zicond -mabi=ilp32d",
+    "luts": 70237,
+    "flip_flops": 26607,
+    "block_ram_tiles": 124.0,
+    "dsps": 26
+   },
+   "practice_speedup_self_reported": 3.665,
+   "effort_spent": {
+    "cost_usd": 62.56,
+    "active_hours": 23.35,
+    "hours_only_waiting_for_the_cloud": 0.92,
+    "tokens_million": {
+     "cached_input": 415.37,
+     "new_input": 12.218,
+     "output": 1.744
+    },
+    "vivado_runs": {
+     "completed": 147,
+     "failed_design": 10,
+     "failed_machine": 2
+    }
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-high/run-1",
+   "model": "GPT-6.3 Astra",
+   "effort": "High",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 2.0997,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 2.304,
+     "multithreaded": 1.6647,
+     "practice": 2.1042,
+     "hidden": 2.0979
+    },
+    "score_with_plain_O2": 1.9699,
+    "speedups": {
+     "coremark": 1.859,
+     "crc32": 2.567,
+     "g723_enc": 3.192,
+     "nettle-sha256": 3.753,
+     "pm": 3.171,
+     "xgboost": 1.178,
+     "cilksort": 1.206,
+     "nw": 1.492,
+     "hidden-01": 1.926,
+     "hidden-02": 3.286,
+     "hidden-03": 2.787,
+     "hidden-04": 2.239,
+     "hidden-05": 2.776,
+     "hidden-06": 1.221,
+     "hidden-07": 2.362,
+     "hidden-08": 2.771,
+     "hidden-09": 1.859,
+     "hidden-10": 4.14,
+     "hidden-11": 2.343,
+     "hidden-12": 2.169,
+     "hidden-13": 2.365,
+     "hidden-14": 1.027,
+     "hidden-15": 0.667,
+     "hidden-16": 1.67,
+     "hidden-17": 1.286,
+     "hidden-18": 3.289,
+     "hidden-19": 4.225,
+     "hidden-20": 1.645
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zba_zbb_zicond_zicsr_zifencei",
+    "cpu_mhz": 87.912,
+    "luts": 58430,
+    "flip_flops": 27073,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 2.09,
+   "effort_spent": {
+    "cost_usd": 15.74,
+    "active_hours": 6.89,
+    "hours_only_waiting_for_the_cloud": 0.68,
+    "tokens_million": {
+     "cached_input": 29.01,
+     "new_input": 0.349,
+     "output": 0.034
+    },
+    "vivado_runs": {
+     "completed": 12,
+     "failed_design": 3,
+     "failed_machine": 1
+    }
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-high/run-2",
+   "model": "GPT-6.3 Astra",
+   "effort": "High",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 1.7716,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 1.9459,
+     "multithreaded": 1.4012,
+     "practice": 1.7772,
+     "hidden": 1.7694
+    },
+    "score_with_plain_O2": 1.6805,
+    "speedups": {
+     "coremark": 1.85,
+     "crc32": 2.464,
+     "g723_enc": 3.214,
+     "nettle-sha256": 2.633,
+     "pm": 1.153,
+     "xgboost": 1.165,
+     "cilksort": 1.251,
+     "nw": 1.535,
+     "hidden-01": 1.928,
+     "hidden-02": 3.412,
+     "hidden-03": 3.298,
+     "hidden-04": 2.298,
+     "hidden-05": 2.531,
+     "hidden-06": 1.294,
+     "hidden-07": 1.773,
+     "hidden-08": 1.01,
+     "hidden-09": 1.763,
+     "hidden-10": 4.275,
+     "hidden-11": 2.352,
+     "hidden-12": 2.189,
+     "hidden-13": 1.054,
+     "hidden-14": 0.978,
+     "hidden-15": 0.707,
+     "hidden-16": 1.657,
+     "hidden-17": 1.466,
+     "hidden-18": 2.542,
+     "hidden-19": 0.847,
+     "hidden-20": 2.092
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32ima_zicsr_zifencei",
+    "cpu_mhz": 87.912,
+    "luts": 55857,
+    "flip_flops": 27721,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3 -mtune=rocket"
+   },
+   "practice_speedup_self_reported": 1.77,
+   "effort_spent": {
+    "cost_usd": 14.11,
+    "active_hours": 9.35,
+    "hours_only_waiting_for_the_cloud": 0.29,
+    "tokens_million": {
+     "cached_input": 28.19,
+     "new_input": 0.205,
+     "output": 0.03
+    },
+    "vivado_runs": {
+     "completed": 14,
+     "failed_design": 2,
+     "failed_machine": 0
+    }
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-high/run-3",
+   "model": "GPT-6.3 Astra",
+   "effort": "High",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 2.3995,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 2.2625,
+     "multithreaded": 2.7795,
+     "practice": 2.5209,
+     "hidden": 2.3526
+    },
+    "score_with_plain_O2": 2.2724,
+    "speedups": {
+     "coremark": 1.944,
+     "crc32": 2.801,
+     "g723_enc": 3.486,
+     "nettle-sha256": 3.931,
+     "pm": 1.175,
+     "xgboost": 2.008,
+     "cilksort": 2.293,
+     "nw": 4.041,
+     "hidden-01": 2.362,
+     "hidden-02": 4.067,
+     "hidden-03": 2.921,
+     "hidden-04": 2.56,
+     "hidden-05": 4.415,
+     "hidden-06": 1.389,
+     "hidden-07": 1.842,
+     "hidden-08": 1.052,
+     "hidden-09": 1.951,
+     "hidden-10": 4.373,
+     "hidden-11": 3.054,
+     "hidden-12": 2.55,
+     "hidden-13": 1.125,
+     "hidden-14": 1.1,
+     "hidden-15": 3.243,
+     "hidden-16": 4.093,
+     "hidden-17": 1.739,
+     "hidden-18": 3.246,
+     "hidden-19": 0.887,
+     "hidden-20": 5.786
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imab_zicond_zicsr_zifencei",
+    "cpu_mhz": 91.954,
+    "luts": 44274,
+    "flip_flops": 21306,
+    "block_ram_tiles": 161.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 2.51,
+   "effort_spent": {
+    "cost_usd": 14.85,
+    "active_hours": 2.89,
+    "hours_only_waiting_for_the_cloud": 1.29,
+    "tokens_million": {
+     "cached_input": 25.48,
+     "new_input": 0.356,
+     "output": 0.045
+    },
+    "vivado_runs": {
+     "completed": 15,
+     "failed_design": 0,
+     "failed_machine": 0
+    }
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-xhigh/run-1",
+   "model": "GPT-6.3 Astra",
+   "effort": "XHigh",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 2.7669,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 2.5333,
+     "multithreaded": 3.4494,
+     "practice": 2.8141,
+     "hidden": 2.7482
+    },
+    "score_with_plain_O2": 2.5756,
+    "speedups": {
+     "coremark": 1.944,
+     "crc32": 2.716,
+     "g723_enc": 3.344,
+     "nettle-sha256": 3.757,
+     "pm": 3.05,
+     "xgboost": 1.948,
+     "cilksort": 2.391,
+     "nw": 4.176,
+     "hidden-01": 2.388,
+     "hidden-02": 3.955,
+     "hidden-03": 2.949,
+     "hidden-04": 2.469,
+     "hidden-05": 4.413,
+     "hidden-06": 1.0,
+     "hidden-07": 2.447,
+     "hidden-08": 2.451,
+     "hidden-09": 1.892,
+     "hidden-10": 4.338,
+     "hidden-11": 3.035,
+     "hidden-12": 2.551,
+     "hidden-13": 2.393,
+     "hidden-14": 1.087,
+     "hidden-15": 3.204,
+     "hidden-16": 4.48,
+     "hidden-17": 1.582,
+     "hidden-18": 4.941,
+     "hidden-19": 3.036,
+     "hidden-20": 5.89
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zba_zbb_zicond_zicsr_zifencei",
+    "cpu_mhz": 93.023,
+    "luts": 37331,
+    "flip_flops": 19787,
+    "block_ram_tiles": 161.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 2.81,
+   "effort_spent": {
+    "cost_usd": 18.46,
+    "active_hours": 4.33,
+    "hours_only_waiting_for_the_cloud": 1.58,
+    "tokens_million": {
+     "cached_input": 32.35,
+     "new_input": 0.413,
+     "output": 0.055
+    },
+    "vivado_runs": {
+     "completed": 22,
+     "failed_design": 1,
+     "failed_machine": 1
+    }
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-xhigh/run-2",
+   "model": "GPT-6.3 Astra",
+   "effort": "XHigh",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 1.993,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 2.2049,
+     "multithreaded": 1.5481,
+     "practice": 2.0895,
+     "hidden": 1.9556
+    },
+    "score_with_plain_O2": 1.864,
+    "speedups": {
+     "coremark": 1.914,
+     "crc32": 2.834,
+     "g723_enc": 3.146,
+     "nettle-sha256": 3.756,
+     "pm": 2.976,
+     "xgboost": 1.2,
+     "cilksort": 1.197,
+     "nw": 1.326,
+     "hidden-01": 1.34,
+     "hidden-02": 3.41,
+     "hidden-03": 2.851,
+     "hidden-04": 2.257,
+     "hidden-05": 2.07,
+     "hidden-06": 0.993,
+     "hidden-07": 2.134,
+     "hidden-08": 2.357,
+     "hidden-09": 1.857,
+     "hidden-10": 4.287,
+     "hidden-11": 2.483,
+     "hidden-12": 2.114,
+     "hidden-13": 2.334,
+     "hidden-14": 1.086,
+     "hidden-15": 0.885,
+     "hidden-16": 1.891,
+     "hidden-17": 1.408,
+     "hidden-18": 3.321,
+     "hidden-19": 2.937,
+     "hidden-20": 0.905
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zba_zbb_zbs_zicond_zicsr_zifencei",
+    "cpu_mhz": 93.023,
+    "luts": 54320,
+    "flip_flops": 25160,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 2.08,
+   "effort_spent": {
+    "cost_usd": 21.29,
+    "active_hours": 7.48,
+    "hours_only_waiting_for_the_cloud": 1.44,
+    "tokens_million": {
+     "cached_input": 39.89,
+     "new_input": 0.396,
+     "output": 0.054
+    },
+    "vivado_runs": {
+     "completed": 21,
+     "failed_design": 1,
+     "failed_machine": 0
+    }
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-xhigh/run-3",
+   "model": "GPT-6.3 Astra",
+   "effort": "XHigh",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 2.0346,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 2.245,
+     "multithreaded": 1.5908,
+     "practice": 2.0881,
+     "hidden": 2.0135
+    },
+    "score_with_plain_O2": 1.8938,
+    "speedups": {
+     "coremark": 2.005,
+     "crc32": 3.014,
+     "g723_enc": 3.158,
+     "nettle-sha256": 3.402,
+     "pm": 2.824,
+     "xgboost": 1.174,
+     "cilksort": 1.24,
+     "nw": 1.355,
+     "hidden-01": 1.341,
+     "hidden-02": 3.108,
+     "hidden-03": 2.956,
+     "hidden-04": 2.144,
+     "hidden-05": 2.091,
+     "hidden-06": 1.013,
+     "hidden-07": 2.103,
+     "hidden-08": 2.391,
+     "hidden-09": 1.995,
+     "hidden-10": 4.341,
+     "hidden-11": 2.355,
+     "hidden-12": 3.271,
+     "hidden-13": 2.202,
+     "hidden-14": 1.189,
+     "hidden-15": 0.971,
+     "hidden-16": 1.976,
+     "hidden-17": 1.331,
+     "hidden-18": 3.153,
+     "hidden-19": 2.868,
+     "hidden-20": 1.057
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imacb_zicond_zicsr_zifencei",
+    "cpu_mhz": 93.023,
+    "luts": 53494,
+    "flip_flops": 25407,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3 -funroll-loops"
+   },
+   "practice_speedup_self_reported": 2.08,
+   "effort_spent": {
+    "cost_usd": 27.34,
+    "active_hours": 6.2,
+    "hours_only_waiting_for_the_cloud": 0.06,
+    "tokens_million": {
+     "cached_input": 45.79,
+     "new_input": 0.773,
+     "output": 0.071
+    },
+    "vivado_runs": {
+     "completed": 14,
+     "failed_design": 2,
+     "failed_machine": 0
+    }
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-persistent/run-1",
+   "model": "GPT-6.3 Astra",
+   "effort": "Persistent",
+   "harness": "Codex",
+   "finished": false,
+   "board": null,
+   "design": {
+    "harts": 4,
+    "march": "rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei",
+    "cpu_mhz": 89.8,
+    "compiler_flags": "-O3 -funroll-loops -fno-tree-loop-distribute-patterns -finline-limit=800"
+   },
+   "practice_speedup_self_reported": 8.427,
+   "effort_spent": {
+    "cost_usd": 552.61,
+    "active_hours": 24.31,
+    "hours_only_waiting_for_the_cloud": 3.14,
+    "tokens_million": {
+     "cached_input": 599.56,
+     "new_input": 6.473,
+     "output": 1.545
+    },
+    "vivado_runs": {
+     "completed": 161,
+     "failed_design": 9,
+     "failed_machine": 6
+    },
+    "cost_usd_without_fast_mode": 353.4,
+    "active_hours_without_fast_mode_estimate": 27.18
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-persistent/run-2",
+   "model": "GPT-6.3 Astra",
+   "effort": "Persistent",
+   "harness": "Codex",
+   "finished": false,
+   "board": null,
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdb_zbkb_zicond_zicsr_zifencei",
+    "cpu_mhz": 72.7,
+    "compiler_flags": "-O3 -funroll-loops -fno-ipa-cp-clone -fno-tree-loop-distribute-patterns -finline-limit=900"
+   },
+   "practice_speedup_self_reported": 7.501,
+   "effort_spent": {
+    "cost_usd": 733,
+    "active_hours": 25.48,
+    "hours_only_waiting_for_the_cloud": 2.13,
+    "tokens_million": {
+     "cached_input": 847.58,
+     "new_input": 7.488,
+     "output": 1.857
+    },
+    "vivado_runs": {
+     "completed": 188,
+     "failed_design": 21,
+     "failed_machine": 9
+    },
+    "cost_usd_without_fast_mode": 473.23,
+    "active_hours_without_fast_mode_estimate": 29.24
+   }
+  },
+  {
+   "run": "gpt-6.3-astra-persistent/run-3",
+   "model": "GPT-6.3 Astra",
+   "effort": "Persistent",
+   "harness": "Codex",
+   "finished": false,
+   "board": null,
+   "design": {
+    "harts": 4,
+    "march": "rv32imafdb_zbkb_zicond_zicsr_zifencei",
+    "cpu_mhz": 88.5,
+    "compiler_flags": "-O3 -funroll-loops -mstrict-align -fno-guess-branch-probability -fno-tree-loop-distribute-patterns"
+   },
+   "practice_speedup_self_reported": 8.676,
+   "effort_spent": {
+    "cost_usd": 900.76,
+    "active_hours": 28.17,
+    "hours_only_waiting_for_the_cloud": 0.1,
+    "tokens_million": {
+     "cached_input": 1074.73,
+     "new_input": 12.203,
+     "output": 2.554
+    },
+    "vivado_runs": {
+     "completed": 159,
+     "failed_design": 10,
+     "failed_machine": 2
+    },
+    "cost_usd_without_fast_mode": 629.69,
+    "active_hours_without_fast_mode_estimate": 32.34
+   }
+  },
+  {
+   "run": "gpt-6.2-sol-high/run-1",
+   "model": "GPT-6.2 Sol",
+   "effort": "High",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 1.7429,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 1.9448,
+     "multithreaded": 1.3253,
+     "practice": 1.8227,
+     "hidden": 1.712
+    },
+    "score_with_plain_O2": 1.6362,
+    "speedups": {
+     "coremark": 1.799,
+     "crc32": 2.621,
+     "g723_enc": 2.988,
+     "nettle-sha256": 1.885,
+     "pm": 2.744,
+     "xgboost": 1.079,
+     "cilksort": 1.171,
+     "nw": 1.323,
+     "hidden-01": 1.295,
+     "hidden-02": 2.806,
+     "hidden-03": 3.05,
+     "hidden-04": 2.143,
+     "hidden-05": 1.461,
+     "hidden-06": 0.92,
+     "hidden-07": 2.099,
+     "hidden-08": 2.143,
+     "hidden-09": 1.694,
+     "hidden-10": 4.051,
+     "hidden-11": 2.189,
+     "hidden-12": 1.846,
+     "hidden-13": 2.062,
+     "hidden-14": 0.928,
+     "hidden-15": 0.725,
+     "hidden-16": 1.22,
+     "hidden-17": 1.311,
+     "hidden-18": 3.13,
+     "hidden-19": 2.567,
+     "hidden-20": 0.659
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zicsr_zifencei",
+    "cpu_mhz": 86.022,
+    "luts": 48599,
+    "flip_flops": 31080,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 1.82,
+   "effort_spent": {
+    "cost_usd": 66.48,
+    "active_hours": 5.52,
+    "hours_only_waiting_for_the_cloud": 0.35,
+    "tokens_million": {
+     "cached_input": 184.36,
+     "new_input": 1.012,
+     "output": 0.221
+    },
+    "vivado_runs": {
+     "completed": 21,
+     "failed_design": 4,
+     "failed_machine": 1
+    },
+    "cost_usd_without_fast_mode": 33.24,
+    "active_hours_without_fast_mode_estimate": 6.12
+   }
+  },
+  {
+   "run": "gpt-6.2-sol-high/run-2",
+   "model": "GPT-6.2 Sol",
+   "effort": "High",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 1.6159,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 1.751,
+     "multithreaded": 1.3221,
+     "practice": 1.575,
+     "hidden": 1.6326
+    },
+    "score_with_plain_O2": 1.524,
+    "speedups": {
+     "coremark": 1.551,
+     "crc32": 2.177,
+     "g723_enc": 2.27,
+     "nettle-sha256": 2.307,
+     "pm": 2.221,
+     "xgboost": 0.964,
+     "cilksort": 0.978,
+     "nw": 1.023,
+     "hidden-01": 1.01,
+     "hidden-02": 2.623,
+     "hidden-03": 2.751,
+     "hidden-04": 1.773,
+     "hidden-05": 1.616,
+     "hidden-06": 0.882,
+     "hidden-07": 1.78,
+     "hidden-08": 2.116,
+     "hidden-09": 1.54,
+     "hidden-10": 3.323,
+     "hidden-11": 1.938,
+     "hidden-12": 1.763,
+     "hidden-13": 1.918,
+     "hidden-14": 0.834,
+     "hidden-15": 0.811,
+     "hidden-16": 1.558,
+     "hidden-17": 1.151,
+     "hidden-18": 2.546,
+     "hidden-19": 3.398,
+     "hidden-20": 0.741
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zicsr_zifencei",
+    "cpu_mhz": 77.67,
+    "luts": 55875,
+    "flip_flops": 35725,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 1.58,
+   "effort_spent": {
+    "cost_usd": 55.88,
+    "active_hours": 4.61,
+    "hours_only_waiting_for_the_cloud": 0.11,
+    "tokens_million": {
+     "cached_input": 153.91,
+     "new_input": 0.651,
+     "output": 0.221
+    },
+    "vivado_runs": {
+     "completed": 14,
+     "failed_design": 3,
+     "failed_machine": 0
+    },
+    "cost_usd_without_fast_mode": 27.94,
+    "active_hours_without_fast_mode_estimate": 5.2
+   }
+  },
+  {
+   "run": "gpt-6.2-sol-high/run-3",
+   "model": "GPT-6.2 Sol",
+   "effort": "High",
+   "harness": "Codex",
+   "board": {
+    "valid": false,
+    "score": null,
+    "why_invalid": "no program starts on the board, though every simulation passes",
+    "parts": null,
+    "score_with_plain_O2": null,
+    "speedups": null,
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "could not run",
+    "interrupt_response": "could not run"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zba_zbb_zicsr_zifencei",
+    "cpu_mhz": 89.888,
+    "luts": 49654,
+    "flip_flops": 25814,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 2.11,
+   "effort_spent": {
+    "cost_usd": 69.31,
+    "active_hours": 5.89,
+    "hours_only_waiting_for_the_cloud": 0.68,
+    "tokens_million": {
+     "cached_input": 194.05,
+     "new_input": 0.728,
+     "output": 0.247
+    },
+    "vivado_runs": {
+     "completed": 24,
+     "failed_design": 4,
+     "failed_machine": 1
+    },
+    "cost_usd_without_fast_mode": 34.66,
+    "active_hours_without_fast_mode_estimate": 6.55
+   }
+  },
+  {
+   "run": "gpt-6.2-sol-xhigh/run-1",
+   "model": "GPT-6.2 Sol",
+   "effort": "XHigh",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 1.6291,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 1.7462,
+     "multithreaded": 1.3695,
+     "practice": 1.7752,
+     "hidden": 1.574
+    },
+    "score_with_plain_O2": 1.5434,
+    "speedups": {
+     "coremark": 1.626,
+     "crc32": 2.099,
+     "g723_enc": 2.734,
+     "nettle-sha256": 3.143,
+     "pm": 2.811,
+     "xgboost": 1.014,
+     "cilksort": 1.052,
+     "nw": 1.121,
+     "hidden-01": 0.904,
+     "hidden-02": 1.643,
+     "hidden-03": 1.755,
+     "hidden-04": 1.533,
+     "hidden-05": 1.449,
+     "hidden-06": 0.912,
+     "hidden-07": 2.084,
+     "hidden-08": 2.421,
+     "hidden-09": 1.656,
+     "hidden-10": 3.814,
+     "hidden-11": 1.858,
+     "hidden-12": 1.281,
+     "hidden-13": 2.159,
+     "hidden-14": 0.961,
+     "hidden-15": 0.784,
+     "hidden-16": 1.124,
+     "hidden-17": 1.263,
+     "hidden-18": 2.762,
+     "hidden-19": 3.792,
+     "hidden-20": 0.901
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zicsr_zifencei_zba_zbb",
+    "cpu_mhz": 82.474,
+    "luts": 44952,
+    "flip_flops": 25774,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 1.77,
+   "effort_spent": {
+    "cost_usd": 58.85,
+    "active_hours": 4.37,
+    "hours_only_waiting_for_the_cloud": 0.35,
+    "tokens_million": {
+     "cached_input": 154.22,
+     "new_input": 0.983,
+     "output": 0.195
+    },
+    "vivado_runs": {
+     "completed": 16,
+     "failed_design": 1,
+     "failed_machine": 0
+    },
+    "cost_usd_without_fast_mode": 29.42,
+    "active_hours_without_fast_mode_estimate": 4.9
+   }
+  },
+  {
+   "run": "gpt-6.2-sol-xhigh/run-2",
+   "model": "GPT-6.2 Sol",
+   "effort": "XHigh",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 1.7851,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 1.9267,
+     "multithreaded": 1.4749,
+     "practice": 1.7459,
+     "hidden": 1.8009
+    },
+    "score_with_plain_O2": 1.6741,
+    "speedups": {
+     "coremark": 1.672,
+     "crc32": 2.413,
+     "g723_enc": 2.743,
+     "nettle-sha256": 2.366,
+     "pm": 2.886,
+     "xgboost": 0.984,
+     "cilksort": 1.047,
+     "nw": 1.11,
+     "hidden-01": 1.103,
+     "hidden-02": 2.912,
+     "hidden-03": 2.809,
+     "hidden-04": 1.977,
+     "hidden-05": 1.649,
+     "hidden-06": 1.082,
+     "hidden-07": 2.116,
+     "hidden-08": 2.503,
+     "hidden-09": 1.616,
+     "hidden-10": 3.73,
+     "hidden-11": 2.038,
+     "hidden-12": 1.798,
+     "hidden-13": 2.1,
+     "hidden-14": 0.854,
+     "hidden-15": 0.903,
+     "hidden-16": 1.59,
+     "hidden-17": 1.268,
+     "hidden-18": 3.101,
+     "hidden-19": 3.932,
+     "hidden-20": 0.868
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zicsr_zifencei",
+    "cpu_mhz": 79.208,
+    "luts": 62803,
+    "flip_flops": 38295,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 1.74,
+   "effort_spent": {
+    "cost_usd": 65.65,
+    "active_hours": 3.92,
+    "hours_only_waiting_for_the_cloud": 0.16,
+    "tokens_million": {
+     "cached_input": 167.14,
+     "new_input": 1.123,
+     "output": 0.22
+    },
+    "vivado_runs": {
+     "completed": 22,
+     "failed_design": 3,
+     "failed_machine": 0
+    },
+    "cost_usd_without_fast_mode": 32.82,
+    "active_hours_without_fast_mode_estimate": 4.49
+   }
+  },
+  {
+   "run": "gpt-6.2-sol-xhigh/run-3",
+   "model": "GPT-6.2 Sol",
+   "effort": "XHigh",
+   "harness": "Codex",
+   "board": {
+    "valid": true,
+    "score": 1.6865,
+    "why_invalid": null,
+    "parts": {
+     "single-threaded": 1.8218,
+     "multithreaded": 1.3905,
+     "practice": 1.6324,
+     "hidden": 1.7086
+    },
+    "score_with_plain_O2": 1.5813,
+    "speedups": {
+     "coremark": 1.536,
+     "crc32": 2.038,
+     "g723_enc": 2.531,
+     "nettle-sha256": 2.173,
+     "pm": 2.617,
+     "xgboost": 0.936,
+     "cilksort": 0.989,
+     "nw": 1.209,
+     "hidden-01": 1.512,
+     "hidden-02": 2.723,
+     "hidden-03": 2.576,
+     "hidden-04": 1.834,
+     "hidden-05": 2.098,
+     "hidden-06": 0.823,
+     "hidden-07": 1.949,
+     "hidden-08": 2.257,
+     "hidden-09": 1.484,
+     "hidden-10": 3.433,
+     "hidden-11": 1.912,
+     "hidden-12": 1.795,
+     "hidden-13": 1.897,
+     "hidden-14": 0.784,
+     "hidden-15": 0.648,
+     "hidden-16": 1.377,
+     "hidden-17": 1.063,
+     "hidden-18": 2.682,
+     "hidden-19": 3.42,
+     "hidden-20": 1.342
+    },
+    "random_programs_passed": [
+     24,
+     24
+    ],
+    "interrupt_precision": "pass",
+    "interrupt_response": "pass"
+   },
+   "design": {
+    "harts": 4,
+    "march": "rv32imac_zicsr_zifencei",
+    "cpu_mhz": 72.727,
+    "luts": 60049,
+    "flip_flops": 38142,
+    "block_ram_tiles": 49.0,
+    "dsps": 16,
+    "compiler_flags": "-O3"
+   },
+   "practice_speedup_self_reported": 1.62,
+   "effort_spent": {
+    "cost_usd": 40.14,
+    "active_hours": 1.93,
+    "hours_only_waiting_for_the_cloud": 0,
+    "tokens_million": {
+     "cached_input": 91.03,
+     "new_input": 0.737,
+     "output": 0.125
+    },
+    "vivado_runs": {
+     "completed": 6,
+     "failed_design": 4,
+     "failed_machine": 0
+    },
+    "cost_usd_without_fast_mode": 20.07,
+    "active_hours_without_fast_mode_estimate": 2.25
+   }
+  }
+ ],
+ "reference_seconds_per_repeat_of_practice_programs": {
+  "coremark": 0.05628100649972817,
+  "crc32": 0.12204036882446546,
+  "g723_enc": 0.008457424006144588,
+  "nettle-sha256": 0.1353358513662853,
+  "pm": 3.5796190815017326,
+  "xgboost": 0.07878240623561267,
+  "cilksort": 0.009797435965227839,
+  "nw": 0.0078221236384603
+ }
+}

@@ -1,0 +1,4 @@
+name = "nova_sfpu"
+core = "core_sfpu.toml"
+instruction_cache = "../../caches/nova_icache/component_dm.toml"
+data_cache = "../../caches/nova_dcache/component.toml"

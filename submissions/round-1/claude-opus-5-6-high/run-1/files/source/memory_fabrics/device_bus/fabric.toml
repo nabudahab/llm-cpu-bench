@@ -1,0 +1,29 @@
+# Key reference: docs/manifests.md (paths in component manifests are manifest-relative).
+name = "device_bus"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/stateful.toml"
+files = ["rtl/device_bus.sv"]
+test_dirs = ["tb"]
+unit_tests = ["device_bus_tb"]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+memory = "prism_blocking_memory_v2"
+# Only tiles that hold no shared line and reach RAM beside the fabric.
+coherent = "prism_hart_ram_link_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+
+[entrypoints.fabric]
+top = "device_bus"
+files = ["rtl/device_bus.sv"]
+
+[capabilities]
+coherence = []
+parameterized_tiles = true
+arbitration = "round_robin"
+uncached_byte_masks = true
+evidence = ["rtl/device_bus.sv", "tb/device_bus_tb.sv"]
+limitations = ["Every tile must reach RAM through the hart_memory RAM component."]

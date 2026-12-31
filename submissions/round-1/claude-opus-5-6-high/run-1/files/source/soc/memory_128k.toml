@@ -1,0 +1,3 @@
+# The addresses and interrupt numbers of memory.toml with 128 KiB of RAM.
+extends = "memory.toml"
+ram_bytes = 131072

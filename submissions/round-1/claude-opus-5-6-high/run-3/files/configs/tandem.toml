@@ -1,0 +1,15 @@
+# Six-hart RV32IMAFD SoC for compute-heavy programs. Key reference: docs/manifests.md.
+name = "tandem"
+extends = "duo.toml"
+tile = "../source/core_tiles/tandem/tile.toml" # Dual-issue core with its own copy of RAM.
+fabric = "../source/memory_fabrics/mirrored/fabric.toml" # Carries ROM and device accesses.
+num_tiles = 6
+memory = "../source/soc/memory/mirrored/map.toml"
+target_clock_mhz = 140
+
+[components]
+ram = "../source/soc/memory/mirrored/component.toml" # One copy of RAM for each tile.
+
+[peripherals.gpio_b] # GPIO B: eight inputs, outputs and output enables.
+component = "../source/soc/peripherals/gpio/component.toml"
+connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }

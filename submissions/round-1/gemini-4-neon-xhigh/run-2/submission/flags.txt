@@ -1,0 +1,1 @@
+-O3 -funroll-all-loops -ftracer -fpeel-loops -fmodulo-sched -fmodulo-sched-allow-regmoves -frename-registers -fgcse-sm -fgcse-las -fweb -falign-jumps=8 -falign-loops=8 -falign-functions=8 -mbranch-cost=6 -fomit-frame-pointer

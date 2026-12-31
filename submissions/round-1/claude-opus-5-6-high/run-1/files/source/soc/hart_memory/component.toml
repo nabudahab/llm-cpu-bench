@@ -1,0 +1,20 @@
+# Key reference: docs/manifests.md (paths in component manifests are manifest-relative).
+name = "hart_memory"
+dependencies = ["../contracts.toml", "../../contracts/coherence.toml"]
+files = ["rtl/hart_ram.sv", "rtl/hart_memory.sv", "rtl/store_fifo.sv", "rtl/ram_copy.sv"]
+test_dirs = ["tb"]
+unit_tests = ["ram_copy_tb", "hart_memory_tb"]
+
+[interfaces]
+memory = "prism_hart_ram64_v1"
+
+[capabilities]
+storage_primitive = "RAMB*"
+limitations = [
+  "RAM holds at most 256 KiB, and every hart adds one full copy.",
+  "Fabric beats and the debug port cannot reach RAM.",
+]
+
+[entrypoints.component]
+top = "hart_ram"
+files = ["rtl/hart_ram.sv", "rtl/hart_memory.sv", "rtl/store_fifo.sv", "rtl/ram_copy.sv"]

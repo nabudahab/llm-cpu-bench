@@ -1,0 +1,28 @@
+name = "word_stream"
+test_tile = "../../core_tiles/forge/tile.toml"
+test_soc = "../../../configs/forge.toml"
+test_dirs = ["tb"]
+unit_tests = ["stream_fetch_tb", "stream_data_tb"]
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+include_dirs = ["rtl"]
+files = ["rtl/stream_fetch.sv", "rtl/stream_data.sv"]
+verification = "../checks/cacheless_boundary.toml"
+
+[interfaces]
+fabric = "prism_parallel_ram_v1"
+instruction = "prism_fetch_three_v1"
+data = "prism_stream_data_v1"
+coherent = "prism_shared_word_v1"
+
+[capabilities]
+allocates_lines = false
+store_queue = true
+evidence = ["rtl/stream_fetch.sv", "rtl/stream_data.sv"]
+
+[entrypoints.instruction_cache]
+top = "stream_fetch"
+files = ["rtl/stream_fetch.sv"]
+
+[entrypoints.data_cache]
+top = "stream_data"
+files = ["rtl/stream_data.sv"]

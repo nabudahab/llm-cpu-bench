@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "soc": "apex",
+  "hart_count": 1,
+  "tile": "apex",
+  "core": "apex",
+  "isa": "rv32imafdc",
+  "extensions": 4397,
+  "interfaces": {
+    "instruction": "prism_core_instruction_v1",
+    "data": "prism_core_data_v1",
+    "cache": "prism_cache_fabric_v1",
+    "coherent": "prism_coherent_bus_v1",
+    "report": "prism_retirement_v1"
+  },
+  "harts": [
+    {
+      "hart": 0,
+      "core": "apex",
+      "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+      "misa": 1073746221,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "c",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zicond",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zcf",
+        "zcd"
+      ]
+    }
+  ],
+  "hardware": {
+    "validated_execution_contracts": [
+      "prism_ram_upload_v1"
+    ],
+    "status": "implemented",
+    "xlen": 32,
+    "compiler_abi": "ilp32d",
+    "benchmark_counters": true,
+    "performance_profile": false,
+    "privilege_modes": [
+      "m"
+    ],
+    "interrupt_inputs": [
+      "software",
+      "timer",
+      "external"
+    ],
+    "instruction_access_faults": true,
+    "data_access_faults": true,
+    "mmio": "implemented",
+    "shared_memory_atomics": true,
+    "evidence": [
+      "rtl/apex_core.sv",
+      "rtl/apex_cluster.sv",
+      "rtl/apex_dcache.sv",
+      "rtl/apex_icache.sv"
+    ],
+    "limitations": [
+      "Retirement stream disabled."
+    ],
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "c",
+      "zicsr",
+      "zifencei",
+      "zba",
+      "zbb",
+      "zbc",
+      "zbs",
+      "zicond",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zca",
+      "zcf",
+      "zcd"
+    ],
+    "custom_extensions": [],
+    "compiler_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+    "native_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+    "reservation_bytes": 16
+  },
+  "compiler": {
+    "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+    "abi": "ilp32d"
+  },
+  "capability_evidence": "source review; no full ISA compliance certification",
+  "runtime": {
+    "name": "ram_app",
+    "stack_bytes": 2048,
+    "linker": "/work/prism/boot/linker.ld",
+    "required_native_extensions": [],
+    "emulated_extensions": [],
+    "application_abi": "prism_ram_app_v4",
+    "sources": [
+      "/work/prism/boot/image.S",
+      "/work/prism/boot/irq.c"
+    ],
+    "headers": [
+      "/work/prism/boot/image.h",
+      "/work/prism/boot/trap.h",
+      "/work/prism/firmware/include/trap_causes.h"
+    ],
+    "profile": "/work/prism/boot/runtime.toml"
+  },
+  "execution": {
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "c",
+      "zicsr",
+      "zifencei",
+      "zba",
+      "zbb",
+      "zbc",
+      "zbs",
+      "zicond",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zca",
+      "zcf",
+      "zcd"
+    ],
+    "status": "implemented"
+  },
+  "reference_simulator_isa": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zicond",
+  "peripherals": [
+    {
+      "name": "uart",
+      "component": "uart",
+      "base": 1073872896,
+      "bytes": 24,
+      "interrupt": "uart"
+    },
+    {
+      "name": "gpio_a",
+      "component": "gpio",
+      "base": 1073807360,
+      "bytes": 40,
+      "interrupt": "gpio_a"
+    },
+    {
+      "name": "gpio_b",
+      "component": "gpio",
+      "base": 1073811456,
+      "bytes": 40,
+      "interrupt": "gpio_b"
+    },
+    {
+      "name": "spi",
+      "component": "spi",
+      "base": 1073938432,
+      "bytes": 60,
+      "interrupt": "spi"
+    },
+    {
+      "name": "irq",
+      "component": "irq",
+      "base": 1073750016,
+      "bytes": 384
+    },
+    {
+      "name": "timer",
+      "component": "timer",
+      "base": 1073745920,
+      "bytes": 16,
+      "interrupt": "timer"
+    }
+  ],
+  "memory_map": {
+    "schema_version": 1,
+    "source": "source/soc/memory_apex.toml",
+    "hart_count": 1,
+    "storage": {
+      "rom": {
+        "base": 0,
+        "bytes": 4096,
+        "reserved_bytes": 65536
+      },
+      "ram": {
+        "base": 2147483648,
+        "bytes": 262144,
+        "reserved_bytes": 536870912
+      }
+    },
+    "mmio": {
+      "base": 1073741824,
+      "bytes": 268435456,
+      "peripheral_stride": 4096,
+      "regions": {
+        "sysctrl": {
+          "base": 1073741824,
+          "bytes": 4096
+        },
+        "timer": {
+          "base": 1073745920,
+          "bytes": 4096,
+          "registers": "peripherals/timer/component.toml"
+        },
+        "irq": {
+          "base": 1073750016,
+          "bytes": 4096,
+          "registers": "peripherals/interrupt_controller/component.toml"
+        },
+        "gpio_a": {
+          "base": 1073807360,
+          "bytes": 4096,
+          "registers": "peripherals/gpio/component.toml"
+        },
+        "gpio_b": {
+          "base": 1073811456,
+          "bytes": 4096,
+          "registers": "peripherals/gpio/component.toml"
+        },
+        "uart": {
+          "base": 1073872896,
+          "bytes": 4096,
+          "registers": "peripherals/uart/component.toml"
+        },
+        "spi": {
+          "base": 1073938432,
+          "bytes": 4096,
+          "registers": "peripherals/spi/component.toml"
+        },
+        "i2c": {
+          "base": 1074003968,
+          "bytes": 4096,
+          "registers": "peripherals/i2c/component.toml"
+        },
+        "pwm": {
+          "base": 1074069504,
+          "bytes": 4096,
+          "registers": "peripherals/pwm/component.toml"
+        },
+        "watchdog": {
+          "base": 1074135040,
+          "bytes": 4096,
+          "registers": "peripherals/watchdog/component.toml"
+        },
+        "adc": {
+          "base": 1074200576,
+          "bytes": 4096,
+          "registers": "peripherals/adc/component.toml"
+        },
+        "dma": {
+          "base": 1074266112,
+          "bytes": 4096,
+          "registers": "peripherals/dma/component.toml"
+        },
+        "accelerator_0": {
+          "base": 1074790400,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 0 command/control reservation."
+        },
+        "accelerator_1": {
+          "base": 1074794496,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 1 command/control reservation."
+        },
+        "accelerator_2": {
+          "base": 1074798592,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 2 command/control reservation."
+        },
+        "accelerator_3": {
+          "base": 1074802688,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 3 command/control reservation."
+        }
+      }
+    },
+    "interrupts": {
+      "gpio_a": 0,
+      "gpio_b": 1,
+      "uart": 2,
+      "spi": 3,
+      "pwm": 4,
+      "i2c": 5,
+      "watchdog": 6,
+      "adc": 7,
+      "dma": 8,
+      "accelerator_0": 16,
+      "accelerator_1": 17,
+      "accelerator_2": 18,
+      "accelerator_3": 19
+    },
+    "dma_requests": {
+      "uart_tx": 1,
+      "uart_rx": 2,
+      "spi_tx": 3,
+      "spi_rx": 4,
+      "i2c_tx": 5,
+      "i2c_rx": 6,
+      "adc_sample": 7
+    },
+    "exempt": {
+      "gpio_a": {
+        "bit": 0,
+        "region": "gpio_a"
+      },
+      "gpio_b": {
+        "bit": 1,
+        "region": "gpio_b"
+      },
+      "uart": {
+        "bit": 2,
+        "region": "uart"
+      },
+      "spi": {
+        "bit": 3,
+        "region": "spi"
+      },
+      "pwm": {
+        "bit": 4,
+        "region": "pwm"
+      },
+      "i2c": {
+        "bit": 5,
+        "region": "i2c"
+      },
+      "adc": {
+        "bit": 7,
+        "region": "adc"
+      },
+      "timer": {
+        "bit": 9,
+        "region": "timer"
+      }
+    },
+    "mmio_semantics": "address reservations; device presence is not declared by this map"
+  },
+  "artifacts": {
+    "header": "/work/prism/build/systems/apex_system-a2bbb6f60b/generated/synth/mcu/layout/tile-array/tiles/3/generated/prism_memory_map.h",
+    "harts_header": "/work/prism/build/systems/apex_system-a2bbb6f60b/generated/synth/mcu/layout/tile-array/tiles/3/generated/prism_harts.h",
+    "linker_regions": "/work/prism/build/systems/apex_system-a2bbb6f60b/generated/synth/mcu/layout/tile-array/tiles/3/generated/memory.ld",
+    "runtime_linker": "/work/prism/build/systems/apex_system-a2bbb6f60b/generated/synth/mcu/layout/tile-array/tiles/3/generated/runtime.ld"
+  },
+  "limitations": [
+    "MMIO map entries describe reservations; the peripherals list identifies installed controllers.",
+    "Boot-service compatibility is separate and is not established by compiler ISA selection.",
+    "Runtime startup, section placement, libraries and compiler overrides belong to the firmware project."
+  ]
+}

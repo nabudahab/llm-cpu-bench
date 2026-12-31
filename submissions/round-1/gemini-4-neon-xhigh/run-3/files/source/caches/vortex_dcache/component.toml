@@ -1,0 +1,44 @@
+name = "vortex_dcache"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml", "../../core_tiles/vortex_common/component.toml"]
+include_dirs = ["rtl", "../../soc/vortex_soc", "../../soc/memory/vortex_ram/rtl"]
+files = ["rtl/vortex_dcache.sv", "../../soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv"]
+verification = "checks/vortex_cache.toml"
+
+[interfaces]
+fabric = "vortex_dir256_v1"
+data = "vortex_dcache_v1"
+coherent = "vortex_dir256_v1"
+
+[microarchitecture]
+COHERENCE_PROTOCOL = "MESI"
+DIDX_W = 9
+DWAYS = 2
+DLINE_BYTES = 32
+STORE_QUEUE_SIZE = 4
+
+[microarchitecture_options.COHERENCE_PROTOCOL]
+values = ["MESI"]
+
+[microarchitecture_options.DIDX_W]
+range = [3, 12]
+
+[microarchitecture_options.DWAYS]
+values = [2, 4]
+
+[microarchitecture_options.DLINE_BYTES]
+values = [32]
+
+[microarchitecture_options.STORE_QUEUE_SIZE]
+range = [1, 8]
+
+[entrypoints.data_cache]
+top = "vortex_dcache"
+files = ["rtl/vortex_dcache.sv"]
+
+[capabilities]
+coherence = ["MESI"]
+snoop_lookup = true
+ownership_upgrade = true
+dirty_peer_supply = true
+store_queue = true
+evidence = ["rtl/vortex_dcache.sv"]

@@ -1,0 +1,27 @@
+name = "phoenix_icache_ooo"
+dependencies = ["../../../contracts/component.toml", "../../../soc/contracts.toml"]
+verification = "../icache/checks/contract.toml"
+include_dirs = ["../icache/rtl"]
+files = ["../icache/rtl/icache_uarch_pkg.vh", "../icache/rtl/phoenix_icache.sv"]
+
+[interfaces]
+fabric = "prism_cache_fabric_v1"
+instruction = "prism_core_instruction_v1"
+
+[microarchitecture]
+IIDX_W = 10
+IWAYS = 2
+ILINE_BYTES = 32
+
+[microarchitecture_options.IIDX_W]
+range = [1, 20]
+
+[microarchitecture_options.IWAYS]
+values = [2]
+
+[microarchitecture_options.ILINE_BYTES]
+values = [32]
+
+[entrypoints.instruction_cache]
+top = "phoenix_icache"
+files = ["../icache/rtl/phoenix_icache.sv"]

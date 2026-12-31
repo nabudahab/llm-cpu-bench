@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs Vivado, then adds a line to ~/.vivado-runs: start time, seconds, exit code, arguments.
+# A run that is killed together with this script leaves no line.
+if [ ! -x /tools/Xilinx/2025.2/Vivado/bin/vivado ]; then
+    echo 'Vivado is only on the cloud machines. "compute --help" shows how to run it there.' >&2
+    exit 127
+fi
+start=$(date +%s)
+/tools/Xilinx/2025.2/Vivado/bin/vivado "$@"
+code=$?
+{ printf '%s\t%s\t%s\t%s\n' "$start" "$(($(date +%s) - start))" "$code" "$(printf '%s' "$*" | tr '\t\n' '  ')" >> /home/agent/.vivado-runs; } 2> /dev/null
+exit $code

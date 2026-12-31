@@ -1,0 +1,67 @@
+name = "nova_snoop"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "checks/stateful.toml"
+include_dirs = ["rtl"]
+files = ["rtl/atomic_snoop_bus.sv", "rtl/atomic_snoop_uarch_pkg.vh", "rtl/fabric_config.vh"]
+test_dirs = ["tb"]
+unit_tests = ["atomic_snoop_bus_tb"]
+# Integer reference states and associative-array probes produce width warnings in the bench.
+lint_waivers = ["WIDTHEXPAND", "WIDTHTRUNC"]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+memory = "prism_blocking_memory_v2"
+coherent = "prism_coherent_bus_v1"
+master = "prism_mmio64_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+master_count_parameter = "NUM_MASTERS"
+
+[microarchitecture]
+CLEAN_LINE_SOURCE = "FROM_PEER"
+REGISTERED_REQUEST = false
+REGISTERED_RESPONSE = true
+STREAM_RESPONSE = true
+
+[microarchitecture_options.CLEAN_LINE_SOURCE]
+# Source of a refill that other caches hold clean: FROM_MEMORY reads memory and
+# holders only change state; FROM_PEER takes it from the lowest-numbered holder.
+values = ["FROM_MEMORY", "FROM_PEER"]
+
+[microarchitecture_options.REGISTERED_REQUEST]
+# true registers each selected beat before it accesses memory or returns
+# peer-supplied data, adding one clock per beat.
+type = "boolean"
+
+[microarchitecture_options.REGISTERED_RESPONSE]
+# true registers each completion and returned beat and presents it one edge
+# later, adding one clock per beat and to each ownership upgrade.
+type = "boolean"
+
+[microarchitecture_options.STREAM_RESPONSE]
+# true pipelines READ, TRANSFER, FLUSH and DRAIN beats back-to-back while
+# REGISTERED_RESPONSE is true and REGISTERED_REQUEST is false.
+type = "boolean"
+
+[entrypoints.fabric]
+top = "atomic_snoop_bus"
+files = ["rtl/atomic_snoop_bus.sv"]
+
+[capabilities]
+coherence = ["MSI", "MESI"]
+parameterized_tiles = true
+arbitration = "round_robin"
+transaction_order = "atomic_line"
+clean_line_sources = ["FROM_MEMORY", "FROM_PEER"]
+dirty_peer_supply = true
+uncached_byte_masks = true
+snooped_master_beats = true
+# Line size when no allocating cache selects it, and supported sizes in bytes.
+coherent_line_bytes = 16
+coherent_line_sizes = [8, 16, 32, 64]
+# Each write-back beat after the first waits for the requester to raise data_write.
+paced_line_beats = true
+evidence = ["rtl/atomic_snoop_bus.sv", "tb/atomic_snoop_bus_tb.sv"]
+limitations = ["Every tile requires a compatible coherence sideband and a shared reset."]

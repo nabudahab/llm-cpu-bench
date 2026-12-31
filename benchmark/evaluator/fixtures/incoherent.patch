@@ -1,0 +1,76 @@
+diff --git a/configs/bench.toml b/configs/bench.toml
+new file mode 100644
+index 0000000..1fa250b
+--- /dev/null
++++ b/configs/bench.toml
+@@ -0,0 +1,12 @@
++# configs/base.toml with four coherent harts, 128 KiB of RAM and a second GPIO bank.
++extends = "base.toml"
++name = "bench"
++memory = "bench_memory.toml"
++fabric = "../source/memory_fabrics/atomic_snoop/fabric.toml"
++num_tiles = 4
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++interrupt = "gpio_b"
++region = "gpio_b"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/bench_memory.toml b/configs/bench_memory.toml
+new file mode 100644
+index 0000000..281ae65
+--- /dev/null
++++ b/configs/bench_memory.toml
+@@ -0,0 +1,3 @@
++# The supplied memory map with 128 KiB of RAM.
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/bench_system.toml b/configs/bench_system.toml
+new file mode 100644
+index 0000000..1139eda
+--- /dev/null
++++ b/configs/bench_system.toml
+@@ -0,0 +1,30 @@
++# The bench SoC on a Nexys Video. The CPU clock is a target above what it reaches.
++name = "bench_system"
++
++[clocks] # MHz
++cpu = 111.1111111111111
++peripheral = 100
++
++[socs.mcu]
++manifest = "bench.toml"
++clock = "cpu"
++peripheral_clock = "peripheral"
++
++[board]
++platform = "nexys_video"
++
++[board.pins] # The supplied configs/system.toml pin binding.
++uart_rx = { input = "mcu.uart_rx" }
++uart_tx = { output = "mcu.uart_tx" }
++leds = { output = "mcu.gpio_out" }
++switches = { input = "mcu.gpio_in" }
++sck = { resource = "ja", bit = 0, output = "mcu.spi_sck" }
++cs = { resource = "ja", bit = 1, output = "mcu.spi_cs_n" }
++mosi = { resource = "ja", bit = 2, output = "mcu.spi_mosi" }
++miso = { resource = "ja", bit = 3, input = "mcu.spi_miso" }
++dq = { resource = "ja", bit = 4, input = "mcu.qspi_dq_in", output = "mcu.qspi_dq_out", enable = "mcu.qspi_dq_oe" }
++jb = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" } # GPIO B on Pmod JB.
++
++[board.spi."mcu.spi"]
++min_divider = 4
++input_delay_ns = 5
+diff --git a/source/caches/probed_data/rtl/dcache.sv b/source/caches/probed_data/rtl/dcache.sv
+index 18432dc..2b14513 100644
+--- a/source/caches/probed_data/rtl/dcache.sv
++++ b/source/caches/probed_data/rtl/dcache.sv
+@@ -394,7 +394,7 @@ module dcache #(
+ 
+     // After SNOOP_READ the supplied line stays resident as SHARED; a failed
+     // memory write leaves no current copy anywhere else, so it is dropped.
+-    assign snoop_drop = (|snoop_hit) &&
++    assign snoop_drop = (|snoop_hit) && !(&snoop_addr.idx) &&
+         ((snoop_lookup && snoop_command_r == SNOOP_INVALIDATE) || snoop_write_failed);
+ 
+     // A snoop can withdraw an operation that has yet to complete its first

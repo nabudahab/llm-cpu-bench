@@ -1,0 +1,4 @@
+name = "nova_mini"
+core = "core.toml"
+instruction_cache = "../../caches/nova_icache/component.toml"
+data_cache = "../../caches/nova_dcache/component.toml"

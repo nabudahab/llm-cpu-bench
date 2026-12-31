@@ -1,0 +1,97 @@
+uarch = "rtl/packages/core_uarch_pkg.vh"
+isa = "rv32imafd_zicsr_zifencei_zicond_zba_zbb_zbs"
+name = "tandem"
+retirement_stream = true
+retirement_lanes = 2
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+test_tile = "tile.toml"
+unit_tests = ["tandem_alu_tb", "tandem_branch_unit_tb", "tandem_count_tb", "tandem_decoder_tb", "tandem_divider_tb", "tandem_fetch_tb", "tandem_fpu_tb", "tandem_load_align_tb", "tandem_multiplier_tb", "tandem_predecoder_tb", "tandem_regfile_tb", "tandem_store_buffer_tb"]
+
+include_dirs = ["rtl/packages"]
+
+files = [
+  "rtl/packages/core_uarch_pkg.vh",
+  "rtl/packages/tandem_pkg.vh",
+  "rtl/core_tile.sv",
+  "rtl/fpu/fpu_divider.sv",
+  "rtl/fpu/fpu_fma.sv",
+  "rtl/fpu/fpu_misc.sv",
+  "rtl/fpu/fpu_unpack.sv",
+  "rtl/fpu/tandem_fpu.sv",
+  "rtl/observation/tandem_reporter.sv",
+  "rtl/units/tandem_alu.sv",
+  "rtl/units/tandem_branch_unit.sv",
+  "rtl/units/tandem_core.sv",
+  "rtl/units/tandem_count.sv",
+  "rtl/units/tandem_csr.sv",
+  "rtl/units/tandem_decoder.sv",
+  "rtl/units/tandem_divider.sv",
+  "rtl/units/tandem_fetch.sv",
+  "rtl/units/tandem_load_align.sv",
+  "rtl/units/tandem_multiplier.sv",
+  "rtl/units/tandem_predecoder.sv",
+  "rtl/units/tandem_regfile.sv",
+  "rtl/units/tandem_slow_unit.sv",
+  "rtl/units/tandem_store_buffer.sv",
+]
+
+test_dirs = ["tb/fpu", "tb/units"]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+report = "prism_retirement_v1"
+coherent = "prism_mirrored_memory_v1"
+
+[entrypoints.tile]
+top = "core_tile"
+files = [
+  "rtl/fpu/fpu_divider.sv",
+  "rtl/fpu/fpu_fma.sv",
+  "rtl/fpu/fpu_misc.sv",
+  "rtl/fpu/fpu_unpack.sv",
+  "rtl/fpu/tandem_fpu.sv",
+  "rtl/observation/tandem_reporter.sv",
+  "rtl/units/tandem_alu.sv",
+  "rtl/units/tandem_branch_unit.sv",
+  "rtl/units/tandem_core.sv",
+  "rtl/units/tandem_count.sv",
+  "rtl/units/tandem_csr.sv",
+  "rtl/units/tandem_decoder.sv",
+  "rtl/units/tandem_divider.sv",
+  "rtl/units/tandem_fetch.sv",
+  "rtl/units/tandem_load_align.sv",
+  "rtl/units/tandem_multiplier.sv",
+  "rtl/units/tandem_predecoder.sv",
+  "rtl/units/tandem_regfile.sv",
+  "rtl/units/tandem_slow_unit.sv",
+  "rtl/units/tandem_store_buffer.sv",
+  "rtl/core_tile.sv",
+]
+
+# Reviewed integrated-tile capabilities; not an ISA compliance certification.
+[capabilities]
+# Verified RAM code-visibility contract, independent of UART implementation.
+validated_execution_contracts = ["prism_ram_upload_v1"]
+status = "implemented"
+xlen = 32
+compiler_abi = "ilp32d"
+benchmark_counters = true
+privilege_modes = ["m"]
+interrupt_inputs = ["software", "timer", "external"]
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+# An atomic holds the RAM's global write lock from its read to its write.
+shared_memory_atomics = true
+evidence = [
+  "rtl/core_tile.sv",
+  "rtl/units/tandem_core.sv",
+  "rtl/units/tandem_slow_unit.sv",
+  "rtl/units/tandem_csr.sv",
+  "rtl/units/tandem_decoder.sv",
+  "rtl/fpu/tandem_fpu.sv",
+]
+limitations = [
+  "Atomic instructions reach RAM only; an atomic at any other address raises an access fault.",
+  "RAM must be the mirrored component, at most 256 KiB at 0x80000000.",
+]

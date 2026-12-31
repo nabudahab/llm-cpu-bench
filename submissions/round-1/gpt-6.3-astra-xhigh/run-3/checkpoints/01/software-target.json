@@ -1,0 +1,954 @@
+{
+  "schema_version": 1,
+  "soc": "quartet",
+  "hart_count": 4,
+  "tile": "quartet",
+  "core": "base",
+  "isa": "rv32imacb",
+  "extensions": 4359,
+  "interfaces": {
+    "instruction": "prism_core_instruction_v1",
+    "data": "prism_core_data_v1",
+    "cache": "prism_cache_fabric_v1",
+    "report": "prism_retirement_v1",
+    "coherent": "prism_coherent_bus_v1"
+  },
+  "harts": [
+    {
+      "hart": 0,
+      "core": "base",
+      "march": "rv32imacb_zicond_zicsr_zifencei",
+      "misa": 1073746183,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "c",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    },
+    {
+      "hart": 1,
+      "core": "base",
+      "march": "rv32imacb_zicond_zicsr_zifencei",
+      "misa": 1073746183,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "c",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    },
+    {
+      "hart": 2,
+      "core": "base",
+      "march": "rv32imacb_zicond_zicsr_zifencei",
+      "misa": 1073746183,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "c",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    },
+    {
+      "hart": 3,
+      "core": "base",
+      "march": "rv32imacb_zicond_zicsr_zifencei",
+      "misa": 1073746183,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "c",
+        "b",
+        "zicond",
+        "zicsr",
+        "zifencei",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zba",
+        "zbb",
+        "zbs"
+      ]
+    }
+  ],
+  "hardware": {
+    "validated_execution_contracts": [
+      "prism_ram_upload_v1"
+    ],
+    "status": "partial",
+    "xlen": 32,
+    "benchmark_counters": true,
+    "performance_profile": true,
+    "boot_hart_probe": true,
+    "trap_state_probe": true,
+    "validated_trap_programs": true,
+    "validated_instruction_fault_isolation": true,
+    "validated_timer_wfi_resume": true,
+    "private_unit_sources": [
+      "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+      "/work/prism/source/memory_primitives/lut_ram/rtl/lut_ram.sv"
+    ],
+    "privilege_modes": [
+      "m"
+    ],
+    "interrupt_inputs": [
+      "software",
+      "timer",
+      "external"
+    ],
+    "instruction_access_faults": true,
+    "data_access_faults": true,
+    "mmio": "implemented",
+    "evidence": [
+      "/work/prism/source/core_tiles/base/rtl/pipeline/units/control.sv",
+      "/work/prism/source/core_tiles/base/rtl/pipeline/units/csr_file.sv",
+      "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+      "/work/prism/source/core_tiles/base/tb/pipeline/datapath_tb.sv",
+      "/work/prism/source/core_tiles/base/tb/pipeline/core_tile_tb.sv",
+      "/work/prism/source/caches/probed_data/tb/dcache_tb.sv",
+      "/work/prism/source/core_tiles/base/rtl/pipeline/units/multiplier.sv",
+      "/work/prism/source/core_tiles/base/rtl/pipeline/units/divider.sv",
+      "/work/prism/source/core_tiles/base/tb/units/multiplier_tb.sv",
+      "/work/prism/source/core_tiles/base/tb/units/divider_tb.sv",
+      "/work/prism/source/core_tiles/base/rtl/pipeline/units/amo_alu.sv",
+      "/work/prism/source/core_tiles/base/tb/units/amo_alu_tb.sv",
+      "/work/prism/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv",
+      "/work/prism/source/core_tiles/base/tb/units/bitmanip_tb.sv",
+      "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+      "/work/prism/source/memory_fabrics/atomic_snoop/rtl/atomic_snoop_bus.sv",
+      "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+      "/work/prism/source/core_tiles/common/compressed_control/tb/compressed_control_tb.sv"
+    ],
+    "shared_memory_atomics": true,
+    "limitations": [
+      "With the probed_data store queue, a failed refill for a queued store is reported through MWBERR and interrupt 16, not as a precise store access fault."
+    ],
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "c",
+      "b",
+      "zicond",
+      "zicsr",
+      "zifencei",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zca",
+      "zba",
+      "zbb",
+      "zbs"
+    ],
+    "custom_extensions": [],
+    "compiler_march": "rv32imacb_zicond_zicsr_zifencei",
+    "native_march": "rv32imacb_zicond_zicsr_zifencei",
+    "compiler_abi": "ilp32",
+    "reservation_bytes": 4
+  },
+  "compiler": {
+    "march": "rv32imacb_zicond_zicsr_zifencei",
+    "abi": "ilp32"
+  },
+  "capability_evidence": "source review across all tiles; per-slot hardware and cache capabilities are in tiles",
+  "runtime": {
+    "name": "ram_app",
+    "stack_bytes": 2048,
+    "linker": "/work/prism/boot/linker.ld",
+    "required_native_extensions": [],
+    "emulated_extensions": [],
+    "application_abi": "prism_ram_app_v4",
+    "sources": [
+      "/work/prism/boot/image.S",
+      "/work/prism/boot/irq.c"
+    ],
+    "headers": [
+      "/work/prism/boot/image.h",
+      "/work/prism/boot/trap.h",
+      "/work/prism/firmware/include/trap_causes.h"
+    ],
+    "profile": "/work/prism/boot/runtime.toml"
+  },
+  "execution": {
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "c",
+      "b",
+      "zicond",
+      "zicsr",
+      "zifencei",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zca",
+      "zba",
+      "zbb",
+      "zbs"
+    ],
+    "status": "partial"
+  },
+  "reference_simulator_isa": "rv32imacb_zicond_zicsr_zifencei",
+  "peripherals": [
+    {
+      "name": "uart",
+      "component": "uart",
+      "base": 1073872896,
+      "bytes": 24,
+      "interrupt": "uart"
+    },
+    {
+      "name": "gpio_a",
+      "component": "gpio",
+      "base": 1073807360,
+      "bytes": 40,
+      "interrupt": "gpio_a"
+    },
+    {
+      "name": "pwm",
+      "component": "pwm",
+      "base": 1074069504,
+      "bytes": 128,
+      "interrupt": "pwm"
+    },
+    {
+      "name": "spi",
+      "component": "spi",
+      "base": 1073938432,
+      "bytes": 60,
+      "interrupt": "spi"
+    },
+    {
+      "name": "irq",
+      "component": "irq",
+      "base": 1073750016,
+      "bytes": 384
+    },
+    {
+      "name": "timer",
+      "component": "timer",
+      "base": 1073745920,
+      "bytes": 16,
+      "interrupt": "timer"
+    },
+    {
+      "name": "gpio_b",
+      "component": "gpio",
+      "base": 1073811456,
+      "bytes": 40,
+      "interrupt": "gpio_b"
+    }
+  ],
+  "memory_map": {
+    "schema_version": 1,
+    "source": "configs/quartet_memory.toml",
+    "hart_count": 4,
+    "storage": {
+      "rom": {
+        "base": 0,
+        "bytes": 4096,
+        "reserved_bytes": 65536
+      },
+      "ram": {
+        "base": 2147483648,
+        "bytes": 131072,
+        "reserved_bytes": 536870912
+      }
+    },
+    "mmio": {
+      "base": 1073741824,
+      "bytes": 268435456,
+      "peripheral_stride": 4096,
+      "regions": {
+        "sysctrl": {
+          "base": 1073741824,
+          "bytes": 4096
+        },
+        "timer": {
+          "base": 1073745920,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/timer/component.toml"
+        },
+        "irq": {
+          "base": 1073750016,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/interrupt_controller/component.toml"
+        },
+        "gpio_a": {
+          "base": 1073807360,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/gpio/component.toml"
+        },
+        "gpio_b": {
+          "base": 1073811456,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/gpio/component.toml"
+        },
+        "uart": {
+          "base": 1073872896,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/uart/component.toml"
+        },
+        "spi": {
+          "base": 1073938432,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/spi/component.toml"
+        },
+        "i2c": {
+          "base": 1074003968,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/i2c/component.toml"
+        },
+        "pwm": {
+          "base": 1074069504,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/pwm/component.toml"
+        },
+        "watchdog": {
+          "base": 1074135040,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/watchdog/component.toml"
+        },
+        "adc": {
+          "base": 1074200576,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/adc/component.toml"
+        },
+        "dma": {
+          "base": 1074266112,
+          "bytes": 4096,
+          "registers": "/work/prism/source/soc/peripherals/dma/component.toml"
+        },
+        "accelerator_0": {
+          "base": 1074790400,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 0 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_1": {
+          "base": 1074794496,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 1 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_2": {
+          "base": 1074798592,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 2 command/control reservation; hardware and register contract are undefined."
+        },
+        "accelerator_3": {
+          "base": 1074802688,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 3 command/control reservation; hardware and register contract are undefined."
+        }
+      }
+    },
+    "interrupts": {
+      "gpio_a": 0,
+      "gpio_b": 1,
+      "uart": 2,
+      "spi": 3,
+      "pwm": 4,
+      "i2c": 5,
+      "watchdog": 6,
+      "adc": 7,
+      "dma": 8,
+      "accelerator_0": 16,
+      "accelerator_1": 17,
+      "accelerator_2": 18,
+      "accelerator_3": 19
+    },
+    "dma_requests": {
+      "uart_tx": 1,
+      "uart_rx": 2,
+      "spi_tx": 3,
+      "spi_rx": 4,
+      "i2c_tx": 5,
+      "i2c_rx": 6,
+      "adc_sample": 7
+    },
+    "exempt": {
+      "gpio_a": {
+        "bit": 0,
+        "region": "gpio_a"
+      },
+      "gpio_b": {
+        "bit": 1,
+        "region": "gpio_b"
+      },
+      "uart": {
+        "bit": 2,
+        "region": "uart"
+      },
+      "spi": {
+        "bit": 3,
+        "region": "spi"
+      },
+      "pwm": {
+        "bit": 4,
+        "region": "pwm"
+      },
+      "i2c": {
+        "bit": 5,
+        "region": "i2c"
+      },
+      "adc": {
+        "bit": 7,
+        "region": "adc"
+      },
+      "timer": {
+        "bit": 9,
+        "region": "timer"
+      }
+    },
+    "mmio_semantics": "address reservations; device presence is not declared by this map"
+  },
+  "artifacts": {
+    "header": "/work/prism/build/objects/quartet-ff5f8b0399/tile-array/generated/prism_memory_map.h",
+    "harts_header": "/work/prism/build/objects/quartet-ff5f8b0399/tile-array/generated/prism_harts.h",
+    "linker_regions": "/work/prism/build/objects/quartet-ff5f8b0399/tile-array/generated/memory.ld",
+    "runtime_linker": "/work/prism/build/objects/quartet-ff5f8b0399/tile-array/generated/runtime.ld"
+  },
+  "limitations": [
+    "MMIO map entries describe reservations; the peripherals list identifies installed controllers.",
+    "Boot-service compatibility is separate and is not established by compiler ISA selection.",
+    "Runtime startup, section placement, libraries and compiler overrides belong to the firmware project.",
+    "All harts share a reset vector; only hart 0 enters main. Secondary harts run software_irq_handler on MSIP.",
+    "Timer and external interrupt levels reach every hart; firmware controls their per-hart enables."
+  ],
+  "tiles": [
+    {
+      "slot": 0,
+      "hart_id": 0,
+      "tile": "/work/prism/source/core_tiles/base/quartet.toml",
+      "core": "/work/prism/source/core_tiles/base/quartet_core.toml",
+      "core_name": "base",
+      "isa": "rv32imacb",
+      "extensions": 4359,
+      "data_cache": "/work/prism/source/caches/probed_data/quartet.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/alu.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/imm_gen.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/branch_control.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/pipeline_register.sv",
+        "/work/prism/source/core_tiles/common/register_file/rtl/register_file.sv",
+        "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+        "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+        "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+        "/work/prism/source/core_tiles/base/rtl/core_tile.sv",
+        "/work/prism/source/caches/replacement/rtl/cache_replacement.sv",
+        "/work/prism/source/caches/instruction/rtl/icache.sv",
+        "/work/prism/source/caches/store_queue/rtl/store_queue.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache_word_bank.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "partial",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "performance_profile": true,
+        "boot_hart_probe": true,
+        "trap_state_probe": true,
+        "validated_trap_programs": true,
+        "validated_instruction_fault_isolation": true,
+        "validated_timer_wfi_resume": true,
+        "private_unit_sources": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/memory_primitives/lut_ram/rtl/lut_ram.sv"
+        ],
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "evidence": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/control.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/csr_file.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/datapath_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/core_tile_tb.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/multiplier.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/divider.sv",
+          "/work/prism/source/core_tiles/base/tb/units/multiplier_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/units/divider_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/amo_alu.sv",
+          "/work/prism/source/core_tiles/base/tb/units/amo_alu_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv",
+          "/work/prism/source/core_tiles/base/tb/units/bitmanip_tb.sv",
+          "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+          "/work/prism/source/memory_fabrics/atomic_snoop/rtl/atomic_snoop_bus.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/tb/compressed_control_tb.sv"
+        ],
+        "shared_memory_atomics": true,
+        "limitations": [
+          "With the probed_data store queue, a failed refill for a queued store is reported through MWBERR and interrupt 16, not as a precise store access fault."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "c",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imacb_zicond_zicsr_zifencei",
+        "native_march": "rv32imacb_zicond_zicsr_zifencei",
+        "compiler_abi": "ilp32",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MSI",
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "/work/prism/source/caches/probed_data/rtl/dcache.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "prism_coherent_bus_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MSI",
+        "MESI"
+      ]
+    },
+    {
+      "slot": 1,
+      "hart_id": 1,
+      "tile": "/work/prism/source/core_tiles/base/quartet.toml",
+      "core": "/work/prism/source/core_tiles/base/quartet_core.toml",
+      "core_name": "base",
+      "isa": "rv32imacb",
+      "extensions": 4359,
+      "data_cache": "/work/prism/source/caches/probed_data/quartet.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/alu.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/imm_gen.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/branch_control.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/pipeline_register.sv",
+        "/work/prism/source/core_tiles/common/register_file/rtl/register_file.sv",
+        "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+        "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+        "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+        "/work/prism/source/core_tiles/base/rtl/core_tile.sv",
+        "/work/prism/source/caches/replacement/rtl/cache_replacement.sv",
+        "/work/prism/source/caches/instruction/rtl/icache.sv",
+        "/work/prism/source/caches/store_queue/rtl/store_queue.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache_word_bank.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "partial",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "performance_profile": true,
+        "boot_hart_probe": true,
+        "trap_state_probe": true,
+        "validated_trap_programs": true,
+        "validated_instruction_fault_isolation": true,
+        "validated_timer_wfi_resume": true,
+        "private_unit_sources": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/memory_primitives/lut_ram/rtl/lut_ram.sv"
+        ],
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "evidence": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/control.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/csr_file.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/datapath_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/core_tile_tb.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/multiplier.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/divider.sv",
+          "/work/prism/source/core_tiles/base/tb/units/multiplier_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/units/divider_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/amo_alu.sv",
+          "/work/prism/source/core_tiles/base/tb/units/amo_alu_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv",
+          "/work/prism/source/core_tiles/base/tb/units/bitmanip_tb.sv",
+          "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+          "/work/prism/source/memory_fabrics/atomic_snoop/rtl/atomic_snoop_bus.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/tb/compressed_control_tb.sv"
+        ],
+        "shared_memory_atomics": true,
+        "limitations": [
+          "With the probed_data store queue, a failed refill for a queued store is reported through MWBERR and interrupt 16, not as a precise store access fault."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "c",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imacb_zicond_zicsr_zifencei",
+        "native_march": "rv32imacb_zicond_zicsr_zifencei",
+        "compiler_abi": "ilp32",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MSI",
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "/work/prism/source/caches/probed_data/rtl/dcache.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "prism_coherent_bus_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MSI",
+        "MESI"
+      ]
+    },
+    {
+      "slot": 2,
+      "hart_id": 2,
+      "tile": "/work/prism/source/core_tiles/base/quartet.toml",
+      "core": "/work/prism/source/core_tiles/base/quartet_core.toml",
+      "core_name": "base",
+      "isa": "rv32imacb",
+      "extensions": 4359,
+      "data_cache": "/work/prism/source/caches/probed_data/quartet.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/alu.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/imm_gen.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/branch_control.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/pipeline_register.sv",
+        "/work/prism/source/core_tiles/common/register_file/rtl/register_file.sv",
+        "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+        "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+        "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+        "/work/prism/source/core_tiles/base/rtl/core_tile.sv",
+        "/work/prism/source/caches/replacement/rtl/cache_replacement.sv",
+        "/work/prism/source/caches/instruction/rtl/icache.sv",
+        "/work/prism/source/caches/store_queue/rtl/store_queue.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache_word_bank.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "partial",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "performance_profile": true,
+        "boot_hart_probe": true,
+        "trap_state_probe": true,
+        "validated_trap_programs": true,
+        "validated_instruction_fault_isolation": true,
+        "validated_timer_wfi_resume": true,
+        "private_unit_sources": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/memory_primitives/lut_ram/rtl/lut_ram.sv"
+        ],
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "evidence": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/control.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/csr_file.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/datapath_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/core_tile_tb.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/multiplier.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/divider.sv",
+          "/work/prism/source/core_tiles/base/tb/units/multiplier_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/units/divider_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/amo_alu.sv",
+          "/work/prism/source/core_tiles/base/tb/units/amo_alu_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv",
+          "/work/prism/source/core_tiles/base/tb/units/bitmanip_tb.sv",
+          "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+          "/work/prism/source/memory_fabrics/atomic_snoop/rtl/atomic_snoop_bus.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/tb/compressed_control_tb.sv"
+        ],
+        "shared_memory_atomics": true,
+        "limitations": [
+          "With the probed_data store queue, a failed refill for a queued store is reported through MWBERR and interrupt 16, not as a precise store access fault."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "c",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imacb_zicond_zicsr_zifencei",
+        "native_march": "rv32imacb_zicond_zicsr_zifencei",
+        "compiler_abi": "ilp32",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MSI",
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "/work/prism/source/caches/probed_data/rtl/dcache.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "prism_coherent_bus_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MSI",
+        "MESI"
+      ]
+    },
+    {
+      "slot": 3,
+      "hart_id": 3,
+      "tile": "/work/prism/source/core_tiles/base/quartet.toml",
+      "core": "/work/prism/source/core_tiles/base/quartet_core.toml",
+      "core_name": "base",
+      "isa": "rv32imacb",
+      "extensions": 4359,
+      "data_cache": "/work/prism/source/caches/probed_data/quartet.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/alu.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/imm_gen.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/branch_control.sv",
+        "/work/prism/source/core_tiles/common/rtl/pipeline/units/pipeline_register.sv",
+        "/work/prism/source/core_tiles/common/register_file/rtl/register_file.sv",
+        "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+        "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+        "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+        "/work/prism/source/core_tiles/base/rtl/core_tile.sv",
+        "/work/prism/source/caches/replacement/rtl/cache_replacement.sv",
+        "/work/prism/source/caches/instruction/rtl/icache.sv",
+        "/work/prism/source/caches/store_queue/rtl/store_queue.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache_word_bank.sv",
+        "/work/prism/source/caches/probed_data/rtl/dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "partial",
+        "xlen": 32,
+        "benchmark_counters": true,
+        "performance_profile": true,
+        "boot_hart_probe": true,
+        "trap_state_probe": true,
+        "validated_trap_programs": true,
+        "validated_instruction_fault_isolation": true,
+        "validated_timer_wfi_resume": true,
+        "private_unit_sources": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/memory_primitives/lut_ram/rtl/lut_ram.sv"
+        ],
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "evidence": [
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/control.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/csr_file.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/datapath.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/datapath_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/pipeline/core_tile_tb.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/multiplier.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/divider.sv",
+          "/work/prism/source/core_tiles/base/tb/units/multiplier_tb.sv",
+          "/work/prism/source/core_tiles/base/tb/units/divider_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/amo_alu.sv",
+          "/work/prism/source/core_tiles/base/tb/units/amo_alu_tb.sv",
+          "/work/prism/source/core_tiles/base/rtl/pipeline/units/bitmanip.sv",
+          "/work/prism/source/core_tiles/base/tb/units/bitmanip_tb.sv",
+          "/work/prism/source/core_tiles/common/reservation_set/rtl/reservation_set.sv",
+          "/work/prism/source/memory_fabrics/atomic_snoop/rtl/atomic_snoop_bus.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/rtl/compressed_control.sv",
+          "/work/prism/source/core_tiles/common/compressed_control/tb/compressed_control_tb.sv"
+        ],
+        "shared_memory_atomics": true,
+        "limitations": [
+          "With the probed_data store queue, a failed refill for a queued store is reported through MWBERR and interrupt 16, not as a precise store access fault."
+        ],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "c",
+          "b",
+          "zicond",
+          "zicsr",
+          "zifencei",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zba",
+          "zbb",
+          "zbs"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imacb_zicond_zicsr_zifencei",
+        "native_march": "rv32imacb_zicond_zicsr_zifencei",
+        "compiler_abi": "ilp32",
+        "reservation_bytes": 4
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MSI",
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "/work/prism/source/caches/probed_data/rtl/dcache.sv",
+          "/work/prism/source/caches/probed_data/tb/dcache_tb.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "prism_coherent_bus_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MSI",
+        "MESI"
+      ]
+    }
+  ],
+  "cores": [
+    "base",
+    "base",
+    "base",
+    "base"
+  ]
+}

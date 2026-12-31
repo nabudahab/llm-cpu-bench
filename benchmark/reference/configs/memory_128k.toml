@@ -1,0 +1,3 @@
+# The supplied memory map with 128 KiB of RAM.
+extends = "../source/soc/memory.toml"
+ram_bytes = 131072

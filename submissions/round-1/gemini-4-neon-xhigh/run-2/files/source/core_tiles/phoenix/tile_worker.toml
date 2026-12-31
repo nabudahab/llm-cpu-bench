@@ -1,0 +1,4 @@
+name = "phoenix_worker"
+core = "core_worker.toml"
+instruction_cache = "icache_worker/component.toml"
+data_cache = "dcache_worker/component.toml"

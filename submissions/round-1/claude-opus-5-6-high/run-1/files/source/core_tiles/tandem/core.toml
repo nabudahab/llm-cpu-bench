@@ -1,0 +1,107 @@
+# Key reference: docs/manifests.md (paths in component manifests are manifest-relative).
+name = "tandem"
+uarch = "rtl/packages/core_uarch_pkg.vh"
+isa = "rv32imafd_zicsr_zifencei_zicond_zba_zbb_zbs"
+retirement_stream = false
+unit_full_sources = true
+test_tile = "tile.toml"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+unit_tests = ["core_tile_tb"]
+test_dirs = ["tb"]
+include_dirs = ["rtl", "rtl/packages"]
+files = [
+  "rtl/packages/core_uarch_pkg.vh",
+  "rtl/packages/tandem_pkg.vh",
+  "rtl/packages/fpu_pkg.vh",
+  "rtl/frontend/predecoder.sv",
+  "rtl/frontend/pair_check.sv",
+  "rtl/frontend/branch_predictor.sv",
+  "rtl/frontend/instruction_buffer.sv",
+  "rtl/frontend/fetch_unit.sv",
+  "rtl/integer/alu.sv",
+  "rtl/integer/slow_alu.sv",
+  "rtl/integer/divider.sv",
+  "rtl/integer/execute_decoder.sv",
+  "rtl/integer/int_register_file.sv",
+  "rtl/fpu/leading_zeros.sv",
+  "rtl/fpu/fp_adder.sv",
+  "rtl/fpu/fp_multiplier.sv",
+  "rtl/fpu/fp_rounder.sv",
+  "rtl/fpu/fp_misc.sv",
+  "rtl/fpu/fp_divider.sv",
+  "rtl/fpu/fp_fused.sv",
+  "rtl/fpu/fp_unit.sv",
+  "rtl/fpu/fp_decoder.sv",
+  "rtl/fpu/fp_register_file.sv",
+  "rtl/memory/load_store_unit.sv",
+  "rtl/system/csr_file.sv",
+  "rtl/system/amo_alu.sv",
+  "rtl/system/system_unit.sv",
+  "rtl/tandem_core.sv",
+  "rtl/core_tile.sv",
+]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+coherent = "prism_hart_ram_link_v1"
+report = "prism_retirement_v1"
+ram = "prism_hart_ram64_v1"
+
+[entrypoints.tile]
+top = "core_tile"
+files = [
+  "rtl/frontend/predecoder.sv",
+  "rtl/frontend/pair_check.sv",
+  "rtl/frontend/branch_predictor.sv",
+  "rtl/frontend/instruction_buffer.sv",
+  "rtl/frontend/fetch_unit.sv",
+  "rtl/integer/alu.sv",
+  "rtl/integer/slow_alu.sv",
+  "rtl/integer/divider.sv",
+  "rtl/integer/execute_decoder.sv",
+  "rtl/integer/int_register_file.sv",
+  "rtl/fpu/leading_zeros.sv",
+  "rtl/fpu/fp_adder.sv",
+  "rtl/fpu/fp_multiplier.sv",
+  "rtl/fpu/fp_rounder.sv",
+  "rtl/fpu/fp_misc.sv",
+  "rtl/fpu/fp_divider.sv",
+  "rtl/fpu/fp_fused.sv",
+  "rtl/fpu/fp_unit.sv",
+  "rtl/fpu/fp_decoder.sv",
+  "rtl/fpu/fp_register_file.sv",
+  "rtl/memory/load_store_unit.sv",
+  "rtl/system/csr_file.sv",
+  "rtl/system/amo_alu.sv",
+  "rtl/system/system_unit.sv",
+  "rtl/tandem_core.sv",
+  "rtl/core_tile.sv",
+]
+
+# Reviewed integrated-tile capabilities; not an ISA compliance certification.
+[capabilities]
+validated_execution_contracts = ["prism_ram_upload_v1"]
+status = "implemented"
+xlen = 32
+compiler_abi = "ilp32d"
+benchmark_counters = true
+privilege_modes = ["m"]
+interrupt_inputs = ["software", "timer", "external"]
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+# The broadcast in ../../soc/hart_memory/rtl/hart_memory.sv orders reservations
+# and conditional stores with every other hart's stores.
+shared_memory_atomics = true
+evidence = [
+  "rtl/tandem_core.sv",
+  "rtl/core_tile.sv",
+  "rtl/frontend/predecoder.sv",
+  "rtl/system/system_unit.sv",
+  "rtl/packages/core_uarch_pkg.vh",
+]
+limitations = [
+  "RAM holds at most 256 KiB, and RAM accesses need the hart_memory RAM component.",
+  "Atomic reservations cover installed RAM only, with a 4-byte granule.",
+  "Prism retirement reporting is inactive.",
+]

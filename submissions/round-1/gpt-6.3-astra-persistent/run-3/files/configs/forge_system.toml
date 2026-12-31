@@ -1,0 +1,11 @@
+extends = "system.toml"
+name = "forge_system"
+
+[clocks]
+cpu = 90.9090909090909 # 1 GHz MMCM divided by 11 before tuning
+
+[socs.mcu]
+manifest = "forge.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

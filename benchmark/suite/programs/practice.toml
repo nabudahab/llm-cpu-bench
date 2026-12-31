@@ -1,0 +1,36 @@
+# Practice programs. files are relative to programs/practice/<name>;
+# support names a directory under support/ whose .c files are linked in.
+[coremark]
+support = "coremark"
+defines = ["main=coremark_main"]
+
+[crc32]
+support = "embench"
+defines = ["GLOBAL_SCALE_FACTOR=1"]
+
+[g723_enc]
+defines = ["main=bench_main"]
+
+[nettle-sha256]
+support = "embench"
+defines = ["GLOBAL_SCALE_FACTOR=1"]
+
+[pm]
+defines = ["main=bench_main"]
+
+[xgboost]
+support = "embench"
+defines = ["GLOBAL_SCALE_FACTOR=1"]
+
+# Multithreaded programs: one thread per hart. heap and heap_per_thread are the
+# bytes that malloc can give out, stack is the least that each thread needs.
+[cilksort]
+support = "openmp"
+multithreaded = true
+heap = 65600
+stack = 4096
+
+[nw]
+support = "openmp"
+multithreaded = true
+stack = 4096

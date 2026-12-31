@@ -1,0 +1,117 @@
+name = "phoenix_spark"
+uarch = "rtl/packages/core_uarch_pkg.vh"
+isa = "rv32imafdcb_zicsr_zifencei_zicond_zcb_zfa"
+retirement_stream = true
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+test_tile = "tile_spark.toml"
+lint_waivers = ["UNOPTFLAT", "WIDTHEXPAND", "WIDTHTRUNC"]
+
+include_dirs = [
+  "rtl",
+  "rtl/packages",
+  "rtl/units",
+  "rtl/spark",
+  "rtl/ooo",
+  "icache/rtl",
+  "dcache/rtl",
+]
+
+files = [
+  "rtl/packages/core_uarch_pkg.vh",
+  "rtl/packages/phoenix_pkg.vh",
+  "rtl/packages/phoenix_fpu_pkg.vh",
+  "rtl/units/phoenix_decompress.sv",
+  "rtl/units/phoenix_decode.sv",
+  "rtl/units/phoenix_alu.sv",
+  "rtl/units/phoenix_mul.sv",
+  "rtl/units/phoenix_div.sv",
+  "rtl/units/phoenix_csr.sv",
+  "rtl/units/phoenix_fpu_fast.sv",
+  "rtl/units/phoenix_fpu_fma.sv",
+  "rtl/units/phoenix_fpu_cvt.sv",
+  "rtl/units/phoenix_fpu_divsqrt.sv",
+  "rtl/units/phoenix_regfile_lvt.sv",
+  "rtl/units/phoenix_bpu.sv",
+  "rtl/spark/phoenix_spark_core.sv",
+  "rtl/ooo/phoenix_ooo_core.sv",
+  "rtl/core_tile.sv",
+]
+
+[integration]
+defines = ["PRISM_REPORT_DUAL_LANE"]
+
+[microarchitecture]
+BTB_BITS = 9
+BASE_BITS = 11
+TAG_BITS = 10
+RAS_DEPTH = 16
+OOO_MODE = false
+DUAL_ISSUE = true
+SHARED_FPU = false
+DIV_RADIX2 = false
+SIMPLE_BPU = false
+
+[microarchitecture_options]
+BTB_BITS = { range = [6, 12] }
+BASE_BITS = { range = [8, 13] }
+TAG_BITS = { range = [6, 12] }
+RAS_DEPTH = { range = [4, 32] }
+OOO_MODE = { type = "boolean" }
+DUAL_ISSUE = { type = "boolean" }
+SHARED_FPU = { type = "boolean" }
+DIV_RADIX2 = { type = "boolean" }
+SIMPLE_BPU = { type = "boolean" }
+
+[interfaces]
+instruction = "prism_core_instruction_v1"
+data = "prism_core_data_v1"
+cache = "prism_cache_fabric_v1"
+report = "prism_retirement_v1"
+coherent = "prism_coherent_bus_v1"
+
+[entrypoints.tile]
+top = "core_tile"
+files = [
+  "rtl/units/phoenix_decompress.sv",
+  "rtl/units/phoenix_decode.sv",
+  "rtl/units/phoenix_alu.sv",
+  "rtl/units/phoenix_mul.sv",
+  "rtl/units/phoenix_div.sv",
+  "rtl/units/phoenix_csr.sv",
+  "rtl/units/phoenix_fpu_fast.sv",
+  "rtl/units/phoenix_fpu_fma.sv",
+  "rtl/units/phoenix_fpu_cvt.sv",
+  "rtl/units/phoenix_fpu_divsqrt.sv",
+  "rtl/units/phoenix_regfile_lvt.sv",
+  "rtl/units/phoenix_bpu.sv",
+  "rtl/spark/phoenix_spark_core.sv",
+  "rtl/ooo/phoenix_ooo_core.sv",
+  "rtl/core_tile.sv",
+]
+
+[capabilities]
+validated_execution_contracts = ["prism_ram_upload_v1"]
+status = "implemented"
+xlen = 32
+compiler_abi = "ilp32d"
+benchmark_counters = true
+performance_profile = false
+boot_hart_probe = false
+trap_state_probe = false
+validated_trap_programs = true
+validated_instruction_fault_isolation = true
+validated_timer_wfi_resume = true
+privilege_modes = ["m"]
+interrupt_inputs = ["software", "timer", "external"]
+instruction_access_faults = true
+data_access_faults = true
+mmio = "implemented"
+shared_memory_atomics = true
+evidence = [
+  "rtl/spark/phoenix_spark_core.sv",
+  "rtl/ooo/phoenix_ooo_core.sv",
+  "rtl/core_tile.sv",
+  "icache/rtl/phoenix_icache.sv",
+  "dcache/rtl/phoenix_dcache.sv",
+]
+limitations = []

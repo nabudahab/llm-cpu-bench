@@ -1,0 +1,5 @@
+extends = "bram.toml"
+name = "parallel_bram"
+
+[interfaces]
+memory = "prism_parallel_bram_v1"

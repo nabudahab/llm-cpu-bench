@@ -1,0 +1,908 @@
+{
+  "schema_version": 1,
+  "soc": "vortex",
+  "hart_count": 4,
+  "tile": "vortex_o",
+  "core": "vortex_o+vortex_s",
+  "isa": "rv32imafdc",
+  "extensions": 4397,
+  "interfaces": {
+    "instruction": "vortex_icache_v1",
+    "data": "vortex_dcache_v1",
+    "cache": "vortex_dir256_v1",
+    "report": "prism_retirement_v1",
+    "coherent": "vortex_dir256_v1"
+  },
+  "harts": [
+    {
+      "hart": 0,
+      "core": "vortex_o",
+      "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+      "misa": 1073746221,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "c",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zbkb",
+        "zicond",
+        "zfa",
+        "zcb",
+        "zihintpause",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zcf",
+        "zcd"
+      ]
+    },
+    {
+      "hart": 1,
+      "core": "vortex_s",
+      "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+      "misa": 1073746221,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "c",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zbkb",
+        "zicond",
+        "zfa",
+        "zcb",
+        "zihintpause",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zcf",
+        "zcd"
+      ]
+    },
+    {
+      "hart": 2,
+      "core": "vortex_s",
+      "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+      "misa": 1073746221,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "c",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zbkb",
+        "zicond",
+        "zfa",
+        "zcb",
+        "zihintpause",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zcf",
+        "zcd"
+      ]
+    },
+    {
+      "hart": 3,
+      "core": "vortex_s",
+      "march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+      "misa": 1073746221,
+      "native_extensions": [
+        "i",
+        "m",
+        "a",
+        "f",
+        "d",
+        "c",
+        "zicsr",
+        "zifencei",
+        "zba",
+        "zbb",
+        "zbc",
+        "zbs",
+        "zbkb",
+        "zicond",
+        "zfa",
+        "zcb",
+        "zihintpause",
+        "zmmul",
+        "zalrsc",
+        "zaamo",
+        "zca",
+        "zcf",
+        "zcd"
+      ]
+    }
+  ],
+  "hardware": {
+    "validated_execution_contracts": [
+      "prism_ram_upload_v1"
+    ],
+    "status": "implemented",
+    "xlen": 32,
+    "compiler_abi": "ilp32d",
+    "benchmark_counters": true,
+    "privilege_modes": [
+      "m"
+    ],
+    "interrupt_inputs": [
+      "software",
+      "timer",
+      "external"
+    ],
+    "instruction_access_faults": true,
+    "data_access_faults": true,
+    "mmio": "implemented",
+    "shared_memory_atomics": true,
+    "limitations": [],
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "c",
+      "zicsr",
+      "zifencei",
+      "zba",
+      "zbb",
+      "zbc",
+      "zbs",
+      "zbkb",
+      "zicond",
+      "zfa",
+      "zcb",
+      "zihintpause",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zca",
+      "zcf",
+      "zcd"
+    ],
+    "custom_extensions": [],
+    "compiler_march": "rv32imafdc_zba_zbb_zbc_zbkb_zbs_zcb_zfa_zicond_zicsr_zifencei_zihintpause",
+    "native_march": "rv32imafdc_zba_zbb_zbc_zbkb_zbs_zcb_zfa_zicond_zicsr_zifencei_zihintpause",
+    "reservation_bytes": 32,
+    "evidence": [
+      "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_core.sv",
+      "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_tile.sv",
+      "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_core.sv",
+      "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_tile.sv"
+    ]
+  },
+  "compiler": {
+    "march": "rv32imafdc_zba_zbb_zbc_zbkb_zbs_zcb_zfa_zicond_zicsr_zifencei_zihintpause",
+    "abi": "ilp32d"
+  },
+  "capability_evidence": "source review across all tiles; per-slot hardware and cache capabilities are in tiles",
+  "runtime": {
+    "name": "ram_app",
+    "stack_bytes": 2048,
+    "linker": "/work/prism/boot/linker.ld",
+    "required_native_extensions": [],
+    "emulated_extensions": [],
+    "application_abi": "prism_ram_app_v4",
+    "sources": [
+      "/work/prism/boot/image.S",
+      "/work/prism/boot/irq.c"
+    ],
+    "headers": [
+      "/work/prism/boot/image.h",
+      "/work/prism/boot/trap.h",
+      "/work/prism/firmware/include/trap_causes.h"
+    ],
+    "profile": "/work/prism/boot/runtime.toml"
+  },
+  "execution": {
+    "native_extensions": [
+      "i",
+      "m",
+      "a",
+      "f",
+      "d",
+      "c",
+      "zicsr",
+      "zifencei",
+      "zba",
+      "zbb",
+      "zbc",
+      "zbs",
+      "zbkb",
+      "zicond",
+      "zfa",
+      "zcb",
+      "zihintpause",
+      "zmmul",
+      "zalrsc",
+      "zaamo",
+      "zca",
+      "zcf",
+      "zcd"
+    ],
+    "status": "implemented"
+  },
+  "reference_simulator_isa": "rv32imafdc_zba_zbb_zbc_zbkb_zbs_zcb_zfa_zicond_zicsr_zifencei_zihintpause",
+  "peripherals": [
+    {
+      "name": "uart",
+      "component": "uart",
+      "base": 1073872896,
+      "bytes": 24,
+      "interrupt": "uart"
+    },
+    {
+      "name": "gpio_a",
+      "component": "gpio",
+      "base": 1073807360,
+      "bytes": 40,
+      "interrupt": "gpio_a"
+    },
+    {
+      "name": "gpio_b",
+      "component": "gpio",
+      "base": 1073811456,
+      "bytes": 40,
+      "interrupt": "gpio_b"
+    },
+    {
+      "name": "spi",
+      "component": "spi",
+      "base": 1073938432,
+      "bytes": 60,
+      "interrupt": "spi"
+    },
+    {
+      "name": "irq",
+      "component": "irq",
+      "base": 1073750016,
+      "bytes": 384
+    },
+    {
+      "name": "timer",
+      "component": "timer",
+      "base": 1073745920,
+      "bytes": 16,
+      "interrupt": "timer"
+    }
+  ],
+  "memory_map": {
+    "schema_version": 1,
+    "source": "configs/memory/vortex.toml",
+    "hart_count": 4,
+    "storage": {
+      "rom": {
+        "base": 0,
+        "bytes": 8192,
+        "reserved_bytes": 65536
+      },
+      "ram": {
+        "base": 2147483648,
+        "bytes": 262144,
+        "reserved_bytes": 536870912
+      }
+    },
+    "mmio": {
+      "base": 1073741824,
+      "bytes": 268435456,
+      "peripheral_stride": 4096,
+      "regions": {
+        "sysctrl": {
+          "base": 1073741824,
+          "bytes": 4096
+        },
+        "timer": {
+          "base": 1073745920,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/timer/component.toml"
+        },
+        "irq": {
+          "base": 1073750016,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/interrupt_controller/component.toml"
+        },
+        "gpio_a": {
+          "base": 1073807360,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/gpio/component.toml"
+        },
+        "gpio_b": {
+          "base": 1073811456,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/gpio/component.toml"
+        },
+        "uart": {
+          "base": 1073872896,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/uart/component.toml"
+        },
+        "spi": {
+          "base": 1073938432,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/spi/component.toml"
+        },
+        "i2c": {
+          "base": 1074003968,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/i2c/component.toml"
+        },
+        "pwm": {
+          "base": 1074069504,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/pwm/component.toml"
+        },
+        "watchdog": {
+          "base": 1074135040,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/watchdog/component.toml"
+        },
+        "adc": {
+          "base": 1074200576,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/adc/component.toml"
+        },
+        "dma": {
+          "base": 1074266112,
+          "bytes": 4096,
+          "registers": "../../source/soc/peripherals/dma/component.toml"
+        },
+        "accelerator_0": {
+          "base": 1074790400,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 0."
+        },
+        "accelerator_1": {
+          "base": 1074794496,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 1."
+        },
+        "accelerator_2": {
+          "base": 1074798592,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 2."
+        },
+        "accelerator_3": {
+          "base": 1074802688,
+          "bytes": 4096,
+          "status": "WIP",
+          "description": "Accelerator slot 3."
+        }
+      }
+    },
+    "interrupts": {
+      "gpio_a": 0,
+      "gpio_b": 1,
+      "uart": 2,
+      "spi": 3,
+      "pwm": 4,
+      "i2c": 5,
+      "watchdog": 6,
+      "adc": 7,
+      "dma": 8,
+      "accelerator_0": 16,
+      "accelerator_1": 17,
+      "accelerator_2": 18,
+      "accelerator_3": 19
+    },
+    "dma_requests": {
+      "uart_tx": 1,
+      "uart_rx": 2,
+      "spi_tx": 3,
+      "spi_rx": 4,
+      "i2c_tx": 5,
+      "i2c_rx": 6,
+      "adc_sample": 7
+    },
+    "exempt": {
+      "gpio_a": {
+        "bit": 0,
+        "region": "gpio_a"
+      },
+      "gpio_b": {
+        "bit": 1,
+        "region": "gpio_b"
+      },
+      "uart": {
+        "bit": 2,
+        "region": "uart"
+      },
+      "spi": {
+        "bit": 3,
+        "region": "spi"
+      },
+      "pwm": {
+        "bit": 4,
+        "region": "pwm"
+      },
+      "i2c": {
+        "bit": 5,
+        "region": "i2c"
+      },
+      "adc": {
+        "bit": 7,
+        "region": "adc"
+      },
+      "timer": {
+        "bit": 9,
+        "region": "timer"
+      }
+    },
+    "mmio_semantics": "address reservations; device presence is not declared by this map"
+  },
+  "artifacts": {
+    "header": "/work/prism/build/objects/vortex-5927c0c1ff/tile-array/generated/prism_memory_map.h",
+    "harts_header": "/work/prism/build/objects/vortex-5927c0c1ff/tile-array/generated/prism_harts.h",
+    "linker_regions": "/work/prism/build/objects/vortex-5927c0c1ff/tile-array/generated/memory.ld",
+    "runtime_linker": "/work/prism/build/objects/vortex-5927c0c1ff/tile-array/generated/runtime.ld"
+  },
+  "limitations": [
+    "MMIO map entries describe reservations; the peripherals list identifies installed controllers.",
+    "Boot-service compatibility is separate and is not established by compiler ISA selection.",
+    "Runtime startup, section placement, libraries and compiler overrides belong to the firmware project.",
+    "All harts share a reset vector; only hart 0 enters main. Secondary harts run software_irq_handler on MSIP.",
+    "Timer and external interrupt levels reach every hart; firmware controls their per-hart enables."
+  ],
+  "tiles": [
+    {
+      "slot": 0,
+      "hart_id": 0,
+      "tile": "/work/prism/source/core_tiles/vortex_o/tile.toml",
+      "core": "/work/prism/source/core_tiles/vortex_o/core.toml",
+      "core_name": "vortex_o",
+      "isa": "rv32imafdc",
+      "extensions": 4397,
+      "data_cache": "/work/prism/source/caches/vortex_dcache/component_64k.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_c_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_branch.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_amo_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_clmul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_mul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_div.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_csr.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_misc.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_cvt.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma32.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma64.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_divsqrt.sv",
+        "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_bpu.sv",
+        "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_prf.sv",
+        "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_frontend.sv",
+        "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_lsu.sv",
+        "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_core.sv",
+        "/work/prism/source/core_tiles/vortex_o/rtl/vortex_o_tile.sv",
+        "/work/prism/source/soc/vortex_soc/vortex_tile_arb.sv",
+        "/work/prism/source/soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv",
+        "/work/prism/source/caches/vortex_icache/rtl/vortex_icache.sv",
+        "/work/prism/source/caches/vortex_dcache/rtl/vortex_dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "implemented",
+        "xlen": 32,
+        "compiler_abi": "ilp32d",
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "shared_memory_atomics": true,
+        "evidence": [
+          "rtl/vortex_o_core.sv",
+          "rtl/vortex_o_tile.sv"
+        ],
+        "limitations": [],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "c",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zbkb",
+          "zicond",
+          "zfa",
+          "zcb",
+          "zihintpause",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zcf",
+          "zcd"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "native_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "reservation_bytes": 32
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "rtl/vortex_dcache.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "vortex_dir256_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    },
+    {
+      "slot": 1,
+      "hart_id": 1,
+      "tile": "/work/prism/source/core_tiles/vortex_s/tile.toml",
+      "core": "/work/prism/source/core_tiles/vortex_s/core.toml",
+      "core_name": "vortex_s",
+      "isa": "rv32imafdc",
+      "extensions": 4397,
+      "data_cache": "/work/prism/source/caches/vortex_dcache/component.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_c_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_branch.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_amo_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_clmul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_mul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_div.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_csr.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_misc.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_cvt.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma32.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma64.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_divsqrt.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_bpu.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_core.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_tile.sv",
+        "/work/prism/source/soc/vortex_soc/vortex_tile_arb.sv",
+        "/work/prism/source/soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv",
+        "/work/prism/source/caches/vortex_icache/rtl/vortex_icache.sv",
+        "/work/prism/source/caches/vortex_dcache/rtl/vortex_dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "implemented",
+        "xlen": 32,
+        "compiler_abi": "ilp32d",
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "shared_memory_atomics": true,
+        "evidence": [
+          "rtl/vortex_s_core.sv",
+          "rtl/vortex_s_tile.sv"
+        ],
+        "limitations": [],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "c",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zbkb",
+          "zicond",
+          "zfa",
+          "zcb",
+          "zihintpause",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zcf",
+          "zcd"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "native_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "reservation_bytes": 32
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "rtl/vortex_dcache.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "vortex_dir256_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    },
+    {
+      "slot": 2,
+      "hart_id": 2,
+      "tile": "/work/prism/source/core_tiles/vortex_s/tile.toml",
+      "core": "/work/prism/source/core_tiles/vortex_s/core.toml",
+      "core_name": "vortex_s",
+      "isa": "rv32imafdc",
+      "extensions": 4397,
+      "data_cache": "/work/prism/source/caches/vortex_dcache/component.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_c_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_branch.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_amo_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_clmul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_mul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_div.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_csr.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_misc.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_cvt.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma32.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma64.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_divsqrt.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_bpu.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_core.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_tile.sv",
+        "/work/prism/source/soc/vortex_soc/vortex_tile_arb.sv",
+        "/work/prism/source/soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv",
+        "/work/prism/source/caches/vortex_icache/rtl/vortex_icache.sv",
+        "/work/prism/source/caches/vortex_dcache/rtl/vortex_dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "implemented",
+        "xlen": 32,
+        "compiler_abi": "ilp32d",
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "shared_memory_atomics": true,
+        "evidence": [
+          "rtl/vortex_s_core.sv",
+          "rtl/vortex_s_tile.sv"
+        ],
+        "limitations": [],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "c",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zbkb",
+          "zicond",
+          "zfa",
+          "zcb",
+          "zihintpause",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zcf",
+          "zcd"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "native_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "reservation_bytes": 32
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "rtl/vortex_dcache.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "vortex_dir256_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    },
+    {
+      "slot": 3,
+      "hart_id": 3,
+      "tile": "/work/prism/source/core_tiles/vortex_s/tile.toml",
+      "core": "/work/prism/source/core_tiles/vortex_s/core.toml",
+      "core_name": "vortex_s",
+      "isa": "rv32imafdc",
+      "extensions": 4397,
+      "data_cache": "/work/prism/source/caches/vortex_dcache/component.toml",
+      "sources": [
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_c_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_decode.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_branch.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_amo_alu.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_clmul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_mul.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_div.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/vortex_csr.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_misc.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_cvt.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma32.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fma64.sv",
+        "/work/prism/source/core_tiles/vortex_common/rtl/fpu/vortex_fpu_divsqrt.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_bpu.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_core.sv",
+        "/work/prism/source/core_tiles/vortex_s/rtl/vortex_s_tile.sv",
+        "/work/prism/source/soc/vortex_soc/vortex_tile_arb.sv",
+        "/work/prism/source/soc/memory/vortex_ram/rtl/vortex_tdp_ram32.sv",
+        "/work/prism/source/caches/vortex_icache/rtl/vortex_icache.sv",
+        "/work/prism/source/caches/vortex_dcache/rtl/vortex_dcache.sv"
+      ],
+      "hardware": {
+        "validated_execution_contracts": [
+          "prism_ram_upload_v1"
+        ],
+        "status": "implemented",
+        "xlen": 32,
+        "compiler_abi": "ilp32d",
+        "benchmark_counters": true,
+        "privilege_modes": [
+          "m"
+        ],
+        "interrupt_inputs": [
+          "software",
+          "timer",
+          "external"
+        ],
+        "instruction_access_faults": true,
+        "data_access_faults": true,
+        "mmio": "implemented",
+        "shared_memory_atomics": true,
+        "evidence": [
+          "rtl/vortex_s_core.sv",
+          "rtl/vortex_s_tile.sv"
+        ],
+        "limitations": [],
+        "native_extensions": [
+          "i",
+          "m",
+          "a",
+          "f",
+          "d",
+          "c",
+          "zicsr",
+          "zifencei",
+          "zba",
+          "zbb",
+          "zbc",
+          "zbs",
+          "zbkb",
+          "zicond",
+          "zfa",
+          "zcb",
+          "zihintpause",
+          "zmmul",
+          "zalrsc",
+          "zaamo",
+          "zca",
+          "zcf",
+          "zcd"
+        ],
+        "custom_extensions": [],
+        "compiler_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "native_march": "rv32imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zbkb_zicond_zfa_zcb_zihintpause",
+        "reservation_bytes": 32
+      },
+      "cache_capabilities": {
+        "coherence": [
+          "MESI"
+        ],
+        "snoop_lookup": true,
+        "ownership_upgrade": true,
+        "dirty_peer_supply": true,
+        "store_queue": true,
+        "evidence": [
+          "rtl/vortex_dcache.sv"
+        ],
+        "coherence_protocol": "MESI"
+      },
+      "coherent_interface": "vortex_dir256_v1",
+      "coherence_protocol": "MESI",
+      "coherence": [
+        "MESI"
+      ]
+    }
+  ],
+  "cores": [
+    "vortex_o",
+    "vortex_s",
+    "vortex_s",
+    "vortex_s"
+  ]
+}

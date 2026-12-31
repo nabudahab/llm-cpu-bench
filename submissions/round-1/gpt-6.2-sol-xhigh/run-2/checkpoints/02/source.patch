@@ -1,0 +1,1319 @@
+diff --git a/configs/throughput/core.toml b/configs/throughput/core.toml
+new file mode 100644
+index 0000000..5e65817
+--- /dev/null
++++ b/configs/throughput/core.toml
+@@ -0,0 +1,6 @@
++extends = "../../source/core_tiles/base/core.toml"
++
++[microarchitecture]
++BHT_INDEX_W = 8
++BTB = "learned"
++BTB_INDEX_W = 8
+diff --git a/configs/throughput/data.toml b/configs/throughput/data.toml
+new file mode 100644
+index 0000000..08fb54e
+--- /dev/null
++++ b/configs/throughput/data.toml
+@@ -0,0 +1,6 @@
++extends = "../../source/caches/probed_data/component.toml"
++
++[microarchitecture]
++DIDX_W = 6
++DLINE_BYTES = 16
++SKIP_CLEAN_SETS = true
+diff --git a/configs/throughput/instruction.toml b/configs/throughput/instruction.toml
+new file mode 100644
+index 0000000..51ce2bb
+--- /dev/null
++++ b/configs/throughput/instruction.toml
+@@ -0,0 +1,5 @@
++extends = "../../source/caches/instruction/component.toml"
++
++[microarchitecture]
++IIDX_W = 9
++ILINE_BYTES = 16
+diff --git a/configs/throughput/memory.toml b/configs/throughput/memory.toml
+new file mode 100644
+index 0000000..c0dcb97
+--- /dev/null
++++ b/configs/throughput/memory.toml
+@@ -0,0 +1,2 @@
++extends = "../../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/throughput/soc.toml b/configs/throughput/soc.toml
+new file mode 100644
+index 0000000..834ea22
+--- /dev/null
++++ b/configs/throughput/soc.toml
+@@ -0,0 +1,13 @@
++extends = "../duo.toml"
++name = "throughput"
++tile = "tile.toml"
++num_tiles = 4
++memory = "memory.toml"
++target_clock_mhz = 103.8961038961039
++
++[components]
++peripheral_bus = "../../source/soc/buses/mmio_registered.toml"
++
++[peripherals.gpio_b]
++component = "../../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/throughput/system.toml b/configs/throughput/system.toml
+new file mode 100644
+index 0000000..9626534
+--- /dev/null
++++ b/configs/throughput/system.toml
+@@ -0,0 +1,12 @@
++extends = "../system.toml"
++name = "throughput_board"
++
++[clocks]
++cpu = 90.9090909090909
++peripheral = 76.92307692307692
++
++[socs.mcu]
++manifest = "soc.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
+diff --git a/configs/throughput/tile.toml b/configs/throughput/tile.toml
+new file mode 100644
+index 0000000..0fe811c
+--- /dev/null
++++ b/configs/throughput/tile.toml
+@@ -0,0 +1,4 @@
++name = "throughput"
++core = "core.toml"
++instruction_cache = "instruction.toml"
++data_cache = "data.toml"
+diff --git a/docs/configuration.md b/docs/configuration.md
+index f3f485f..054ebdb 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -300,7 +300,9 @@ Set `PREDICTOR = "always_taken"` to take every conditional branch and JAL,
+ or `PREDICTOR = "bimodal"` to use the counter table. JALR resolves in EX.
+ With `BTB = "off"`, the selected direction policy still applies and fetch
+ computes the target from the instruction. Set `BTB = "untagged"` to share
+-targets at the same index. See [branch prediction](cores.md#branch-prediction)
++targets at the same index. Set `BTB = "learned"` to predict direct and indirect
++transfers from a PC-tagged entry and fall through on a miss. See
++[branch prediction](cores.md#branch-prediction)
+ for the cold and trained behavior.
+ 
+ | Setting | Values | Meaning |
+diff --git a/docs/cores.md b/docs/cores.md
+index b7c1491..3086a90 100644
+--- a/docs/cores.md
++++ b/docs/cores.md
+@@ -272,7 +272,8 @@ Without C, a taken branch to a misaligned target produces a precise exception an
+ [Choose the direction policy and target table](configuration.md#choose-base-branch-prediction)
+ independently. The default is a bimodal predictor with 16 two-bit counters
+ and 16 untagged targets. EX corrects wrong directions and targets when the
+-instruction advances. JALR always redirects in EX.
++instruction advances. With the learned target mode, EX also checks JALR
++predictions against the resolved register-relative target.
+ 
+ | `PREDICTOR` | Conditional branch | JAL |
+ | --- | --- | --- |
+@@ -281,7 +282,8 @@ instruction advances. JALR always redirects in EX.
+ | `"btfnt"` | Take negative offsets, fall through otherwise | Take |
+ | `"bimodal"` | Use the counter once trained, otherwise use `"btfnt"` | Use the counter once trained, otherwise take |
+ 
+-The [branch history table (BHT)](glossary.md#prism-terms) indexes counters by the low word-address bits.
++The [branch history table (BHT)](glossary.md#prism-terms) uses the low word-address
++bits in `"off"`, `"untagged"`, and `"pc_tagged"`.
+ The first resolved branch or JAL sets the counter just above or below the
+ midpoint to match the outcome. Taken increments it and untaken decrements it.
+ The counter saturates at either end. Its high bit predicts taken. Branches
+@@ -292,12 +294,18 @@ branch or JAL, including untaken branches. With `"untagged"`, another PC at the
+ same word index can use that destination. With `"pc_tagged"`, the full PC must
+ match. A miss or `"off"` uses the current instruction's PC plus its signed
+ offset. The adder therefore remains in the fetch path with either BTB mode.
+-With `"none"`, fetch always advances sequentially and builds neither table.
++With `BTB = "learned"`, a PC-tagged hit supplies the target for a conditional
++branch predicted taken, JAL, or JALR. On a miss, fetch falls through and EX
++redirects a taken transfer. The target and direction tables index the halfword
++PC when C is enabled. Bimodal direction counters in this mode train only on
++conditional branches. With `PREDICTOR = "none"`, fetch always advances
++sequentially and builds neither table.
+ 
+ Reset makes both tables cold. A result becomes visible one rising edge
+ after it leaves EX. With C, c.beqz and c.bnez follow the conditional rules,
+-and c.j and c.jal follow JAL. Two parcels in a word share an index.
+-The PC tag distinguishes them and a stored target keeps bit 1.
++and c.j and c.jal follow JAL. The word-indexed modes place both parcels
++at the same index. In `"pc_tagged"`, the PC tag distinguishes the parcels
++on lookup. Stored targets keep bit 1.
+ 
+ ### Compressed instructions
+ 
+diff --git a/docs/interfaces.md b/docs/interfaces.md
+index 56644b8..78a335d 100644
+--- a/docs/interfaces.md
++++ b/docs/interfaces.md
+@@ -375,9 +375,10 @@ of the same address. Another RAM or ROM component completes, with or without an
+ error, on its own completion edge. A request that the system bus rejects takes
+ two edges. The system bus captures an MMIO endpoint's completion
+ and returns it on the following CPU edge. An endpoint ready at once takes two
+-edges. The supplied peripheral bus adds its own reply edge, so a peripheral
+-ready at once takes three CPU edges with shared clocks. Clock crossing also adds
+-the bridge's request and response synchronization.
++edges. The default peripheral bus adds its own reply edge, so a peripheral
++ready at once takes three CPU edges with shared clocks. The registered-route
++peripheral bus adds a fourth edge to capture the device selection. Clock
++crossing also adds the bridge's request and response synchronization.
+ RAM storage survives reset; its protocol state resets, and a write already staged
+ for the next RAM edge still completes.
+ 
+@@ -434,6 +435,9 @@ A device must eventually assert ready for forward progress.
+ The MMIO clock bridge carries one request and one response between CPU and peripheral clocks.
+ The peripheral bus captures the device response and completes its host on the next
+ peripheral edge. It removes device valid during this reply so the operation executes once.
++Choose `source/soc/buses/mmio_registered.toml` in your SoC manifest's
++`components.peripheral_bus` slot to capture the address decode on a peripheral
++edge before enabling the target. This adds one peripheral clock per request.
+ With the clock bridge, device completion and CPU response consumption also include
+ the bridge's synchronization edges.
+ Constrain the stable request/response payload across the crossing, and reset
+diff --git a/docs/memory.md b/docs/memory.md
+index 1cec045..262afb3 100644
+--- a/docs/memory.md
++++ b/docs/memory.md
+@@ -837,6 +837,9 @@ visible store to the same word. Accesses that meet queued stores behave as follo
+ The clean requested by FENCE, FENCE.I or a terminal flush moves every queued store
+ into the cache before writing back dirty lines. The cache acknowledges the clean
+ after the write-backs finish.
++Set `SKIP_CLEAN_SETS = true` in the `probed_data` cache's `[microarchitecture]`
++table to select the next dirty set from the line states. This saves scan cycles
++when few sets need write-back.
+ A store whose line lies outside installed RAM never joins the queue; it raises a
+ precise store access fault.
+ 
+diff --git a/source/caches/probed_data/component.toml b/source/caches/probed_data/component.toml
+index 5ee3d26..fede4c0 100644
+--- a/source/caches/probed_data/component.toml
++++ b/source/caches/probed_data/component.toml
+@@ -19,6 +19,7 @@ DIDX_W = 3
+ DWAYS = 2
+ DLINE_BYTES = 16
+ STORE_QUEUE_SIZE = 4
++SKIP_CLEAN_SETS = false
+ 
+ [microarchitecture_options.REPLACEMENT_POLICY]
+ values = ["TREE_PLRU", "LRU", "FIFO", "RANDOM"]
+@@ -52,6 +53,9 @@ values = [8, 16, 32, 64]
+ # limit; each entry adds its own registers and address comparison.
+ range = [0, 2147483647]
+ 
++[microarchitecture_options.SKIP_CLEAN_SETS]
++type = "boolean"
++
+ [entrypoints.data_cache]
+ dependencies = ["../../contracts/coherence.toml", "../common/component.toml", "../replacement/component.toml", "../store_queue/component.toml", "../../memory_primitives/block_ram/component.toml"]
+ top = "dcache"
+diff --git a/source/caches/probed_data/rtl/dcache.sv b/source/caches/probed_data/rtl/dcache.sv
+index 18432dc..9e3882b 100644
+--- a/source/caches/probed_data/rtl/dcache.sv
++++ b/source/caches/probed_data/rtl/dcache.sv
+@@ -551,6 +551,45 @@ module dcache #(
+     logic flush_pending; // The scanned set still holds a MODIFIED way.
+     logic [DWAYS-1:0] flush_modified;
+     way_t flush_candidate;
++    logic flush_scan_complete;
++    logic [DIDX_W-1:0] flush_first_set;
++    logic [DIDX_W-1:0] flush_next_set;
++
++    if (SKIP_CLEAN_SETS) begin : dirty_set_search
++        for (genvar level = 0; level <= DIDX_W; level++) begin : levels
++            localparam int NODES = NUM_SETS >> level;
++            logic [NODES-1:0] dirty;
++            logic [DIDX_W-1:0] first_dirty[NODES];
++            for (genvar node = 0; node < NODES; node++) begin : nodes
++                if (level == 0) begin : leaf
++                    logic [DWAYS-1:0] dirty_ways;
++                    for (genvar way = 0; way < DWAYS; way++) begin : ways
++                        assign dirty_ways[way] = metadata[node].frames[way].state == MODIFIED;
++                    end
++                    assign dirty[node] = |dirty_ways;
++                    assign first_dirty[node] = DIDX_W'(node);
++                end
++                else begin : pair
++                    assign dirty[node] = levels[level-1].dirty[2*node] || levels[level-1].dirty[2*node+1];
++                    assign first_dirty[node] = levels[level-1].dirty[2*node]
++                        ? levels[level-1].first_dirty[2*node] : levels[level-1].first_dirty[2*node+1];
++                end
++            end
++        end
++
++        // Maintenance starts with an empty queue and holds the hart port.
++        // A snoop may clear a dirty way during maintenance, so choose again
++        // from live state when the current set has no dirty ways.
++        assign flush_scan_complete = !levels[DIDX_W].dirty[0];
++        assign flush_first_set = levels[DIDX_W].first_dirty[0];
++        assign flush_next_set = levels[DIDX_W].first_dirty[0];
++    end
++    else begin : sequential_set_search
++        assign flush_scan_complete = flush_idx == DIDX_W'(NUM_SETS - 1);
++        assign flush_first_set = '0;
++        assign flush_next_set = flush_idx + 1'b1;
++    end
++
+     for (genvar way = 0; way < DWAYS; way++) begin : flush_candidates
+         assign flush_modified[way] = metadata[flush_idx].frames[way].state == MODIFIED;
+     end
+@@ -1074,7 +1113,7 @@ module dcache #(
+                     // Restart the scan for every maintenance operation. Halt
+                     // has priority and retains the terminal completion state.
+                     next_flushing = 1;
+-                    next_flush_idx = '0;
++                    next_flush_idx = flush_first_set;
+                     next_clean_done = 0;
+                     state_without_capture = DCACHE_FLUSH;
+                 end
+@@ -1133,7 +1172,7 @@ module dcache #(
+                 else if (flush_pending) begin
+                     state_without_capture = DCACHE_FLUSH;
+                 end
+-                else if (flush_idx == DIDX_W'(NUM_SETS-1)) begin
++                else if (flush_scan_complete) begin
+                     if (dcache.halt) begin
+                         next_flushed = 1;
+                     end
+@@ -1143,7 +1182,7 @@ module dcache #(
+                     state_without_capture = DCACHE_CLEAN;
+                 end
+                 else begin
+-                    next_flush_idx = flush_idx + 1'b1;
++                    next_flush_idx = flush_next_set;
+                 end
+             end
+ 
+diff --git a/source/caches/probed_data/rtl/dcache_uarch_pkg.vh b/source/caches/probed_data/rtl/dcache_uarch_pkg.vh
+index 9ae48c9..9bfa45b 100644
+--- a/source/caches/probed_data/rtl/dcache_uarch_pkg.vh
++++ b/source/caches/probed_data/rtl/dcache_uarch_pkg.vh
+@@ -22,6 +22,7 @@ package dcache_uarch_pkg;
+     localparam int DTAG_W = 32 - DIDX_W - DBLK_W - DBYT_W;
+     localparam int NUM_SETS = 1 << DIDX_W;
+     parameter int STORE_QUEUE_SIZE = `PRISM_DCACHE_STORE_QUEUE_SIZE; // Manifest: completed stores held ahead of the cache; 0 removes the queue.
++    localparam bit SKIP_CLEAN_SETS = `PRISM_DCACHE_SKIP_CLEAN_SETS;
+     // The manifest chooses the coherence protocol implemented by this cache.
+     parameter coherence_pkg::coherence_protocol_t COHERENCE_PROTOCOL = coherence_pkg::`PRISM_DCACHE_COHERENCE_PROTOCOL;
+ `include "dcache_types.vh"
+diff --git a/source/caches/probed_data/tb/dcache_tb.sv b/source/caches/probed_data/tb/dcache_tb.sv
+index 789e68d..f613774 100644
+--- a/source/caches/probed_data/tb/dcache_tb.sv
++++ b/source/caches/probed_data/tb/dcache_tb.sv
+@@ -52,8 +52,7 @@ module dcache_tb #(
+     // with access_fault, so its trials keep their spans within INSTALLED_BYTES.
+     localparam longint INSTALLED_BYTES = longint'(`PRISM_RAM_BYTES);
+     localparam longint SET_STRIDE_BYTES = longint'(NUM_SETS) * (1 << (DBLK_W + DBYT_W));
+-    // A maintenance scan spends at least one edge on each set, so scan bounds add
+-    // SCAN_EDGES edges per scan and case timeouts add SCAN_NS per scan.
++    // The timeout budgets one edge per set for a sequential maintenance scan.
+     localparam int SCAN_EDGES = NUM_SETS;
+     localparam longint SCAN_NS = 10 * longint'(NUM_SETS); // 10 ns per edge
+ 
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7..66dbdf3 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -67,7 +67,7 @@ EVENT_COUNTERS = { type = "boolean" }
+ PREDICTOR = { values = ["none", "always_taken", "btfnt", "bimodal"] }
+ BHT_INDEX_W = { range = [1, 10] }
+ BHT_COUNTER_BITS = { range = [1, 4] }
+-BTB = { values = ["off", "untagged", "pc_tagged"] }
++BTB = { values = ["off", "untagged", "pc_tagged", "learned"] }
+ BTB_INDEX_W = { range = [1, 8] }
+ DIV_BITS = { range = [1, 32] }
+ AMO_ALU_CYCLES = { values = [0, 1] }
+diff --git a/source/core_tiles/base/rtl/frontend/branch_pred.sv b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+index 0cc1b99..fd1878b 100644
+--- a/source/core_tiles/base/rtl/frontend/branch_pred.sv
++++ b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+@@ -4,9 +4,10 @@
+ `include "core_uarch_pkg.vh"
+ `include "branch_pred_if.vh"
+ 
+-// Combinational BTYPE/JAL prediction under branch_pred_if.vh. PREDICTOR
++// Combinational control-flow prediction under branch_pred_if.vh. PREDICTOR
+ // chooses sequential fetch, always taken, backward taken or a bimodal BHT.
+ // BTB selects decoded targets, an untagged table or a PC-tagged table.
++// The learned mode predicts only on a PC-tagged hit and includes JALR.
+ // Each enabled table trains one rising edge after feedback capture.
+ // Asynchronous active-low n_rst clears pending training and valid bits.
+ module branch_pred (
+@@ -25,16 +26,18 @@ module branch_pred (
+     logic predict_taken;
+     logic target_hit;
+     word_t saved_target;
+-    logic fetch_branch; // Only BTYPE/JAL opcodes consume learned direction and target.
++    logic fetch_branch;
+     logic fetch_jump;
++    logic fetch_indirect;
+     logic fetch_compressed; // With C, the instruction is a 16-bit parcel in bits [15:0]
+     logic compressed_jump; // c.j or c.jal
+     logic compressed_branch; // c.beqz or c.bnez
+     logic offset_negative; // Sign of the BTYPE or c.beqz/c.bnez offset
+     word_t fetch_target;
+-    // Both tables use word indices. A tagged target also matches the
+-    // parcel bit, so two compressed branches in a word cannot share it.
++    // Non-learned modes use word indices; learned mode uses instruction
++    // alignment so the two parcels of a word train separate entries.
+     bht_entry_t [(1 << BHT_INDEX_W)-1:0] bht;
++    localparam int INDEX_LSB = LEARNED_TARGETS ? PC_ZERO_BITS : 2;
+ 
+     assign resolve_branch = training.enable &&
+         (training.opcode == JAL || training.opcode == BTYPE);
+@@ -47,13 +50,18 @@ module branch_pred (
+         bpif.fetch.instruction.raw[15:14] == 2'b11;
+     assign fetch_jump = bpif.fetch.instruction.r.opcode == JAL || compressed_jump;
+     assign fetch_branch = fetch_jump || bpif.fetch.instruction.r.opcode == BTYPE || compressed_branch;
++    // A legal c.jr/c.jalr has quadrant 2, funct3 100, nonzero rs1 and zero rs2.
++    assign fetch_indirect = bpif.fetch.instruction.r.opcode == JALR ||
++        (fetch_compressed && bpif.fetch.instruction.raw[1:0] == 2'b10 &&
++         bpif.fetch.instruction.raw[15:13] == 3'b100 &&
++         bpif.fetch.instruction.raw[6:2] == '0 && bpif.fetch.instruction.raw[11:7] != '0);
+     assign offset_negative = fetch_compressed ? bpif.fetch.instruction.raw[12] : bpif.fetch.instruction.raw[31];
+ 
+     // fetch_target is the fetch PC plus the instruction's PC-relative offset,
+     // meaningful with fetch_branch. Bit 31, or bit 12 of a parcel, supplies
+     // the offset's sign.
+     generate
+-        if (PREDICTOR == "none") begin : sequential
++        if (PREDICTOR == "none" || LEARNED_TARGETS) begin : no_decoded_target
+             assign fetch_target = '0;
+         end
+         else if (C_EXTENSION) begin : format_targets
+@@ -142,7 +150,57 @@ module branch_pred (
+ 
+     logic static_taken;
+     assign static_taken = fetch_jump || offset_negative;
+-    if (DYNAMIC) begin : history
++    if (DYNAMIC && LEARNED_TARGETS) begin : learned_history
++        localparam int ENTRIES = 1 << BHT_INDEX_W;
++        wire [BHT_INDEX_W-1:0] lookup = bpif.fetch.pc[INDEX_LSB +: BHT_INDEX_W];
++        wire [BHT_INDEX_W-1:0] update = training.pc[INDEX_LSB +: BHT_INDEX_W];
++        logic [ENTRIES-1:0] tracked;
++        bht_path_t fetch_path;
++        bht_path_t update_path;
++        bht_path_t next_path;
++        logic train_direction;
++
++        // Jumps use their target on a hit. Keep the direction counters for
++        // conditional branches, and reset validity independently of the RAM.
++        assign bht = '0;
++        assign train_direction = training.enable && training.opcode == BTYPE;
++        assign predict_taken = tracked[lookup] ? fetch_path[BHT_COUNTER_BITS-1] : static_taken;
++        always_comb begin
++            next_path = update_path;
++            if (!tracked[update]) begin
++                next_path = resolve_taken ? TAKE_W : STAY_W;
++            end
++            else if (resolve_taken && update_path != TAKE_S) begin
++                next_path = update_path + 1'b1;
++            end
++            else if (!resolve_taken && update_path != STAY_S) begin
++                next_path = update_path - 1'b1;
++            end
++        end
++
++        always_ff @(posedge clk or negedge n_rst) begin
++            if (!n_rst) begin
++                tracked <= '0;
++            end
++            else if (train_direction) begin
++                tracked[update] <= 1'b1;
++            end
++        end
++
++        lut_ram #(
++            .WIDTH(BHT_COUNTER_BITS),
++            .ADDRESS_WIDTH(BHT_INDEX_W),
++            .READ_PORTS(2)
++        ) paths (
++            .clk(clk),
++            .write_enable(train_direction && n_rst),
++            .write_address(update),
++            .write_data(next_path),
++            .read_address({update, lookup}),
++            .read_data({update_path, fetch_path})
++        );
++    end
++    else if (DYNAMIC) begin : history
+         wire [BHT_INDEX_W-1:0] lookup = bpif.fetch.pc[BHT_INDEX_W+1:2];
+         wire [BHT_INDEX_W-1:0] update = training.pc[BHT_INDEX_W+1:2];
+         bht_path_t path;
+@@ -174,19 +232,21 @@ module branch_pred (
+ 
+     if (USE_BTB) begin : targets
+         localparam int ENTRIES = 1 << BTB_INDEX_W;
+-        wire [BTB_INDEX_W-1:0] lookup = bpif.fetch.pc[BTB_INDEX_W+1:2];
+-        wire [BTB_INDEX_W-1:0] update = training.pc[BTB_INDEX_W+1:2];
++        wire [BTB_INDEX_W-1:0] lookup = bpif.fetch.pc[INDEX_LSB +: BTB_INDEX_W];
++        wire [BTB_INDEX_W-1:0] update = training.pc[INDEX_LSB +: BTB_INDEX_W];
+         logic [ENTRIES-1:0] valid;
+         logic [31:PC_ZERO_BITS] stored_target;
+         logic tag_match;
++        logic train_target;
++        assign train_target = resolve_branch || (LEARNED_TARGETS && training.enable && training.opcode == JALR);
+ 
+-        // The target is PC-relative even on an untaken outcome. Invalid
+-        // entries select the decoded target, so payloads need no reset.
++        // Conditional branches train their targets even when untaken.
++        // The valid bit qualifies each stored target independently of RAM reset.
+         always_ff @(posedge clk or negedge n_rst) begin
+             if (!n_rst) begin
+                 valid <= '0;
+             end
+-            else if (resolve_branch) begin
++            else if (train_target) begin
+                 valid[update] <= 1'b1;
+             end
+         end
+@@ -196,29 +256,32 @@ module branch_pred (
+             .ADDRESS_WIDTH(BTB_INDEX_W)
+         ) target (
+             .clk(clk),
+-            .write_enable(resolve_branch),
++            .write_enable(train_target),
+             .write_address(update),
+             .write_data(training.target[31:PC_ZERO_BITS]),
+             .read_address(lookup),
+             .read_data(stored_target)
+         );
+ 
+-        if (BTB == "pc_tagged") begin : tags
+-            word_t stored_source; // PC of the branch that wrote the entry
++        if (LEARNED_TARGETS || BTB == "pc_tagged") begin : tags
++            // The learned index already checks the low PC bits above alignment.
++            // A word-indexed tag also checks the parcel bit.
++            localparam int TAG_LSB = LEARNED_TARGETS ? BTB_INDEX_W + INDEX_LSB : 0;
++            logic [31:TAG_LSB] stored_source;
+ 
+             lut_ram #(
+-                .WIDTH(32),
++                .WIDTH(32 - TAG_LSB),
+                 .ADDRESS_WIDTH(BTB_INDEX_W)
+             ) source (
+                 .clk(clk),
+-                .write_enable(resolve_branch),
++                .write_enable(train_target),
+                 .write_address(update),
+-                .write_data(training.pc),
++                .write_data(training.pc[31:TAG_LSB]),
+                 .read_address(lookup),
+                 .read_data(stored_source)
+             );
+ 
+-            assign tag_match = stored_source == bpif.fetch.pc;
++            assign tag_match = stored_source == bpif.fetch.pc[31:TAG_LSB];
+         end
+         else begin : untagged_targets
+             assign tag_match = 1'b1;
+@@ -231,7 +294,13 @@ module branch_pred (
+         assign saved_target = '0;
+     end
+ 
+-    assign bpif.prediction.action = fetch_branch && predict_taken ? BRANCH : CONTINUE;
++    if (LEARNED_TARGETS) begin : predict_hit
++        assign bpif.prediction.action = target_hit &&
++            (fetch_indirect || fetch_jump || (fetch_branch && predict_taken)) ? BRANCH : CONTINUE;
++    end
++    else begin : predict_decoded
++        assign bpif.prediction.action = fetch_branch && predict_taken ? BRANCH : CONTINUE;
++    end
+     assign bpif.prediction.target = target_hit ? saved_target : fetch_target;
+ endmodule
+ `endif // BRANCH_PRED
+diff --git a/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh b/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
+index 31a2f38..4c9ce19 100644
+--- a/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
++++ b/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
+@@ -6,12 +6,12 @@
+ 
+ // The datapath supplies the fetch PC and instruction. The predictor responds
+ // combinationally on every lookup. The caller decides when to consume the word.
+-// Assert feedback.enable only on the rising clk edge when a BTYPE or JAL
+-// instruction leaves EX. Each enabled table accepts one result per edge.
++// BTYPE, JAL and JALR feedback is meaningful when enable is high on the rising
++// clk edge when the instruction leaves EX. A table accepts one result per edge.
+ // Lookups see the update after the following edge. A predictor with both
+ // tables disabled ignores feedback.
+-// CONTINUE selects fall-through. Only BTYPE and JAL can select BRANCH.
+-// JALR always redirects in EX. With C, use the instruction's halfword PC
++// CONTINUE selects fall-through. BTYPE and JAL can select BRANCH, and JALR
++// can select it in learned mode. With C, use the instruction's halfword PC
+ // and place its first parcel in bits [15:0]. Report a compressed branch or
+ // jump using the opcode of its expansion. Asynchronous active-low n_rst
+ // discards buffered feedback and makes every table entry cold.
+diff --git a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+index bbd00af..a2aaddd 100644
+--- a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+@@ -220,6 +220,7 @@ package core_uarch_pkg;
+     localparam int BHT_COUNTER_BITS = `PRISM_CORE_BHT_COUNTER_BITS;
+     localparam string BTB = `PRISM_CORE_BTB;
+     localparam int BTB_INDEX_W = `PRISM_CORE_BTB_INDEX_W;
++    localparam bit LEARNED_TARGETS = PREDICTOR != "none" && BTB == "learned";
+ 
+     // Payload loads are separate from these occupancy actions: a late redirect
+     // invalidates one bit without gating or clearing the wide payload flops.
+diff --git a/source/core_tiles/base/rtl/pipeline/datapath.sv b/source/core_tiles/base/rtl/pipeline/datapath.sv
+index d6dd24f..b785f19 100644
+--- a/source/core_tiles/base/rtl/pipeline/datapath.sv
++++ b/source/core_tiles/base/rtl/pipeline/datapath.sv
+@@ -489,15 +489,18 @@ module datapath #(
+     assign bpif.fetch = '{pc: C_EXTENSION ? fetch_pc : icache.address,
+         instruction: fetch_instr};
+ 
+-    // EX trains the predictor when the branch advances. The predictor trains
+-    // JAL and BTYPE opcodes; a 16-bit jump or branch reports its expansion's.
++    // EX reports the resolved target as the instruction advances. A 16-bit
++    // jump or branch reports the opcode of its expansion.
+     always_comb begin : predictor_feedback
+         bpif.feedback = branch_feedback(idex_r, branch_target_ex, bctif.pcSRC,
+             ex_fire && idex_r.valid);
+-        if (C_EXTENSION && idex_r.control.branch.kind != CMP_NONE) begin
++        if (C_EXTENSION && idex_r.control.is_jalr) begin
++            bpif.feedback.opcode = JALR;
++        end
++        else if (C_EXTENSION && idex_r.control.branch.kind != CMP_NONE) begin
+             bpif.feedback.opcode = BTYPE;
+         end
+-        else if (C_EXTENSION && idex_r.control.branch.unconditional && !idex_r.control.is_jalr) begin
++        else if (C_EXTENSION && idex_r.control.branch.unconditional) begin
+             bpif.feedback.opcode = JAL;
+         end
+     end
+@@ -550,24 +553,17 @@ module datapath #(
+     assign branch_target_ex = idex_r.control.is_jalr
+         ? {jalr_sum[31:1], 1'b0} : idex_r.branch.target;
+ 
+-    // The predictor predicts BTYPE/JAL. JALR always recovers in EX using its
+-    // forwarded base+immediate target, with bit 0 cleared by the JALR rule.
++    logic jalr_mispredict;
++    // JALR checks the forwarded base+immediate target in EX. Its prediction
++    // must match both the taken direction and the target with bit 0 cleared.
++    assign jalr_mispredict = !LEARNED_TARGETS ||
++        idex_r.instruction.prediction.action != BRANCH ||
++        idex_r.instruction.prediction.target != branch_target_ex;
++
+     // A packet that arrives with a fault never redirects: its trap in MEM
+     // discards whatever was fetched behind it.
+     assign branch_mispredict = idex_r.valid && !idex_r.exception.valid &&
+-        (idex_r.control.is_jalr ||
+-        bctif.prediction_wrong);
+-`ifndef SYNTHESIS
+-
+-    // Unconditional JALR recovery relies on a sequential fetch prediction.
+-    // A predictor that supplies JALR targets must also compare resolved targets.
+-    always @(posedge clk) if (n_rst && idex_r.valid && idex_r.control.is_jalr) begin
+-        assert (idex_r.instruction.prediction.action == CONTINUE)
+-        else begin
+-            $fatal(1, "JALR prediction requires target-aware redirect detection");
+-        end
+-    end
+-`endif
++        (idex_r.control.is_jalr ? jalr_mispredict : bctif.prediction_wrong);
+     word_t completed_load;
+     logic selected_load_unsigned;
+     assign dcache.size = exmem_r.control.memory.size;
+diff --git a/source/core_tiles/base/tb/units/branch_pred_tb.sv b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+index 1a620ce..086d3fb 100644
+--- a/source/core_tiles/base/tb/units/branch_pred_tb.sv
++++ b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+@@ -12,6 +12,8 @@
+ // enabled on consecutive edges trains every record, including two at one
+ // index. With C, feedback at each upper-parcel PC trains the entry that a
+ // lookup at that PC reads, and trained c.j/c.beqz targets keep bit 1.
++// Learned mode checks cold and trained JALR targets, full tag matching,
++// separate entries for each parcel and opcode qualification on a hit.
+ // Run: make sim source/core_tiles/base/core.toml BENCH=branch_pred_tb.sv
+ module branch_pred_tb;
+     import riscv_pkg::*;
+@@ -354,6 +356,8 @@ module branch_pred_tb;
+ 
+     endtask
+ 
++    `include "branch_pred_tb_learned.svh"
++
+     initial begin
+         requests = '0;
+         feedback = '0;
+@@ -361,7 +365,12 @@ module branch_pred_tb;
+             @(negedge clk);
+         end
+         n_rst = 1;
+-        check_configuration();
++        if (LEARNED_TARGETS) begin
++            check_learned_targets();
++        end
++        else begin
++            check_configuration();
++        end
+         if (PREDICTOR == "bimodal" && BTB == "untagged" &&
+             BHT_COUNTER_BITS == 2 && BHT_INDEX_W == 4 && BTB_INDEX_W == 4) begin
+             check_default_tables();
+diff --git a/source/core_tiles/base/tb/units/branch_pred_tb_learned.svh b/source/core_tiles/base/tb/units/branch_pred_tb_learned.svh
+new file mode 100644
+index 0000000..5d2fe80
+--- /dev/null
++++ b/source/core_tiles/base/tb/units/branch_pred_tb_learned.svh
+@@ -0,0 +1,36 @@
++// A tagged target is required even for a backward branch or a direct jump.
++task automatic check_learned_targets();
++    localparam word_t PARCEL_STRIDE = word_t'(ENTRIES << PC_ZERO_BITS);
++    localparam word_t JUMP_REGISTER = 32'h00008067; // jalr x0,0(ra)
++    localparam word_t JUMP_REGISTER_COMPRESSED = 32'hffff8082; // c.jr ra
++
++    expect_prediction(0, conditional_branch(-16), CONTINUE, 0);
++    expect_prediction(0, jump(8), CONTINUE, 0);
++    expect_prediction(0, JUMP_REGISTER, CONTINUE, 0);
++    train(0, 32'h1000, BRANCH, JALR);
++    expect_prediction(0, JUMP_REGISTER, BRANCH, 32'h1000);
++    expect_prediction(PARCEL_STRIDE, JUMP_REGISTER, CONTINUE, 0);
++    expect_prediction(0, 32'h00000013, CONTINUE, 0); // addi x0,x0,0
++    train(0, 32'h2000, BRANCH, JALR);
++    expect_prediction(0, JUMP_REGISTER, BRANCH, 32'h2000);
++    if (C_EXTENSION) begin
++        expect_prediction(2, JUMP_REGISTER_COMPRESSED, CONTINUE, 0);
++        train(2, 32'h3002, BRANCH, JALR);
++        expect_prediction(2, JUMP_REGISTER_COMPRESSED, BRANCH, 32'h3002);
++        expect_prediction(0, JUMP_REGISTER, BRANCH, 32'h2000);
++        expect_prediction(2, 32'hffff9002, CONTINUE, 0); // c.ebreak
++    end
++
++    train(0, 32'h1000, BRANCH, JAL);
++    expect_prediction(0, jump(8), BRANCH, 32'h1000);
++    if (PREDICTOR == "bimodal") begin
++        train(0, 32'h2000, BRANCH);
++        expect_prediction(0, conditional_branch(16), BRANCH, 32'h2000);
++        train(0, 32'h2000, CONTINUE);
++        expect_prediction(0, conditional_branch(-16), CONTINUE, 0);
++    end
++
++    reset_tables();
++    expect_prediction(0, JUMP_REGISTER, CONTINUE, 0);
++    expect_prediction(0, conditional_branch(-16), CONTINUE, 0);
++endtask
+diff --git a/source/platform/nexys_video/README.md b/source/platform/nexys_video/README.md
+index 68d126b..dd06189 100644
+--- a/source/platform/nexys_video/README.md
++++ b/source/platform/nexys_video/README.md
+@@ -22,11 +22,11 @@ internal pulls off so bus rise time is determined by the fitted network.
+ 
+ ## SPI and QSPI return timing
+ 
+-The SPI RTL samples MISO/DQ on a 100-MHz peripheral edge that raises its SCK
++The SPI RTL samples MISO/DQ on the peripheral clock edge that raises its SCK
+ register. Its preceding falling SCK transition launches the peer's next bit.
+-DIVIDER D separates these edges by D × 10 ns. The physical rising SCK transition
+-occurs after the internal sample edge; the peer must provide the first bit before
+-that internal edge and meet CS setup/hold separately.
++DIVIDER D separates these edges by D peripheral clock periods. The physical
++rising SCK transition follows the internal sample edge. The peer must provide
++the first bit before that edge and meet CS setup and hold separately.
+ 
+ `board.spi."<soc>.<peripheral>"` requires a physically driven SCK and returning
+ MISO or DQ pins. `min_divider` is a lower bound on firmware DIVIDER throughout
+@@ -38,20 +38,21 @@ SCK uses an always-driven OBUF and parks low during peripheral reset. This keeps
+ the forwarded clock's propagation on the data path; a reset-controlled tristate
+ would add a second clock path through its release control.
+ 
+-The constraints derive an SCK clock at the output pad from CLK_100MHZ with
+-divide-by 2 × min_divider. Its clock path includes FPGA SCK propagation. Input
++The constraints derive an SCK clock at the output pad by dividing the
++peripheral clock by 2 × min_divider. Its clock path includes FPGA SCK propagation. Input
+ delays reference its falling edge, following
+ [AMD UG903](https://docs.amd.com/r/2025.2-English/ug903-vivado-using-constraints/Use-of-set_input_delay-Command-Options).
+-The receiving registers use CLK_100MHZ. Setup multicycle D and hold multicycle
+-D−1 move capture to the minimum enabled sample edge and restore the conservative
+-same-launch hold edge. D=1 uses ordinary single-cycle checks and permits 50-MHz
+-SCK only when routed timing passes for the specified external delay.
+-
+-Returned data connects directly to the SPI capture logic, preserving the
+-peripheral's sample edge without a level-synchronizer delay. These input paths
+-remain timed; unrelated asynchronous inputs retain their false paths. A passing
+-bitstream checks the declared external budget. Verify the attached device against
+-that budget. Firmware must also supply first-bit setup and bus turnaround time.
++The receiving registers use the peripheral clock. The setup multicycle D and
++hold multicycle D−1 move capture to the minimum enabled sample edge and restore the conservative
++same-launch hold edge. D=1 uses ordinary single-cycle checks and permits SCK
++at half the peripheral clock rate when routed timing passes for the specified
++external delay.
++
++Input registers capture the returned data before lane selection and shifting.
++The SPI controller uses the sample from the peripheral edge that raises SCK.
++The timing constraints cover these input paths with the declared external
++delay. Verify the attached device against that budget. Firmware must also
++supply first-bit setup and bus turnaround time.
+ 
+ ## Analog input
+ 
+diff --git a/source/soc/buses/mmio_registered.toml b/source/soc/buses/mmio_registered.toml
+new file mode 100644
+index 0000000..04f801f
+--- /dev/null
++++ b/source/soc/buses/mmio_registered.toml
+@@ -0,0 +1,10 @@
++extends = "mmio.toml"
++name = "mmio_decode_registered"
++files = ["rtl/mmio_decode_bus.sv", "rtl/registered_mmio_decode_bus.sv"]
++
++[entrypoints.bus]
++top = "registered_mmio_decode_bus"
++files = ["rtl/mmio_decode_bus.sv", "rtl/registered_mmio_decode_bus.sv"]
++
++[covered_by]
++registered_mmio_decode_bus = "mmio_decode_bus_tb"
+diff --git a/source/soc/buses/rtl/mmio_decode_bus.sv b/source/soc/buses/rtl/mmio_decode_bus.sv
+index ed63420..d40d3d6 100644
+--- a/source/soc/buses/rtl/mmio_decode_bus.sv
++++ b/source/soc/buses/rtl/mmio_decode_bus.sv
+@@ -4,18 +4,21 @@
+ // BASES/SIZES give disjoint byte extents; zero size disables a slot and
+ // ENABLE_INTERNAL=0 disables all slots. The selected 32-bit half chooses the
+ // window; devices receive the original fields and validate lane masks.
++// REGISTER_ROUTE adds one capture edge for the selected window before
++// asserting the target's valid. The host holds the fields through the reply.
+ // Device completion captures ready/error/data on bus.clk; the host consumes
+ // that registered response on the following edge. Suppressing device valid
+ // during the reply makes each register operation occur once. All ports share
+ // bus.clk and asynchronous active-low bus.n_rst. With ENABLE_EXTERNAL=0,
+-// unmapped requests capture an error response on their first edge.
++// an unmapped request captures an error when its route becomes active.
+ module mmio_decode_bus #(
+     parameter int NUM_DEVICES = 0,
+     localparam int PORTS = NUM_DEVICES > 0 ? NUM_DEVICES : 1,
+     parameter logic [PORTS-1:0][31:0] BASES = '0,
+     parameter logic [PORTS-1:0][31:0] SIZES = '0,
+     parameter bit ENABLE_INTERNAL = 1,
+-    parameter bit ENABLE_EXTERNAL = 0
++    parameter bit ENABLE_EXTERNAL = 0,
++    parameter bit REGISTER_ROUTE = 0
+ ) (
+     mmio_if.device bus,
+     mmio_if.host downstream[PORTS],
+@@ -28,7 +31,11 @@ module mmio_decode_bus #(
+     logic selected_error;
+     logic [63:0] selected_data;
+     logic [32:0] decode_address;
++    logic [PORTS-1:0] decoded;
+     logic [PORTS-1:0] selected;
++    logic route_valid;
++    logic request_active;
++    logic external_selected;
+     logic [PORTS-1:0] device_ready;
+     logic [PORTS-1:0] device_error;
+     logic [63:0] device_read_data[PORTS];
+@@ -37,13 +44,37 @@ module mmio_decode_bus #(
+     // mask. The selected device receives the original fields and checks them.
+     assign decode_address = {1'b0, bus.address[31:3], 3'b0} +
+         ((|bus.byte_enable[7:4]) ? 33'd4 : 33'd0);
++    assign request_active = bus.valid && route_valid && !response_valid;
++
++    if (REGISTER_ROUTE) begin : registered_route
++        // The registered selection stays with its request until the host
++        // takes the reply. Payload fields remain on the held host port.
++        always_ff @(posedge bus.clk or negedge bus.n_rst) begin
++            if (!bus.n_rst) begin
++                route_valid <= 1'b0;
++                selected <= '0;
++            end
++            else if (response_valid) begin
++                route_valid <= 1'b0;
++            end
++            else if (bus.valid && !route_valid) begin
++                route_valid <= 1'b1;
++                selected <= decoded;
++            end
++        end
++    end
++    else begin : immediate_route
++        assign route_valid = 1'b1;
++        assign selected = decoded;
++    end
++
+     for (genvar device = 0; device < PORTS; device++) begin : devices
+-        assign selected[device] = ENABLE_INTERNAL && device < NUM_DEVICES &&
++        assign decoded[device] = ENABLE_INTERNAL && device < NUM_DEVICES &&
+             SIZES[device] != 0 && decode_address >= {1'b0, BASES[device]} &&
+             decode_address < ({1'b0, BASES[device]} + {1'b0, SIZES[device]});
+         assign downstream[device].clk = bus.clk;
+         assign downstream[device].n_rst = bus.n_rst;
+-        assign downstream[device].valid = bus.valid && !response_valid && selected[device];
++        assign downstream[device].valid = request_active && selected[device];
+         assign downstream[device].write = bus.write;
+         assign downstream[device].address = bus.address;
+         assign downstream[device].write_data = bus.write_data;
+@@ -54,32 +85,27 @@ module mmio_decode_bus #(
+     end
+ 
+     // Internal windows win over the optional external fallback.
++    assign external_selected = ENABLE_EXTERNAL && !(|selected);
+     assign external_bus.clk = bus.clk;
+     assign external_bus.n_rst = bus.n_rst;
+-    assign external_bus.valid = bus.valid && !response_valid && ENABLE_EXTERNAL && !(|selected);
++    assign external_bus.valid = request_active && external_selected;
+     assign external_bus.write = bus.write;
+     assign external_bus.address = bus.address;
+     assign external_bus.write_data = bus.write_data;
+     assign external_bus.byte_enable = bus.byte_enable;
+ 
+-    // Only the capture side sees live decode and device response fields.
++    // Disjoint windows let the selected responses combine in parallel.
++    // A local hole completes with an error and zero data.
+     always_comb begin
+-        selected_ready = 1'b1;
+-        selected_error = 1'b1;
+-        selected_data = '0;
+-        if (|selected) begin
+-            for (int device = 0; device < PORTS; device++) begin
+-                if (selected[device]) begin
+-                    selected_ready = device_ready[device];
+-                    selected_error = device_error[device];
+-                    selected_data = device_read_data[device];
+-                end
+-            end
+-        end
+-        else if (ENABLE_EXTERNAL) begin
+-            selected_ready = external_bus.ready;
+-            selected_error = external_bus.error;
+-            selected_data = external_bus.read_data;
++        selected_ready = (!(|selected) && !ENABLE_EXTERNAL) ||
++            (external_selected && external_bus.ready);
++        selected_error = (!(|selected) && !ENABLE_EXTERNAL) ||
++            (external_selected && external_bus.error);
++        selected_data = {64{external_selected}} & external_bus.read_data;
++        for (int device = 0; device < PORTS; device++) begin
++            selected_ready |= selected[device] && device_ready[device];
++            selected_error |= selected[device] && device_error[device];
++            selected_data |= {64{selected[device]}} & device_read_data[device];
+         end
+     end
+ 
+@@ -96,7 +122,7 @@ module mmio_decode_bus #(
+         else if (response_valid) begin
+             response_valid <= 1'b0;
+         end
+-        else if (bus.valid && selected_ready) begin
++        else if (request_active && selected_ready) begin
+             response_valid <= 1'b1;
+             response_error <= selected_error;
+             response_data <= selected_data;
+diff --git a/source/soc/buses/rtl/registered_mmio_decode_bus.sv b/source/soc/buses/rtl/registered_mmio_decode_bus.sv
+new file mode 100644
+index 0000000..ee26e51
+--- /dev/null
++++ b/source/soc/buses/rtl/registered_mmio_decode_bus.sv
+@@ -0,0 +1,28 @@
++`include "mmio_if.vh"
++
++// SoC bus entry point that selects mmio_decode_bus's registered route.
++module registered_mmio_decode_bus #(
++    parameter int NUM_DEVICES = 0,
++    localparam int PORTS = NUM_DEVICES > 0 ? NUM_DEVICES : 1,
++    parameter logic [PORTS-1:0][31:0] BASES = '0,
++    parameter logic [PORTS-1:0][31:0] SIZES = '0,
++    parameter bit ENABLE_INTERNAL = 1,
++    parameter bit ENABLE_EXTERNAL = 0
++) (
++    mmio_if.device bus,
++    mmio_if.host downstream[PORTS],
++    mmio_if.host external_bus
++);
++    mmio_decode_bus #(
++        .NUM_DEVICES(NUM_DEVICES),
++        .BASES(BASES),
++        .SIZES(SIZES),
++        .ENABLE_INTERNAL(ENABLE_INTERNAL),
++        .ENABLE_EXTERNAL(ENABLE_EXTERNAL),
++        .REGISTER_ROUTE(1'b1)
++    ) decoder (
++        .bus(bus),
++        .downstream(downstream),
++        .external_bus(external_bus)
++    );
++endmodule
+diff --git a/source/soc/buses/tb/mmio_decode_bus_tb.sv b/source/soc/buses/tb/mmio_decode_bus_tb.sv
+index 34031f3..3ad3945 100644
+--- a/source/soc/buses/tb/mmio_decode_bus_tb.sv
++++ b/source/soc/buses/tb/mmio_decode_bus_tb.sv
+@@ -4,8 +4,11 @@
+ // Decoder cases use a scripted device, a device whose extent covers one half of
+ // each of two beats, a 12-byte device followed by a four-byte hole, a 2 GiB
+ // device and external fallback on a 100 MHz clock.
+-// Trial 0 rejects holes; trial 1 forwards them to a delayed external target.
+-// Both check delayed acceptance, registered data/errors held after the
++// Trial 0 uses an immediate route and rejects holes.
++// Trial 1 uses an immediate route and forwards holes to a delayed target.
++// Trial 2 registers the route and rejects holes.
++// Trial 3 registers the route and forwards holes to a delayed target.
++// The trials check delayed acceptance, registered data/errors held after the
+ // device's live data changes, adjacent commands, beat-half window selection
+ // and exactly-once writes. Every forwarded request must match the host's on
+ // every edge, including seeded beats that stall for up to 20 edges. A reset
+@@ -14,8 +17,8 @@
+ // Cases: routing across parameter trials.
+ // Run: make sim source/soc/buses/mmio.toml BENCH=mmio_decode_bus_tb
+ module mmio_decode_bus_tb;
+-    wire [1:0] done;
+-    for (genvar trial = 0; trial < 2; trial++) begin : cases
++    wire [3:0] done;
++    for (genvar trial = 0; trial < 4; trial++) begin : cases
+         `include "mmio_decode_bus_tb_routing.svh"
+     end
+     initial begin
+diff --git a/source/soc/buses/tb/mmio_decode_bus_tb_routing.svh b/source/soc/buses/tb/mmio_decode_bus_tb_routing.svh
+index 979de91..f4114ee 100644
+--- a/source/soc/buses/tb/mmio_decode_bus_tb_routing.svh
++++ b/source/soc/buses/tb/mmio_decode_bus_tb_routing.svh
+@@ -1,5 +1,6 @@
+-// Two decoder fixtures drive device hits and holes with external routing enabled or
+-// disabled. Check delayed responses, captured errors and exactly-once writes.
++// Decoder fixtures drive device hits and holes with immediate or registered
++// selection, with external routing enabled or disabled. Check delayed
++// responses, captured errors and exactly-once writes.
+ // Device 0 and the external target invert their read_data once valid falls, so
+ // the reply must carry the data captured at completion. The external target
+ // waits wait_edges like device 0, so a forwarded hole replies only after it.
+@@ -22,6 +23,9 @@
+         logic clk = 0;
+         logic n_rst = 0;
+         logic case_done = 0;
++        localparam bit EXTERNAL = trial % 2 != 0;
++        localparam bit REGISTERED = trial >= 2;
++        localparam int ROUTE_EDGES = int'(REGISTERED);
+         mmio_if bus();
+         mmio_if devices[4]();
+         mmio_if external_bus();
+@@ -43,7 +47,7 @@
+         assign cases[trial].bus.n_rst = n_rst;
+         mmio_decode_bus #(.NUM_DEVICES(4), .BASES({32'h40000000, 32'h1200, 32'h1104, 32'h1000}),
+             .SIZES({32'h80000000, 32'd12, 32'd8, 32'd8}),
+-            .ENABLE_EXTERNAL(trial == 1)) DUT(bus, devices, external_bus);
++            .ENABLE_EXTERNAL(EXTERNAL), .REGISTER_ROUTE(REGISTERED)) DUT(bus, devices, external_bus);
+         assign devices[0].ready = age >= wait_edges;
+         assign devices[0].error = devices[0].byte_enable == 0;
+         assign devices[0].read_data = {devices[0].address, devices[0].address ^ 32'h87654321} ^
+@@ -171,7 +175,8 @@
+                 edges++;
+             end
+             while (!cases[trial].bus.ready);
+-            assert (edges == delay_edges + 2 && cases[trial].bus.error == bad && (bad || cases[trial].bus.read_data == expected))
++            assert (edges == delay_edges + ROUTE_EDGES + 2 &&
++                cases[trial].bus.error == bad && (bad || cases[trial].bus.read_data == expected))
+             else begin
+                 $fatal(1, "Decoder latency/data trial=%0d edges=%0d address=%h", trial, edges, address);
+             end
+@@ -207,19 +212,19 @@
+             transfer('h1000, 1, 'hf0, 3, 0, 64'h0000100087655321);
+             transfer('h1000, 0, 'h0f, 0, 0, 64'h0000100087655321);
+             transfer('h1000, 1, 0, 0, 1, 0);
+-            transfer('h2000, 1, 'h0f, 0, trial == 0, 64'hfedcba9876543210);
+-            // Trial 1's external target holds this read two edges; trial 0
+-            // rejects the hole on its first edge.
+-            transfer('h2000, 0, 'h0f, trial == 1 ? 2 : 0, trial == 0, 64'hfedcba9876543210);
++            transfer('h2000, 1, 'h0f, 0, !EXTERNAL, 64'hfedcba9876543210);
++            // An external target can delay acceptance. A local hole replies
++            // as soon as its route is active.
++            transfer('h2000, 0, 'h0f, EXTERNAL ? 2 : 0, !EXTERNAL, 64'hfedcba9876543210);
+             // The upper half of beat 0x1100 and the lower half of beat 0x1108
+             // are device 1; the other halves of those beats are holes.
+             transfer('h1100, 0, 'hf0, 0, 0, 64'h0f0f1e0f00001100);
+-            transfer('h1100, 0, 'h0f, 0, trial == 0, 64'hfedcba9876543210);
++            transfer('h1100, 0, 'h0f, 0, !EXTERNAL, 64'hfedcba9876543210);
+             transfer('h1108, 0, 'h0f, 0, 0, 64'h0f0f1e0700001108);
+-            transfer('h1108, 0, 'hf0, 0, trial == 0, 64'hfedcba9876543210);
++            transfer('h1108, 0, 'hf0, 0, !EXTERNAL, 64'hfedcba9876543210);
+             cases[trial].bus.valid = 0;
+             @(negedge clk);
+-            assert (writes == 2 && external_writes == trial)
++            assert (writes == 2 && external_writes == int'(EXTERNAL))
+             else begin
+                 $fatal(1, "Device writes commit more than once: %0d/%0d", writes, external_writes);
+             end
+@@ -228,16 +233,16 @@
+             transfer('h1200, 0, 'h0f, 0, 0, 64'h3333213300001200);
+             transfer('h1200, 1, 'hf0, 0, 0, 64'h3333213300001200);
+             transfer('h1208, 1, 'h0f, 0, 0, 64'h3333213b00001208);
+-            transfer('h1208, 0, 'hf0, 0, trial == 0, 64'hfedcba9876543210);
+-            transfer('h1208, 1, 'hf0, 0, trial == 0, 64'hfedcba9876543210);
++            transfer('h1208, 0, 'hf0, 0, !EXTERNAL, 64'hfedcba9876543210);
++            transfer('h1208, 1, 'hf0, 0, !EXTERNAL, 64'hfedcba9876543210);
+             cases[trial].bus.valid = 0;
+             @(negedge clk);
+-            assert (window_writes == 2 && external_writes == 2 * trial)
++            assert (window_writes == 2 && external_writes == 2 * int'(EXTERNAL))
+             else begin
+                 $fatal(1, "Hole after the 12-byte window reached device 2: %0d/%0d", window_writes, external_writes);
+             end
+             // Device 3 takes addresses whose top bits are 01 or 10. Holes take 11, or
+-            // 00 with bit 29 set, above every other window. Device 3 and trial 1's
++            // 00 with bit 29 set, above every other window. Device 3 and the
+             // external target each see both values of every address bit.
+             wide_expected = wide_accepts;
+             external_expected = external_accepts;
+@@ -257,7 +262,7 @@
+                 if (!wide && !choice[32]) begin
+                     address[29] = 1'b1;
+                 end
+-                failing = wide || trial == 1 ? choice[33] : 1'b1;
++                failing = wide || EXTERNAL ? choice[33] : 1'b1;
+                 mask = choice[42:35];
+                 // Beats alternate between the targets in pairs, so each target
+                 // receives an empty mask and then a full one.
+@@ -268,11 +273,11 @@
+                     mask = 8'hff;
+                 end
+                 transfer(address, choice[34], mask,
+-                    wide || trial == 1 ? waits[beat % 5] : 0, failing, value, data);
++                    wide || EXTERNAL ? waits[beat % 5] : 0, failing, value, data);
+                 if (wide) begin
+                     wide_expected++;
+                 end
+-                else if (trial == 1) begin
++                else if (EXTERNAL) begin
+                     external_expected++;
+                 end
+             end
+@@ -303,7 +308,9 @@
+             cases[trial].bus.address = 'h1000;
+             cases[trial].bus.valid = 1;
+             cases[trial].bus.write = 0;
+-            @(posedge clk);
++            repeat (ROUTE_EDGES + 1) begin
++                @(posedge clk);
++            end
+             #1;
+             assert (cases[trial].bus.ready)
+             else begin
+@@ -319,6 +326,27 @@
+             @(negedge clk);
+             n_rst = 1;
+ 
++            if (REGISTERED) begin
++                // Reset after route capture and before the target's write edge.
++                cases[trial].bus.valid = 1;
++                cases[trial].bus.write = 1;
++                @(posedge clk);
++                #1;
++                assert (cases[trial].devices[0].valid && !cases[trial].bus.ready)
++                else begin
++                    $fatal(1, "Registered route did not expose the selected device");
++                end
++                n_rst = 0;
++                #1;
++                assert (!cases[trial].devices[0].valid && !cases[trial].bus.ready)
++                else begin
++                    $fatal(1, "Reset preserved a selected device or response");
++                end
++                cases[trial].bus.valid = 0;
++                @(negedge clk);
++                n_rst = 1;
++            end
++
+             // Device 0 is ready, so only the next clock edge may capture this request.
+             // The host drops valid just after reset interrupts it.
+             @(posedge clk);
+diff --git a/source/soc/peripherals/spi/rtl/spi.sv b/source/soc/peripherals/spi/rtl/spi.sv
+index 2f3aa0a..dc1b340 100644
+--- a/source/soc/peripherals/spi/rtl/spi.sv
++++ b/source/soc/peripherals/spi/rtl/spi.sv
+@@ -107,6 +107,7 @@ module spi (
+     logic [31:0] counter; // countdown to the next SCK transition
+     logic [9:0] transmit; // left-aligned frame shifted onto MOSI
+     logic [9:0] receive; // MISO shift register
++    logic [9:0] receive_shifted; // incorporates the pending sample
+     logic [9:0] received; // completed frame returned through DATA
+     logic [9:0] payload; // enabled DATA payload at frame start
+     logic [3:0] frame_bits; // CONFIG.FRAME_BITS for the next frame
+@@ -130,11 +131,28 @@ module spi (
+     logic [15:0] cycles_left; // falling SCK transitions remaining
+     logic [31:0] segment_transmit;
+     logic [31:0] segment_receive;
++    logic [31:0] segment_receive_shifted; // incorporates the pending bit or nibble
+     logic [5:0] segment_bits; // START alignment in payload bits; dummy ignores it
+     logic segment_length_valid;
+     logic segment_start;
+     logic segment_write;
+     logic operation_error;
++    logic sample_edge; // bus.clk edge that raises SCK
++    logic frame_sample_pending;
++    logic segment_sample_pending;
++    (* IOB = "TRUE" *) logic sampled_miso;
++    (* IOB = "TRUE" *) logic [3:0] sampled_dq;
++
++    // Capture the pins before the lane-select and shift logic. The pending
++    // flags identify samples from rising SCK edges, and reset clears both.
++    always_ff @(posedge bus.clk) begin
++        sampled_miso <= miso;
++        sampled_dq <= qspi_dq_in;
++    end
++    assign sample_edge = busy && counter == 0 && !sck;
++    assign receive_shifted = {receive[8:0], sampled_miso};
++    assign segment_receive_shifted = active_quad ? {segment_receive[27:0], sampled_dq}
++        : {segment_receive[30:0], sampled_dq[1]};
+ 
+     // Byte enables choose offset +4 within an aligned beat. The decoder
+     // bounds the full address; these low six bits select a register.
+@@ -284,6 +302,8 @@ module spi (
+             cycles_left <= 0;
+             segment_transmit <= 0;
+             segment_receive <= 0;
++            frame_sample_pending <= 1'b0;
++            segment_sample_pending <= 1'b0;
+         end
+         else begin
+             // W1C runs before the engine so either completion wins on this edge.
+@@ -294,9 +314,20 @@ module spi (
+                 segment_done <= 0;
+             end
+ 
+-            // BUSY runs one engine. Old SCK=0 selects sampling; old SCK=1
+-            // selects advance/completion. Each reload uses the current divider,
++            frame_sample_pending <= sample_edge && !segment_active;
++            segment_sample_pending <= sample_edge && segment_active && active_direction == SEGMENT_RX;
++            if (frame_sample_pending) begin
++                receive <= receive_shifted;
++            end
++            if (segment_sample_pending) begin
++                segment_receive <= segment_receive_shifted;
++            end
++
++            // BUSY runs one engine. A falling edge advances transmit data
++            // or completes the transfer. Each reload uses the current divider,
+             // before any register write accepted on this same bus.clk edge.
++            // DIVIDER=1 makes the final falling edge also consume the final
++            // input sample, so completion selects the shifted value directly.
+             if (busy) begin
+                 if (counter != 0) begin
+                     counter <= counter - 1'b1;
+@@ -304,44 +335,31 @@ module spi (
+                 else begin
+                     counter <= divider - 1'b1;
+                     sck <= !sck;
+-                    if (segment_active) begin
+-                        if (!sck) begin
+-                            if (active_direction == SEGMENT_RX) begin
+-                                if (active_quad) begin
+-                                    segment_receive <= {segment_receive[27:0], qspi_dq_in};
+-                                end
+-                                else begin
+-                                    segment_receive <= {segment_receive[30:0], qspi_dq_in[1]};
+-                                end
++                    if (sck) begin
++                        if (segment_active) begin
++                            if (cycles_left == 1) begin
++                                busy <= 0;
++                                sck <= 0;
++                                segment_active <= 0;
++                                segment_rx <= segment_sample_pending ? segment_receive_shifted : segment_receive;
++                                segment_done <= 1;
++                            end
++                            else begin
++                                cycles_left <= cycles_left - 1'b1;
++                                segment_transmit <= segment_transmit << (active_quad ? 3'd4 : 3'd1);
+                             end
+                         end
+-                        // The preceding rising transition has already captured
+-                        // the final bit/nibble before this falling completion.
+-                        else if (cycles_left == 1) begin
++                        else if (bits_left == 1) begin
+                             busy <= 0;
+                             sck <= 0;
+-                            segment_active <= 0;
+-                            segment_rx <= segment_receive;
+-                            segment_done <= 1;
++                            received <= frame_sample_pending ? receive_shifted : receive;
++                            rx_valid <= 1;
+                         end
+                         else begin
+-                            cycles_left <= cycles_left - 1'b1;
+-                            segment_transmit <= segment_transmit << (active_quad ? 3'd4 : 3'd1);
++                            bits_left <= bits_left - 1'b1;
++                            transmit <= transmit << 1;
+                         end
+                     end
+-                    else if (!sck) begin
+-                        receive <= {receive[8:0], miso};
+-                    end
+-                    else if (bits_left == 1) begin
+-                        busy <= 0;
+-                        sck <= 0;
+-                        received <= receive;
+-                        rx_valid <= 1;
+-                    end
+-                    else begin
+-                        bits_left <= bits_left - 1;
+-                        transmit <= transmit << 1;
+-                    end
+                 end
+             end
+ 
+diff --git a/testbench/soc/system_tb_address.svh b/testbench/soc/system_tb_address.svh
+index a305129..089f478 100644
+--- a/testbench/soc/system_tb_address.svh
++++ b/testbench/soc/system_tb_address.svh
+@@ -86,28 +86,36 @@
+ 
+             task automatic rejected(input word_t address,
+                 input bit writing);
+-                int expected_edges;
+-                // Decoder errors traverse the saved MMIO reply; storage/address
+-                // errors complete at the router's own response edge.
+-                expected_edges = address >= MMIO_BASE && address <= MMIO_LAST ? 3 : 2;
++                bit mmio_access;
++                bit completed;
++                // MMIO decoders can register the route before capturing the
++                // reply. Storage errors complete at the router's response edge.
++                mmio_access = address >= MMIO_BASE && address <= MMIO_LAST;
++                completed = 0;
+                 @(negedge clk);
+                 system_tb.directed.bus_address.test_port.address = address & 32'hffff_fff8;
+                 system_tb.directed.bus_address.test_port.byte_enable = test_word_lanes(address);
+                 system_tb.directed.bus_address.test_port.operation = writing ? MEMORY_WRITE : MEMORY_READ;
+                 system_tb.directed.bus_address.test_port.valid = 1'b1;
+                 system_tb.directed.bus_address.test_port.write_data = 64'hdead_beef_dead_beef;
+-                for (int edge_index = 1; edge_index < expected_edges; edge_index++) begin
++                for (int edge_index = 1; edge_index <= 20; edge_index++) begin
+                     @(posedge clk);
+-                    assert (!system_tb.directed.bus_address.test_port.complete)
++                    assert (!system_tb.directed.bus_address.DUT.physical_ramif.valid)
+                     else begin
+-                        $fatal(1, "Error completes before its response edge: %08x", address);
++                        $fatal(1, "Rejected address issued a RAM request: %08x", address);
++                    end
++                    if (system_tb.directed.bus_address.test_port.complete) begin
++                        assert (system_tb.directed.bus_address.test_port.error && (mmio_access || edge_index == 2))
++                        else begin
++                            $fatal(1, "Invalid error response at %08x after %0d edges", address, edge_index);
++                        end
++                        completed = 1;
++                        break;
+                     end
+                 end
+-                @(posedge clk);
+-                assert (system_tb.directed.bus_address.test_port.complete && system_tb.directed.bus_address.test_port.error &&
+-                    !system_tb.directed.bus_address.DUT.physical_ramif.valid)
++                assert (completed)
+                 else begin
+-                    $fatal(1, "Invalid address reaches memory or misses registered error: %08x", address);
++                    $fatal(1, "Rejected address did not return an error: %08x", address);
+                 end
+                 @(negedge clk);
+                 system_tb.directed.bus_address.test_port.valid = 1'b0;
+@@ -182,8 +190,8 @@
+                         // a timer compare register the bench can write and read back.
+                         case (PERIPHERAL_ABIS[device])
+                             "prism_timer_registers_v1": begin
+-                                transaction(base + 8, 1, 32'h1234_5678, 3);
+-                                transaction(base + 8, 0, 32'h1234_5678, 3);
++                                transaction(base + 8, 1, 32'h1234_5678);
++                                transaction(base + 8, 0, 32'h1234_5678);
+                             end
+ 
+                             "prism_irq_registers_v1": begin

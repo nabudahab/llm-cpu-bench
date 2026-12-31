@@ -1,0 +1,4 @@
+name = "phoenix_spark_sh_tile"
+core = "core_spark_sh.toml"
+instruction_cache = "icache_ooo/component.toml"
+data_cache = "dcache_ooo/component.toml"

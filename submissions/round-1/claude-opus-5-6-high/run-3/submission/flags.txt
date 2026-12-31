@@ -1,0 +1,1 @@
+-O3 -funroll-loops -falign-functions=8 -falign-loops=8 -falign-jumps=8 -mbranch-cost=3

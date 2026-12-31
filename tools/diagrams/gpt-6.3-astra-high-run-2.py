@@ -1,0 +1,54 @@
+from kit import Diagram
+
+d = Diagram('GPT-6.3 Astra High, run 2', 'Prism Base core, extended',
+            ['4 harts', 'RV32IMA', '5 stages, 1 instruction per cycle, in order', '87.9 MHz'], height=1060)
+
+d.group(30, 100, 1540, 525, 'One of four harts', "Coloured blocks differ from Prism in design, settings or size.")
+IF, ID, EX, MEM, WB = d.stages(
+    45, 136, ['IF|fetch and predict', 'ID|decode, read registers', 'EX|execute, resolve branches', 'MEM|data access, late results', 'WB|write back'],
+    width=[350, 220, 420, 330, 190], height=479)
+
+predictor = d.box(66, 214, 146, 118, 'Branch predictor', ['256 2-bit counters,', 'no target table:', 'always pc + offset', '(Prism: 16 and 16)'], 'fetch')
+icache = d.box(232, 440, 150, 100, 'Instruction cache', ['8 KiB, direct-', 'mapped, 8 B lines', '(Prism: 128 bytes)'], 'fetch')
+decode = d.box(409, 214, 192, 80, 'Decode', ['32-bit instructions only', '(Prism: also 16-bit)'], 'issue')
+hazard = d.box(409, 326, 192, 80, 'Hazard check', ['waits one cycle for a', 'load, multiply or divide'], 'issue', new=False)
+address = d.box(66, 440, 146, 100, 'Fetch address', ['one instruction', 'a cycle'], 'fetch', new=False)
+registers = d.box(409, 440, 192, 100, 'Integer registers', ['32 × 32 bits,', '2 read, 1 write'], 'issue', new=False)
+bypass = d.box(627, 322, 112, 100, 'Bypass', ['results from', 'MEM and WB', 'reach EX'], 'issue', new=False)
+alu = d.box(769, 214, 252, 64, 'ALU and branches', ['redirects after a wrong prediction', 'and on every indirect jump'], 'execute', new=False)
+multiply = d.box(769, 374, 582, 44, 'Multiplier', ['product in EX, upper or lower half chosen in MEM'], 'execute', new=False)
+adder = d.box(769, 524, 252, 80, 'Address adder', ['starts the data cache read', 'in EX'], 'memory', new=False)
+atomics = d.box(1049, 484, 302, 30, 'Atomics: AMO ALU, LR/SC', kind='memory', new=False)
+write = d.box(1382, 300, 160, 76, 'Register write', ['one result', 'a cycle'], 'issue', new=False)
+divide = d.box(769, 430, 582, 44, 'Divider', ['2 bits a cycle (Prism: 3), holds EX until done; sign corrected in MEM'], 'execute')
+data = d.box(1049, 524, 302, 80, 'Data cache', ['4 KiB, 2-way, 32-byte lines (Prism: 256 bytes)', 'write-back, MESI; no store queue: a store', 'waits until this hart owns the line'], 'memory')
+system = d.box(1382, 424, 160, 100, 'CSRs and traps', ['CSR instructions', 'issue alone; traps', 'are taken in MEM'], 'system', new=False)
+
+d.arrow(address.right(), icache.left())
+d.arrow(icache.top(), (307, 273), predictor.right())
+d.arrow((307, 273), (307, 254), decode.left(), label='instruction')
+d.arrow(predictor.bottom(), address.top(), label='next')
+d.arrow(decode.right(), (683, decode.right()[1]), bypass.top())
+d.arrow(registers.right(), (683, 490), bypass.bottom())
+spine, collect = 753, 1367
+for unit in (alu, multiply, divide, adder):
+    d.arrow(bypass.right(), (spine, 372), (spine, unit.left()[1]), unit.left())
+for unit in (alu, multiply, divide, data):
+    d.arrow(unit.right(), (collect, unit.right()[1]), (collect, 338), write.left())
+d.arrow(adder.right(), data.left())
+d.arrow(alu.top(), (895, 194), (54, 194), (54, 490), address.left(), label='redirect: the two younger instructions are dropped')
+
+d.group(30, 650, 1540, 360, 'Shared')
+bus = d.box(60, 694, 1482, 64, 'Coherent bus', ['64 bits, one transaction at a time, round robin; asks the other data caches first and takes a changed line from the cache that holds it', 'moves 32-byte lines (Prism: 16)'], 'system')
+system_bus = d.box(60, 788, 1482, 48, 'System bus', ['one access at a time, to RAM, ROM or devices'], 'system', new=False)
+ram = d.box(60, 866, 420, 64, 'RAM', ['128 KiB, one access at a time (Prism: 64 KiB)'], 'memory')
+rom = d.box(620, 866, 260, 64, 'Boot ROM', ['4 KiB'], 'memory', new=False)
+devices = d.box(1020, 866, 522, 64, 'Devices at 100 MHz, behind a clock crossing', ['UART, 2 GPIO, SPI, PWM, timer, interrupts'], 'system', new=False)
+d.arrow((307, 694), icache.bottom(), label='refills', at=(332, 640))
+d.arrow((1200, 694), data.bottom(), both=True, label='lines, ownership and snoops', at=(1286, 640))
+d.arrow(bus.bottom(), system_bus.top(), both=True)
+for target, x in ((ram, 270), (rom, 750), (devices, 1281)):
+    d.arrow((x, 836), target.top(), both=True)
+d.note(60, 971, ["Prism's core and bus with four harts instead of two and larger caches. The instruction set is smaller than Prism's: no 16-bit instructions.",
+                 'Fetch therefore needs no alignment step. Branch and direct jump targets are always computed in IF. A cache clean skips groups of eight clean sets.'])
+d.save(__file__)

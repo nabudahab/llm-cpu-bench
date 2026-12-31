@@ -1,0 +1,632 @@
+diff --git a/docs/configuration.md b/docs/configuration.md
+index f3f485f..2830176 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -297,17 +297,18 @@ BTB_INDEX_W = 4
+ 
+ Set `PREDICTOR = "none"` to fetch sequentially even for JAL.
+ Set `PREDICTOR = "always_taken"` to take every conditional branch and JAL,
+-or `PREDICTOR = "bimodal"` to use the counter table. JALR resolves in EX.
++or `PREDICTOR = "bimodal"` to use the counter table.
+ With `BTB = "off"`, the selected direction policy still applies and fetch
+ computes the target from the instruction. Set `BTB = "untagged"` to share
+-targets at the same index. See [branch prediction](cores.md#branch-prediction)
+-for the cold and trained behavior.
++targets at the same index. Pair `BTB = "trained"` with `PREDICTOR = "bimodal"`
++to predict JALR as well as direct control transfers and fetch sequentially
++on a target miss. See [branch prediction](cores.md#branch-prediction).
+ 
+ | Setting | Values | Meaning |
+ | --- | --- | --- |
+-| `BHT_INDEX_W` | 1–10 | Index bits for 2–1024 direction counters |
++| `BHT_INDEX_W` | 1–10 | Index bits for the separate direction table |
+ | `BHT_COUNTER_BITS` | 1–4 | Bits per saturating counter |
+-| `BTB_INDEX_W` | 1–8 | Index bits for 2–256 targets |
++| `BTB_INDEX_W` | 1–8 | Index bits for 2–256 targets, each with its own counter in `"trained"` |
+ 
+ ```sh
+ make check configs/base.toml
+diff --git a/docs/cores.md b/docs/cores.md
+index b7c1491..5a74f6e 100644
+--- a/docs/cores.md
++++ b/docs/cores.md
+@@ -269,10 +269,10 @@ Without C, a taken branch to a misaligned target produces a precise exception an
+ 
+ ### Branch prediction
+ 
+-[Choose the direction policy and target table](configuration.md#choose-base-branch-prediction)
+-independently. The default is a bimodal predictor with 16 two-bit counters
+-and 16 untagged targets. EX corrects wrong directions and targets when the
+-instruction advances. JALR always redirects in EX.
++[Choose the direction policy and target table](configuration.md#choose-base-branch-prediction).
++The default is a bimodal predictor with 16 two-bit counters and 16 untagged
++targets. EX corrects wrong directions and targets when the instruction
++advances.
+ 
+ | `PREDICTOR` | Conditional branch | JAL |
+ | --- | --- | --- |
+@@ -292,12 +292,22 @@ branch or JAL, including untaken branches. With `"untagged"`, another PC at the
+ same word index can use that destination. With `"pc_tagged"`, the full PC must
+ match. A miss or `"off"` uses the current instruction's PC plus its signed
+ offset. The adder therefore remains in the fetch path with either BTB mode.
++These modes fetch sequentially past JALR until it resolves in EX.
+ With `"none"`, fetch always advances sequentially and builds neither table.
+ 
+-Reset makes both tables cold. A result becomes visible one rising edge
++With `BTB = "trained"` and `PREDICTOR = "bimodal"`, each entry holds the
++PC tag, the most recent target and its own saturating direction counter.
++A miss fetches sequentially. A matching entry predicts its stored
++target when the last instruction at that PC was unconditional or the
++counter predicts taken. The lookup uses the PC alone. EX checks the
++actual target of a predicted JALR and corrects stale taken predictions
++after code at the same PC changes.
++
++Reset makes every table cold. A result becomes visible one rising edge
+ after it leaves EX. With C, c.beqz and c.bnez follow the conditional rules,
+-and c.j and c.jal follow JAL. Two parcels in a word share an index.
+-The PC tag distinguishes them and a stored target keeps bit 1.
++c.j and c.jal follow JAL, and c.jr and c.jalr follow JALR. The trained BTB
++indexes by halfword. The other tables index by word, and the PC tag
++distinguishes the two parcels in the word. Stored targets keep bit 1.
+ 
+ ### Compressed instructions
+ 
+diff --git a/docs/memory.md b/docs/memory.md
+index 1cec045..8aff83e 100644
+--- a/docs/memory.md
++++ b/docs/memory.md
+@@ -835,8 +835,9 @@ visible store to the same word. Accesses that meet queued stores behave as follo
+ | Uncached access | Any | Waits until the queue is empty |
+ 
+ The clean requested by FENCE, FENCE.I or a terminal flush moves every queued store
+-into the cache before writing back dirty lines. The cache acknowledges the clean
+-after the write-backs finish.
++into the cache before writing back dirty lines. The probed data cache skips groups
++of clean sets during the scan and acknowledges the request when all dirty lines
++have finished write-back.
+ A store whose line lies outside installed RAM never joins the queue; it raises a
+ precise store access fault.
+ 
+diff --git a/source/caches/probed_data/rtl/dcache.sv b/source/caches/probed_data/rtl/dcache.sv
+index 18432dc..8d2703c 100644
+--- a/source/caches/probed_data/rtl/dcache.sv
++++ b/source/caches/probed_data/rtl/dcache.sv
+@@ -551,6 +551,29 @@ module dcache #(
+     logic flush_pending; // The scanned set still holds a MODIFIED way.
+     logic [DWAYS-1:0] flush_modified;
+     way_t flush_candidate;
++    // One summary covers up to eight adjacent sets. Once maintenance starts,
++    // the queue is empty and snoops can only remove dirty lines, so a clean
++    // group stays clean for the rest of the scan.
++    localparam int CLEAN_GROUP_SETS = NUM_SETS < 8 ? NUM_SETS : 8;
++    localparam int CLEAN_GROUP_COUNT = NUM_SETS / CLEAN_GROUP_SETS;
++    localparam logic [DIDX_W-1:0] CLEAN_GROUP_MASK = DIDX_W'(CLEAN_GROUP_SETS - 1);
++    logic [CLEAN_GROUP_COUNT-1:0] dirty_groups;
++    logic flush_group_dirty;
++
++    for (genvar group = 0; group < CLEAN_GROUP_COUNT; group++) begin : clean_groups
++        logic [CLEAN_GROUP_SETS-1:0][DWAYS-1:0] modified;
++
++        for (genvar offset = 0; offset < CLEAN_GROUP_SETS; offset++) begin : sets
++            localparam int SET = group * CLEAN_GROUP_SETS + offset;
++
++            for (genvar way = 0; way < DWAYS; way++) begin : ways
++                assign modified[offset][way] = metadata[SET].frames[way].state == MODIFIED;
++            end
++        end
++        assign dirty_groups[group] = |modified;
++    end
++    assign flush_group_dirty = dirty_groups[int'(flush_idx) / CLEAN_GROUP_SETS];
++
+     for (genvar way = 0; way < DWAYS; way++) begin : flush_candidates
+         assign flush_modified[way] = metadata[flush_idx].frames[way].state == MODIFIED;
+     end
+@@ -1124,7 +1147,7 @@ module dcache #(
+             end
+ 
+             // Revisit the set until all ways are clean. A snoop edge postpones
+-            // a capture and rescans the set.
++            // a capture and rescans the set. Skip the rest of a clean group.
+             DCACHE_FLUSH: begin
+                 if (capture_flush) begin
+                     next_flush_way = flush_candidate;
+@@ -1133,7 +1156,7 @@ module dcache #(
+                 else if (flush_pending) begin
+                     state_without_capture = DCACHE_FLUSH;
+                 end
+-                else if (flush_idx == DIDX_W'(NUM_SETS-1)) begin
++                else if (!(|dirty_groups) || flush_idx == DIDX_W'(NUM_SETS - 1)) begin
+                     if (dcache.halt) begin
+                         next_flushed = 1;
+                     end
+@@ -1142,6 +1165,9 @@ module dcache #(
+                     end
+                     state_without_capture = DCACHE_CLEAN;
+                 end
++                else if (!flush_group_dirty) begin
++                    next_flush_idx = (flush_idx | CLEAN_GROUP_MASK) + 1'b1;
++                end
+                 else begin
+                     next_flush_idx = flush_idx + 1'b1;
+                 end
+diff --git a/source/caches/probed_data/tb/dcache_tb.sv b/source/caches/probed_data/tb/dcache_tb.sv
+index 789e68d..2ef1655 100644
+--- a/source/caches/probed_data/tb/dcache_tb.sv
++++ b/source/caches/probed_data/tb/dcache_tb.sv
+@@ -52,8 +52,7 @@ module dcache_tb #(
+     // with access_fault, so its trials keep their spans within INSTALLED_BYTES.
+     localparam longint INSTALLED_BYTES = longint'(`PRISM_RAM_BYTES);
+     localparam longint SET_STRIDE_BYTES = longint'(NUM_SETS) * (1 << (DBLK_W + DBYT_W));
+-    // A maintenance scan spends at least one edge on each set, so scan bounds add
+-    // SCAN_EDGES edges per scan and case timeouts add SCAN_NS per scan.
++    // Allow one set-selection edge per set in addition to write-back time.
+     localparam int SCAN_EDGES = NUM_SETS;
+     localparam longint SCAN_NS = 10 * longint'(NUM_SETS); // 10 ns per edge
+ 
+diff --git a/source/caches/probed_data/tb/dcache_tb_geometry.svh b/source/caches/probed_data/tb/dcache_tb_geometry.svh
+index 73a121e..3f070e9 100644
+--- a/source/caches/probed_data/tb/dcache_tb_geometry.svh
++++ b/source/caches/probed_data/tb/dcache_tb_geometry.svh
+@@ -287,6 +287,23 @@
+                 $display("SKIP: geometry eviction span %0d exceeds installed RAM", CAPACITY_SPAN);
+             end
+ 
++            // A clean must reach a dirty set after a span of clean sets and
++            // publish the queued store as well as resident dirty data.
++            if (NUM_SETS > 8 && SET_STRIDE_BYTES <= INSTALLED_BYTES) begin
++                address = BASE + word_t'((NUM_SETS - 1) * DLINE_BYTES);
++                write_start = writes;
++                access(1, address, 1, UPGRADE_VALUE);
++                clean = 2'b10;
++                wait (clean_done[1]);
++                falling(1);
++                clean = '0;
++                assert (writes == write_start + LINE_BEATS &&
++                    stored.exists(address) != 0 && stored[address][31:0] == UPGRADE_VALUE)
++                else begin
++                    $fatal(1, "Clean left a store in the last set at %08x", address);
++                end
++            end
++
+             // A failed final beat must leave the partially refilled line invalid.
+             address = BASE + word_t'(2 * DLINE_BYTES);
+             fail_address = address + word_t'(DLINE_BYTES - BEAT_BYTES);
+diff --git a/source/core_tiles/base/core.toml b/source/core_tiles/base/core.toml
+index 4199ab7..37f7269 100644
+--- a/source/core_tiles/base/core.toml
++++ b/source/core_tiles/base/core.toml
+@@ -67,7 +67,7 @@ EVENT_COUNTERS = { type = "boolean" }
+ PREDICTOR = { values = ["none", "always_taken", "btfnt", "bimodal"] }
+ BHT_INDEX_W = { range = [1, 10] }
+ BHT_COUNTER_BITS = { range = [1, 4] }
+-BTB = { values = ["off", "untagged", "pc_tagged"] }
++BTB = { values = ["off", "untagged", "pc_tagged", "trained"] }
+ BTB_INDEX_W = { range = [1, 8] }
+ DIV_BITS = { range = [1, 32] }
+ AMO_ALU_CYCLES = { values = [0, 1] }
+diff --git a/source/core_tiles/base/rtl/frontend/branch_pred.sv b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+index 0cc1b99..fe629e3 100644
+--- a/source/core_tiles/base/rtl/frontend/branch_pred.sv
++++ b/source/core_tiles/base/rtl/frontend/branch_pred.sv
+@@ -4,9 +4,10 @@
+ `include "core_uarch_pkg.vh"
+ `include "branch_pred_if.vh"
+ 
+-// Combinational BTYPE/JAL prediction under branch_pred_if.vh. PREDICTOR
+-// chooses sequential fetch, always taken, backward taken or a bimodal BHT.
+-// BTB selects decoded targets, an untagged table or a PC-tagged table.
++// Combinational prediction under branch_pred_if.vh. PREDICTOR chooses
++// sequential fetch, always taken, backward taken or a bimodal BHT. The
++// trained BTB indexes the PC without decoding the fetch word and supplies
++// both direction and target for BTYPE, JAL and JALR.
+ // Each enabled table trains one rising edge after feedback capture.
+ // Asynchronous active-low n_rst clears pending training and valid bits.
+ module branch_pred (
+@@ -17,8 +18,9 @@ module branch_pred (
+     import riscv_pkg::*;
+     import core_uarch_pkg::*;
+ 
+-    localparam bit DYNAMIC = PREDICTOR == "bimodal";
+-    localparam bit USE_BTB = PREDICTOR != "none" && BTB != "off";
++    localparam bit TRAINED = BTB == "trained";
++    localparam bit DYNAMIC = PREDICTOR == "bimodal" && !TRAINED;
++    localparam bit USE_BTB = PREDICTOR != "none" && BTB != "off" && !TRAINED;
+     datapath_packets_pkg::branch_feedback_t training;
+     logic resolve_branch;
+     logic resolve_taken;
+@@ -53,7 +55,7 @@ module branch_pred (
+     // meaningful with fetch_branch. Bit 31, or bit 12 of a parcel, supplies
+     // the offset's sign.
+     generate
+-        if (PREDICTOR == "none") begin : sequential
++        if (PREDICTOR == "none" || TRAINED) begin : no_decoded_target
+             assign fetch_target = '0;
+         end
+         else if (C_EXTENSION) begin : format_targets
+@@ -126,7 +128,7 @@ module branch_pred (
+         end
+     endgenerate
+ 
+-    if (DYNAMIC || USE_BTB) begin : capture
++    if (DYNAMIC || USE_BTB || TRAINED) begin : capture
+         always_ff @(posedge clk or negedge n_rst) begin
+             if (!n_rst) begin
+                 training <= '0;
+@@ -231,7 +233,85 @@ module branch_pred (
+         assign saved_target = '0;
+     end
+ 
+-    assign bpif.prediction.action = fetch_branch && predict_taken ? BRANCH : CONTINUE;
+-    assign bpif.prediction.target = target_hit ? saved_target : fetch_target;
++    if (TRAINED) begin : trained_targets
++        if (PREDICTOR != "bimodal") begin : invalid_direction_policy
++            $error("The trained BTB requires bimodal direction prediction");
++        end
++
++        localparam int TAG_LOW = PC_ZERO_BITS + BTB_INDEX_W;
++        typedef struct packed {
++            logic [31:TAG_LOW] tag;
++            logic [31:PC_ZERO_BITS] target;
++            logic conditional;
++            bht_path_t direction;
++        } entry_t;
++        localparam int ENTRY_W = $bits(entry_t);
++
++        logic [BTB_INDEX_W-1:0] lookup_index;
++        logic [BTB_INDEX_W-1:0] update_index;
++        logic [(1 << BTB_INDEX_W)-1:0] valid;
++        logic update_entry;
++        logic same_branch;
++        logic learned_taken;
++        logic [1:0][ENTRY_W-1:0] entries;
++        entry_t candidate;
++        entry_t previous;
++        entry_t replacement;
++
++        assign lookup_index = bpif.fetch.pc[PC_ZERO_BITS +: BTB_INDEX_W];
++        assign update_index = training.pc[PC_ZERO_BITS +: BTB_INDEX_W];
++        assign {candidate, previous} = entries;
++        assign update_entry = training.enable && (training.opcode inside {BTYPE, JAL, JALR});
++        assign same_branch = valid[update_index] && previous.conditional &&
++            previous.tag == training.pc[31:TAG_LOW];
++
++        // The second read port sees the latest counter for the training PC.
++        // A colliding PC starts at the weak state for its own first outcome.
++        always_comb begin : update_direction
++            replacement.tag = training.pc[31:TAG_LOW];
++            replacement.target = training.target[31:PC_ZERO_BITS];
++            replacement.conditional = training.opcode == BTYPE;
++            if (!same_branch) begin
++                replacement.direction = resolve_taken ? TAKE_W : STAY_W;
++            end
++            else if (resolve_taken) begin
++                replacement.direction = previous.direction == TAKE_S ? TAKE_S : previous.direction + 1'b1;
++            end
++            else begin
++                replacement.direction = previous.direction == STAY_S ? STAY_S : previous.direction - 1'b1;
++            end
++        end
++
++        always_ff @(posedge clk or negedge n_rst) begin : valid_entries
++            if (!n_rst) begin
++                valid <= '0;
++            end
++            else if (update_entry) begin
++                valid[update_index] <= 1'b1;
++            end
++        end
++
++        lut_ram #(
++            .WIDTH(ENTRY_W),
++            .ADDRESS_WIDTH(BTB_INDEX_W),
++            .READ_PORTS(2)
++        ) targets (
++            .clk(clk),
++            .write_enable(update_entry),
++            .write_address(update_index),
++            .write_data(replacement),
++            .read_address({lookup_index, update_index}),
++            .read_data(entries)
++        );
++
++        assign learned_taken = valid[lookup_index] && candidate.tag == bpif.fetch.pc[31:TAG_LOW] &&
++            (!candidate.conditional || candidate.direction[BHT_COUNTER_BITS-1]);
++        assign bpif.prediction.action = learned_taken ? BRANCH : CONTINUE;
++        assign bpif.prediction.target = {candidate.target, PC_ZERO_BITS'(0)};
++    end
++    else begin : decoded_prediction
++        assign bpif.prediction.action = fetch_branch && predict_taken ? BRANCH : CONTINUE;
++        assign bpif.prediction.target = target_hit ? saved_target : fetch_target;
++    end
+ endmodule
+ `endif // BRANCH_PRED
+diff --git a/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh b/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
+index 31a2f38..3caba6f 100644
+--- a/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
++++ b/source/core_tiles/base/rtl/interfaces/branch_pred_if.vh
+@@ -6,15 +6,17 @@
+ 
+ // The datapath supplies the fetch PC and instruction. The predictor responds
+ // combinationally on every lookup. The caller decides when to consume the word.
+-// Assert feedback.enable only on the rising clk edge when a BTYPE or JAL
+-// instruction leaves EX. Each enabled table accepts one result per edge.
+-// Lookups see the update after the following edge. A predictor with both
+-// tables disabled ignores feedback.
+-// CONTINUE selects fall-through. Only BTYPE and JAL can select BRANCH.
+-// JALR always redirects in EX. With C, use the instruction's halfword PC
+-// and place its first parcel in bits [15:0]. Report a compressed branch or
+-// jump using the opcode of its expansion. Asynchronous active-low n_rst
+-// discards buffered feedback and makes every table entry cold.
++// Assert feedback.enable on the edge that consumes the EX instruction.
++// Tables accept BTYPE and JAL feedback, and the trained BTB also accepts JALR.
++// Lookups see each update after the following edge.
++// CONTINUE selects fall-through. In the decoded modes, only BTYPE and JAL
++// lookups can select BRANCH. In the trained mode, the requested PC alone
++// identifies a candidate, so EX must resolve even a taken prediction for
++// an instruction that falls through after code has changed.
++// With C, use the instruction's halfword PC and place its first parcel in
++// bits [15:0]. Report a compressed branch or jump using the opcode of its
++// expansion. Asynchronous active-low n_rst discards buffered feedback and
++// makes every table entry cold.
+ interface branch_pred_if;
+     import riscv_pkg::*;
+     import core_uarch_pkg::*;
+diff --git a/source/core_tiles/base/rtl/pipeline/datapath.sv b/source/core_tiles/base/rtl/pipeline/datapath.sv
+index d6dd24f..78f5c19 100644
+--- a/source/core_tiles/base/rtl/pipeline/datapath.sv
++++ b/source/core_tiles/base/rtl/pipeline/datapath.sv
+@@ -363,7 +363,21 @@ module datapath #(
+             // 32-bit, and pc then names its second word.
+             assign load_slot = parcel_pending ? !buffer_slot : buffer_slot;
+             assign pending_parcel = parcel_buffer[buffer_slot];
+-            assign fetch_pc = parcel_pending ? {pc[31:2] - 30'd1, 2'b10} : pc;
++            if (BTB == "trained") begin : parcel_predictor_pc
++                word_t parcel_pc;
++
++                // The BTB reads the first parcel's PC even when the second
++                // parcel comes from the following cache word.
++                always_ff @(posedge clk) begin
++                    if (pc_load && fetch_sequential) begin
++                        parcel_pc <= {pc[31:2], 2'b10};
++                    end
++                end
++                assign fetch_pc = parcel_pending ? parcel_pc : pc;
++            end
++            else begin : parcel_decoded_pc
++                assign fetch_pc = parcel_pending ? {pc[31:2] - 30'd1, 2'b10} : pc;
++            end
+ 
+             always_comb begin : align_parcel
+                 if (parcel_pending) begin
+@@ -489,15 +503,18 @@ module datapath #(
+     assign bpif.fetch = '{pc: C_EXTENSION ? fetch_pc : icache.address,
+         instruction: fetch_instr};
+ 
+-    // EX trains the predictor when the branch advances. The predictor trains
+-    // JAL and BTYPE opcodes; a 16-bit jump or branch reports its expansion's.
++    // EX supplies the resolved direction and target when the instruction
++    // advances. A compressed branch or jump reports its expanded opcode.
+     always_comb begin : predictor_feedback
+         bpif.feedback = branch_feedback(idex_r, branch_target_ex, bctif.pcSRC,
+             ex_fire && idex_r.valid);
+-        if (C_EXTENSION && idex_r.control.branch.kind != CMP_NONE) begin
++        if (idex_r.control.is_jalr) begin
++            bpif.feedback.opcode = JALR;
++        end
++        else if (C_EXTENSION && idex_r.control.branch.kind != CMP_NONE) begin
+             bpif.feedback.opcode = BTYPE;
+         end
+-        else if (C_EXTENSION && idex_r.control.branch.unconditional && !idex_r.control.is_jalr) begin
++        else if (C_EXTENSION && idex_r.control.branch.unconditional) begin
+             bpif.feedback.opcode = JAL;
+         end
+     end
+@@ -550,24 +567,15 @@ module datapath #(
+     assign branch_target_ex = idex_r.control.is_jalr
+         ? {jalr_sum[31:1], 1'b0} : idex_r.branch.target;
+ 
+-    // The predictor predicts BTYPE/JAL. JALR always recovers in EX using its
+-    // forwarded base+immediate target, with bit 0 cleared by the JALR rule.
+-    // A packet that arrives with a fault never redirects: its trap in MEM
+-    // discards whatever was fetched behind it.
++    // ID checks PC-relative targets. JALR checks the forwarded base plus
++    // immediate in EX because the base can change between executions.
++    // A packet that arrives with a fault leaves redirection to MEM's trap.
++    logic jalr_mispredict;
++    assign jalr_mispredict = BTB != "trained" ||
++        idex_r.instruction.prediction.action != BRANCH ||
++        idex_r.instruction.prediction.target != branch_target_ex;
+     assign branch_mispredict = idex_r.valid && !idex_r.exception.valid &&
+-        (idex_r.control.is_jalr ||
+-        bctif.prediction_wrong);
+-`ifndef SYNTHESIS
+-
+-    // Unconditional JALR recovery relies on a sequential fetch prediction.
+-    // A predictor that supplies JALR targets must also compare resolved targets.
+-    always @(posedge clk) if (n_rst && idex_r.valid && idex_r.control.is_jalr) begin
+-        assert (idex_r.instruction.prediction.action == CONTINUE)
+-        else begin
+-            $fatal(1, "JALR prediction requires target-aware redirect detection");
+-        end
+-    end
+-`endif
++        (idex_r.control.is_jalr ? jalr_mispredict : bctif.prediction_wrong);
+     word_t completed_load;
+     logic selected_load_unsigned;
+     assign dcache.size = exmem_r.control.memory.size;
+diff --git a/source/core_tiles/base/tb/units/branch_pred_tb.sv b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+index 1a620ce..5dae1a0 100644
+--- a/source/core_tiles/base/tb/units/branch_pred_tb.sv
++++ b/source/core_tiles/base/tb/units/branch_pred_tb.sv
+@@ -12,6 +12,8 @@
+ // enabled on consecutive edges trains every record, including two at one
+ // index. With C, feedback at each upper-parcel PC trains the entry that a
+ // lookup at that PC reads, and trained c.j/c.beqz targets keep bit 1.
++// The trained BTB case also checks cold fall-through, JALR target updates
++// and independent counters for PCs that map to the same entry.
+ // Run: make sim source/core_tiles/base/core.toml BENCH=branch_pred_tb.sv
+ module branch_pred_tb;
+     import riscv_pkg::*;
+@@ -354,6 +356,8 @@ module branch_pred_tb;
+ 
+     endtask
+ 
++    `include "branch_pred_tb_trained.svh"
++
+     initial begin
+         requests = '0;
+         feedback = '0;
+@@ -361,10 +365,15 @@ module branch_pred_tb;
+             @(negedge clk);
+         end
+         n_rst = 1;
+-        check_configuration();
+-        if (PREDICTOR == "bimodal" && BTB == "untagged" &&
+-            BHT_COUNTER_BITS == 2 && BHT_INDEX_W == 4 && BTB_INDEX_W == 4) begin
+-            check_default_tables();
++        if (BTB == "trained") begin
++            check_trained_targets();
++        end
++        else begin
++            check_configuration();
++            if (PREDICTOR == "bimodal" && BTB == "untagged" &&
++                BHT_COUNTER_BITS == 2 && BHT_INDEX_W == 4 && BTB_INDEX_W == 4) begin
++                check_default_tables();
++            end
+         end
+         $display("PASS: %0d predictor checks for %s with %s BTB", checks, PREDICTOR, BTB);
+         $finish;
+diff --git a/configs/bench.toml b/configs/bench.toml
+new file mode 100644
+index 0000000..5559316
+--- /dev/null
++++ b/configs/bench.toml
+@@ -0,0 +1,10 @@
++extends = "duo.toml"
++name = "bench"
++tile = "../source/core_tiles/base/performance_tile.toml"
++num_tiles = 4
++memory = "bench_memory.toml"
++target_clock_mhz = 111.1111111111111
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/bench_memory.toml b/configs/bench_memory.toml
+new file mode 100644
+index 0000000..5bfe55f
+--- /dev/null
++++ b/configs/bench_memory.toml
+@@ -0,0 +1,2 @@
++extends = "../source/soc/memory.toml"
++ram_bytes = 131072
+diff --git a/configs/bench_system.toml b/configs/bench_system.toml
+new file mode 100644
+index 0000000..568c007
+--- /dev/null
++++ b/configs/bench_system.toml
+@@ -0,0 +1,12 @@
++extends = "system.toml"
++name = "bench_system"
++
++[clocks]
++cpu = 90.9090909090909
++peripheral = 71.4285714285714
++
++[socs.mcu]
++manifest = "bench.toml"
++
++[board.pins]
++jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
+diff --git a/source/caches/instruction/performance.toml b/source/caches/instruction/performance.toml
+new file mode 100644
+index 0000000..2e7c09d
+--- /dev/null
++++ b/source/caches/instruction/performance.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++
++[microarchitecture]
++IIDX_W = 8
++ILINE_BYTES = 16
+diff --git a/source/caches/probed_data/performance.toml b/source/caches/probed_data/performance.toml
+new file mode 100644
+index 0000000..3a77c7c
+--- /dev/null
++++ b/source/caches/probed_data/performance.toml
+@@ -0,0 +1,6 @@
++extends = "component.toml"
++
++[microarchitecture]
++DIDX_W = 5
++DLINE_BYTES = 32
++STORE_QUEUE_SIZE = 2
+diff --git a/source/core_tiles/base/performance_core.toml b/source/core_tiles/base/performance_core.toml
+new file mode 100644
+index 0000000..cf9d132
+--- /dev/null
++++ b/source/core_tiles/base/performance_core.toml
+@@ -0,0 +1,5 @@
++extends = "core.toml"
++
++[microarchitecture]
++BTB = "trained"
++BTB_INDEX_W = 8
+diff --git a/source/core_tiles/base/performance_tile.toml b/source/core_tiles/base/performance_tile.toml
+new file mode 100644
+index 0000000..16dd366
+--- /dev/null
++++ b/source/core_tiles/base/performance_tile.toml
+@@ -0,0 +1,10 @@
++name = "base_performance"
++core = "performance_core.toml"
++instruction_cache = "../../caches/instruction/performance.toml"
++data_cache = "../../caches/probed_data/performance.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1
+diff --git a/source/core_tiles/base/tb/units/branch_pred_tb_trained.svh b/source/core_tiles/base/tb/units/branch_pred_tb_trained.svh
+new file mode 100644
+index 0000000..7af6bb5
+--- /dev/null
++++ b/source/core_tiles/base/tb/units/branch_pred_tb_trained.svh
+@@ -0,0 +1,36 @@
++// Run: make sim configs/bench.toml BENCH=branch_pred_tb
++task automatic check_trained_targets();
++    localparam word_t ALIAS_PC = word_t'(1 << (BTB_INDEX_W + PC_ZERO_BITS));
++    localparam word_t FALL_THROUGH = 32'h00000013; // addi x0,x0,0
++    localparam word_t INDIRECT_JUMP = 32'h00008067; // jalr x0,0(ra)
++    word_t second_pc;
++    second_pc = word_t'(1 << PC_ZERO_BITS);
++
++    expect_prediction(0, jump(8), CONTINUE, 0);
++    train(0, 32'h100, BRANCH, JAL, 1'b0);
++    expect_prediction(0, jump(8), CONTINUE, 0);
++    train(0, 32'h100, BRANCH, JAL);
++    expect_prediction(0, jump(8), BRANCH, 32'h100);
++    expect_prediction(0, FALL_THROUGH, BRANCH, 32'h100);
++    expect_prediction(ALIAS_PC, jump(8), CONTINUE, 0);
++
++    train(second_pc, 32'h200, BRANCH, JALR);
++    expect_prediction(second_pc, INDIRECT_JUMP, BRANCH, 32'h200);
++    train(second_pc, 32'h300, BRANCH, JALR);
++    expect_prediction(second_pc, INDIRECT_JUMP, BRANCH, 32'h300);
++    expect_prediction(0, jump(8), BRANCH, 32'h100);
++
++    train(0, 32'h100, CONTINUE);
++    expect_prediction(0, conditional_branch(8), CONTINUE, 0);
++    train(0, 32'h100, BRANCH);
++    expect_prediction(0, conditional_branch(8), BRANCH, 32'h100);
++    train(ALIAS_PC, 32'h400, CONTINUE);
++    expect_prediction(ALIAS_PC, conditional_branch(8), CONTINUE, 0);
++    expect_prediction(0, conditional_branch(8), CONTINUE, 0);
++    train(ALIAS_PC, 32'h400, BRANCH);
++    expect_prediction(ALIAS_PC, conditional_branch(8), BRANCH, 32'h400);
++
++    reset_tables();
++    expect_prediction(ALIAS_PC, conditional_branch(8), CONTINUE, 0);
++    expect_prediction(second_pc, INDIRECT_JUMP, CONTINUE, 0);
++endtask

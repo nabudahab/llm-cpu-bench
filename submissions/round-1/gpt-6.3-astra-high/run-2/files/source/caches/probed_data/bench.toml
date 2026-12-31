@@ -1,0 +1,7 @@
+extends = "component.toml"
+test_tile = "../../core_tiles/base/bench_tile.toml"
+
+[microarchitecture]
+DIDX_W = 6
+DLINE_BYTES = 32
+STORE_QUEUE_SIZE = 0

@@ -1,0 +1,5 @@
+extends = "component.toml"
+test_tile = "../../core_tiles/base/quartet.toml"
+
+[microarchitecture]
+IIDX_W = 9

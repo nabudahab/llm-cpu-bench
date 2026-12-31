@@ -1,0 +1,4 @@
+name = "phoenix_ooo"
+core = "core_ooo.toml"
+instruction_cache = "icache_ooo/component.toml"
+data_cache = "dcache_ooo/component.toml"

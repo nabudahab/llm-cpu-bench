@@ -1,0 +1,6 @@
+extends = "core.toml"
+
+[microarchitecture]
+BHT_INDEX_W = 7
+BTB = "pc_tagged"
+BTB_INDEX_W = 7

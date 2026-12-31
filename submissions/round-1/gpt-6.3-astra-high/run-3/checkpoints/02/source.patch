@@ -1,0 +1,932 @@
+diff --git a/configs/bench.toml b/configs/bench.toml
+new file mode 100644
+index 0000000..31b1f41
+--- /dev/null
++++ b/configs/bench.toml
+@@ -0,0 +1,11 @@
++extends = "duo.toml"
++name = "bench"
++num_tiles = 4
++tile = "../source/core_tiles/base/parallel.toml"
++fabric = "../source/memory_fabrics/parallel/fabric.toml"
++memory = "../source/soc/bench_memory.toml"
++target_clock_mhz = 100
++
++[peripherals.gpio_b]
++component = "../source/soc/peripherals/gpio/component.toml"
++connections = { gpio_in = "gpio_b_in", gpio_out = "gpio_b_out", gpio_oe = "gpio_b_oe" }
+diff --git a/configs/bench_system.toml b/configs/bench_system.toml
+new file mode 100644
+index 0000000..cfb074e
+--- /dev/null
++++ b/configs/bench_system.toml
+@@ -0,0 +1,16 @@
++extends = "system.toml"
++name = "bench_system"
++
++[clocks]
++cpu = 125
++
++[socs.mcu]
++manifest = "bench.toml"
++
++[board.pins]
++buttons = { input = "mcu.gpio_b_in", width = 5 }
++switches_b = { resource = "switches", bit = 5, source_bit = 5, width = 3, input = "mcu.gpio_b_in" }
++jc = { output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe", width = 8 }
++
++[board.spi."mcu.spi"]
++min_divider = 4
+diff --git a/source/caches/instruction/large.toml b/source/caches/instruction/large.toml
+new file mode 100644
+index 0000000..aa2e546
+--- /dev/null
++++ b/source/caches/instruction/large.toml
+@@ -0,0 +1,5 @@
++extends = "component.toml"
++
++[microarchitecture]
++IIDX_W = 9
++ILINE_BYTES = 16
+diff --git a/source/core_tiles/base/parallel.toml b/source/core_tiles/base/parallel.toml
+new file mode 100644
+index 0000000..8fe7e0a
+--- /dev/null
++++ b/source/core_tiles/base/parallel.toml
+@@ -0,0 +1,10 @@
++name = "parallel"
++core = "parallel_core.toml"
++instruction_cache = "../../caches/instruction/large.toml"
++data_cache = "../../caches/uncached/component.toml"
++
++[capabilities]
++benchmark_profile_prefix = "PROFILE_BASE"
++
++[capabilities.benchmark_parameters]
++PROFILE_BASE = 1
+diff --git a/source/core_tiles/base/parallel_core.toml b/source/core_tiles/base/parallel_core.toml
+new file mode 100644
+index 0000000..efa9e62
+--- /dev/null
++++ b/source/core_tiles/base/parallel_core.toml
+@@ -0,0 +1,7 @@
++extends = "core.toml"
++isa = "rv32imab_zicond_zicsr_zifencei"
++test_tile = "parallel.toml"
++
++[microarchitecture]
++BHT_INDEX_W = 6
++BTB_INDEX_W = 6
+diff --git a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+index bbd00af..67dec4d 100644
+--- a/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/core_uarch_pkg.vh
+@@ -13,6 +13,8 @@ package core_uarch_pkg;
+     parameter bit M_EXTENSION = `PRISM_ISA_M;
+     parameter bit A_EXTENSION = `PRISM_ISA_A;
+     parameter bit C_EXTENSION = `PRISM_ISA_C;
++    localparam bit B_EXTENSION = `PRISM_ISA_B; // Zba, Zbb and Zbs together
++    localparam bit ZICOND_EXTENSION = `PRISM_ISA_ZICOND;
+     localparam int REGISTER_COUNT = E_EXTENSION ? 16 : 32;
+     localparam bit EVENT_COUNTERS = `PRISM_CORE_EVENT_COUNTERS;
+     localparam csridx_t CSR_CONTROL_TRANSFERS = 12'hfc0;
+@@ -37,11 +39,13 @@ package core_uarch_pkg;
+     // comparison reads this value and reserves the same block.
+     parameter int RESERVATION_BYTES = `PRISM_CORE_RESERVATION_BYTES;
+ 
+-    // MISA.A/C/E/I/M are bits 0/2/4/8/12.
+-    localparam logic [25:0] ISA_EXTENSIONS = 26'(A_EXTENSION) | (26'(C_EXTENSION) << 2) |
++    // MISA.A/B/C/E/I/M are bits 0/1/2/4/8/12.
++    localparam logic [25:0] ISA_EXTENSIONS = 26'(A_EXTENSION) | (26'(B_EXTENSION) << 1) |
++        (26'(C_EXTENSION) << 2) |
+         (E_EXTENSION ? (26'd1 << 4) : (26'd1 << 8)) | (26'(M_EXTENSION) << 12);
+     localparam string ISA_MARCH = {"rv32", E_EXTENSION ? "e" : "i", M_EXTENSION ? "m" : "",
+-        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "", "_zicsr_zifencei"};
++        A_EXTENSION ? "a" : "", C_EXTENSION ? "c" : "", B_EXTENSION ? "b" : "",
++        ZICOND_EXTENSION ? "_zicond" : "", "_zicsr_zifencei"};
+ 
+     // Low PC bits that instruction alignment keeps zero: 2-byte alignment
+     // with C, 4-byte alignment otherwise.
+diff --git a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+index e1d7912..d45665a 100644
+--- a/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
++++ b/source/core_tiles/base/rtl/packages/datapath_packets_pkg.vh
+@@ -39,7 +39,40 @@ package datapath_packets_pkg;
+         logic unsigned_load;
+     } memory_control_t;
+ 
++    // BIT_IDLE passes the ordinary ALU result. Immediate and register forms
++    // share the operation and use the ALU's second operand selection.
++    typedef enum logic [4:0] {
++        BIT_IDLE,
++        BIT_SH1ADD,
++        BIT_SH2ADD,
++        BIT_SH3ADD,
++        BIT_ANDN,
++        BIT_ORN,
++        BIT_XNOR,
++        BIT_CLZ,
++        BIT_CTZ,
++        BIT_CPOP,
++        BIT_MAX,
++        BIT_MAXU,
++        BIT_MIN,
++        BIT_MINU,
++        BIT_SEXT_B,
++        BIT_SEXT_H,
++        BIT_ZEXT_H,
++        BIT_ROL,
++        BIT_ROR,
++        BIT_ORC_B,
++        BIT_REV8,
++        BIT_BCLR,
++        BIT_BEXT,
++        BIT_BINV,
++        BIT_BSET,
++        BIT_CZERO_EQZ,
++        BIT_CZERO_NEZ
++    } bit_op_t;
++
+     typedef struct packed {
++        bit_op_t bit_op;
+         aluop_t op;
+         logic register_a; // Select rs1 when set, instruction PC when clear.
+         logic immediate_b; // Select decoded immediate when set, rs2 when clear.
+diff --git a/source/core_tiles/base/rtl/pipeline/datapath.sv b/source/core_tiles/base/rtl/pipeline/datapath.sv
+index d6dd24f..f5743cc 100644
+--- a/source/core_tiles/base/rtl/pipeline/datapath.sv
++++ b/source/core_tiles/base/rtl/pipeline/datapath.sv
+@@ -1105,7 +1105,154 @@ module datapath #(
+     assign aluif.op = idex_r.control.alu.op;
+     assign aluif.port_a = idex_r.control.alu.register_a ? operand_a : idex_r.instruction.pc;
+     assign aluif.port_b = idex_r.control.alu.immediate_b ? idex_r.imm : operand_b;
+-    assign execute_result.alu_out = aluif.port_out;
++    // Encode the sole set bit of an isolated low bit. A zero input has
++    // 32 trailing zeroes. Reversing the input gives the leading count.
++    function automatic word_t trailing_zeros(input word_t value);
++        word_t low;
++        low = value & -value;
++        return {26'b0, value == '0, |low[31:16], |(low & 32'hff00ff00),
++            |(low & 32'hf0f0f0f0), |(low & 32'hcccccccc), |(low & 32'haaaaaaaa)};
++    endfunction
++
++    // The RV32 B and Zicond operations use the normal EX bypass path.
++    function automatic word_t bit_result(input bit_op_t op, input word_t a, input word_t b);
++        word_t reversed;
++        word_t nonzero_bytes;
++        word_t mask;
++        logic [63:0] doubled;
++        logic [4:0] amount;
++        logic [2:0] nibbles[8];
++        logic [3:0] octets[4];
++        logic [4:0] halves[2];
++        amount = b[4:0];
++        mask = 32'b1 << amount;
++        doubled = {a, a};
++        for (int i = 0; i < 32; i++) begin
++            reversed[i] = a[31-i];
++        end
++        for (int i = 0; i < 8; i++) begin
++            nibbles[i] = 3'(a[4*i]) + 3'(a[4*i+1]) + 3'(a[4*i+2]) + 3'(a[4*i+3]);
++        end
++        for (int i = 0; i < 4; i++) begin
++            nonzero_bytes[8*i +: 8] = {8{|a[8*i +: 8]}};
++            octets[i] = 4'(nibbles[2*i]) + 4'(nibbles[2*i+1]);
++        end
++        for (int i = 0; i < 2; i++) begin
++            halves[i] = 5'(octets[2*i]) + 5'(octets[2*i+1]);
++        end
++        case (op)
++            BIT_SH1ADD: begin
++                return (a << 1) + b;
++            end
++
++            BIT_SH2ADD: begin
++                return (a << 2) + b;
++            end
++
++            BIT_SH3ADD: begin
++                return (a << 3) + b;
++            end
++
++            BIT_ANDN: begin
++                return a & ~b;
++            end
++
++            BIT_ORN: begin
++                return a | ~b;
++            end
++
++            BIT_XNOR: begin
++                return a ^ ~b;
++            end
++
++            BIT_CLZ: begin
++                return trailing_zeros(reversed);
++            end
++
++            BIT_CTZ: begin
++                return trailing_zeros(a);
++            end
++
++            BIT_CPOP: begin
++                return 32'(halves[0]) + 32'(halves[1]);
++            end
++
++            BIT_MAX: begin
++                return $signed(a) > $signed(b) ? a : b;
++            end
++
++            BIT_MAXU: begin
++                return a > b ? a : b;
++            end
++
++            BIT_MIN: begin
++                return $signed(a) < $signed(b) ? a : b;
++            end
++
++            BIT_MINU: begin
++                return a < b ? a : b;
++            end
++
++            BIT_SEXT_B: begin
++                return {{24{a[7]}}, a[7:0]};
++            end
++
++            BIT_SEXT_H: begin
++                return {{16{a[15]}}, a[15:0]};
++            end
++
++            BIT_ZEXT_H: begin
++                return {16'b0, a[15:0]};
++            end
++
++            BIT_ROL: begin
++                return 32'((doubled << amount) >> 32);
++            end
++
++            BIT_ROR: begin
++                return 32'(doubled >> amount);
++            end
++
++            BIT_ORC_B: begin
++                return nonzero_bytes;
++            end
++
++            BIT_REV8: begin
++                return {a[7:0], a[15:8], a[23:16], a[31:24]};
++            end
++
++            BIT_BCLR: begin
++                return a & ~mask;
++            end
++
++            BIT_BEXT: begin
++                return {31'b0, a[amount]};
++            end
++
++            BIT_BINV: begin
++                return a ^ mask;
++            end
++
++            BIT_BSET: begin
++                return a | mask;
++            end
++
++            BIT_CZERO_EQZ: begin
++                return b == 0 ? 32'b0 : a;
++            end
++
++            BIT_CZERO_NEZ: begin
++                return b != 0 ? 32'b0 : a;
++            end
++
++            default: begin
++                return '0;
++            end
++        endcase
++    endfunction
++
++    assign execute_result.alu_out = idex_r.control.alu.bit_op == BIT_IDLE ?
++        aluif.port_out : bit_result(idex_r.control.alu.bit_op, operand_a, aluif.port_b);
+ 
+     // Zmmul: the product of the forwarded rs1/rs2 values is captured with the
+     // EX/MEM payload, so a held MEM packet keeps its own captured product and
+diff --git a/source/core_tiles/base/rtl/pipeline/units/control.sv b/source/core_tiles/base/rtl/pipeline/units/control.sv
+index 4624055..9066583 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/control.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/control.sv
+@@ -25,6 +25,120 @@ module control #(
+         $error("Decode parameters are derived from core_uarch_pkg; edit that package instead");
+     end
+ 
++    // Match funct7, rs2 or shamt, funct3 and opcode. Only unary encodings
++    // constrain rs2. The immediate forms use the low five bits of imm_id.
++    function automatic bit_op_t bit_decode(input word_t encoding);
++        casez ({encoding[31:20], encoding[14:12], encoding[6:0]})
++            22'b0010000_?????_010_0110011: begin
++                return B_EXTENSION ? BIT_SH1ADD : BIT_IDLE;
++            end
++
++            22'b0010000_?????_100_0110011: begin
++                return B_EXTENSION ? BIT_SH2ADD : BIT_IDLE;
++            end
++
++            22'b0010000_?????_110_0110011: begin
++                return B_EXTENSION ? BIT_SH3ADD : BIT_IDLE;
++            end
++
++            22'b0100000_?????_111_0110011: begin
++                return B_EXTENSION ? BIT_ANDN : BIT_IDLE;
++            end
++
++            22'b0100000_?????_110_0110011: begin
++                return B_EXTENSION ? BIT_ORN : BIT_IDLE;
++            end
++
++            22'b0100000_?????_100_0110011: begin
++                return B_EXTENSION ? BIT_XNOR : BIT_IDLE;
++            end
++
++            22'b0110000_00000_001_0010011: begin
++                return B_EXTENSION ? BIT_CLZ : BIT_IDLE;
++            end
++
++            22'b0110000_00001_001_0010011: begin
++                return B_EXTENSION ? BIT_CTZ : BIT_IDLE;
++            end
++
++            22'b0110000_00010_001_0010011: begin
++                return B_EXTENSION ? BIT_CPOP : BIT_IDLE;
++            end
++
++            22'b0000101_?????_110_0110011: begin
++                return B_EXTENSION ? BIT_MAX : BIT_IDLE;
++            end
++
++            22'b0000101_?????_111_0110011: begin
++                return B_EXTENSION ? BIT_MAXU : BIT_IDLE;
++            end
++
++            22'b0000101_?????_100_0110011: begin
++                return B_EXTENSION ? BIT_MIN : BIT_IDLE;
++            end
++
++            22'b0000101_?????_101_0110011: begin
++                return B_EXTENSION ? BIT_MINU : BIT_IDLE;
++            end
++
++            22'b0110000_00100_001_0010011: begin
++                return B_EXTENSION ? BIT_SEXT_B : BIT_IDLE;
++            end
++
++            22'b0110000_00101_001_0010011: begin
++                return B_EXTENSION ? BIT_SEXT_H : BIT_IDLE;
++            end
++
++            22'b0000100_00000_100_0110011: begin
++                return B_EXTENSION ? BIT_ZEXT_H : BIT_IDLE;
++            end
++
++            22'b0110000_?????_001_0110011: begin
++                return B_EXTENSION ? BIT_ROL : BIT_IDLE;
++            end
++
++            22'b0110000_?????_101_0110011, 22'b0110000_?????_101_0010011: begin
++                return B_EXTENSION ? BIT_ROR : BIT_IDLE;
++            end
++
++            22'b0010100_00111_101_0010011: begin
++                return B_EXTENSION ? BIT_ORC_B : BIT_IDLE;
++            end
++
++            22'b0110100_11000_101_0010011: begin
++                return B_EXTENSION ? BIT_REV8 : BIT_IDLE;
++            end
++
++            22'b0100100_?????_001_0110011, 22'b0100100_?????_001_0010011: begin
++                return B_EXTENSION ? BIT_BCLR : BIT_IDLE;
++            end
++
++            22'b0100100_?????_101_0110011, 22'b0100100_?????_101_0010011: begin
++                return B_EXTENSION ? BIT_BEXT : BIT_IDLE;
++            end
++
++            22'b0110100_?????_001_0110011, 22'b0110100_?????_001_0010011: begin
++                return B_EXTENSION ? BIT_BINV : BIT_IDLE;
++            end
++
++            22'b0010100_?????_001_0110011, 22'b0010100_?????_001_0010011: begin
++                return B_EXTENSION ? BIT_BSET : BIT_IDLE;
++            end
++
++            22'b0000111_?????_101_0110011: begin
++                return ZICOND_EXTENSION ? BIT_CZERO_EQZ : BIT_IDLE;
++            end
++
++            22'b0000111_?????_111_0110011: begin
++                return ZICOND_EXTENSION ? BIT_CZERO_NEZ : BIT_IDLE;
++            end
++
++            default: begin
++                return BIT_IDLE;
++            end
++        endcase
++    endfunction
++
+     logic illegal_instruction; // Each recognized encoding explicitly clears the default fault.
+     always_comb begin
+         // Zero is the disabled value of every control, including fields added
+@@ -470,6 +584,13 @@ module control #(
+             end
+         endcase
+ 
++        // OP and OP-IMM already supply the register controls and ALU_OUT.
++        // Qualify their additional encodings before applying the RV32E check.
++        cif.control.alu.bit_op = bit_decode(cif.instruction.raw);
++        if (cif.control.alu.bit_op != BIT_IDLE) begin
++            illegal_instruction = 1'b0;
++        end
++
+         if (E_EXTENSION &&
+             ((cif.control.read_rs1 && cif.instruction.r.rs1[4]) ||
+             (cif.control.read_rs2 && cif.instruction.r.rs2[4]) ||
+diff --git a/source/core_tiles/base/rtl/pipeline/units/csr_file.sv b/source/core_tiles/base/rtl/pipeline/units/csr_file.sv
+index 7bf2a2e..6b2f7b2 100644
+--- a/source/core_tiles/base/rtl/pipeline/units/csr_file.sv
++++ b/source/core_tiles/base/rtl/pipeline/units/csr_file.sv
+@@ -30,9 +30,9 @@ module csr_file #(
+     // Read-only MISA: MXL=1 (XLEN 32) in [31:30], EXTENSIONS in [25:0]. The
+     // datapath selects decode and arithmetic units from the same mask.
+     localparam word_t MISA = {2'b01, 4'b0, EXTENSIONS};
+-    // MISA.A/C/E/I/M are bits 0/2/4/8/12; exactly one integer base must be present.
+-    if (!(EXTENSIONS[8] ^ EXTENSIONS[4]) || |(EXTENSIONS & ~26'h0001115)) begin : unsupported_extensions
+-        $error("Base EXTENSIONS requires exactly one of I or E, with optional M, A and C");
++    // MISA.A/B/C/E/I/M are bits 0/1/2/4/8/12. Exactly one integer base must be present.
++    if (!(EXTENSIONS[8] ^ EXTENSIONS[4]) || |(EXTENSIONS & ~26'h0001117)) begin : unsupported_extensions
++        $error("Base EXTENSIONS requires exactly one of I or E, with optional M, A, B and C");
+     end
+     csr_state_t state;
+     csr_state_t next_state;
+diff --git a/source/core_tiles/base/tb/units/control_tb_control_exception.svh b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+index 0c6437b..6da5617 100644
+--- a/source/core_tiles/base/tb/units/control_tb_control_exception.svh
++++ b/source/core_tiles/base/tb/units/control_tb_control_exception.svh
+@@ -91,7 +91,13 @@
+             check(32'h402081b3, 0, 0, 0); // sub x3,x1,x2
+             check(32'h4020d1b3, 0, 0, 0); // sra x3,x1,x2
+             check(32'h402091b3, 1, 8'd2, 32'h402091b3); // sll x3,x1,x2 with funct7 0x20
+-            check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3); // and x3,x1,x2 with funct7 0x20
++            // ANDN x3,x1,x2 uses the alternate AND encoding under Zbb.
++            if (B_EXTENSION) begin
++                check(32'h4020f1b3, 0, 0, 0);
++            end
++            else begin
++                check(32'h4020f1b3, 1, 8'd2, 32'h4020f1b3);
++            end
+             check(32'h00109193, 0, 0, 0); // slli x3,x1,1
+             check(32'h4010d193, 0, 0, 0); // srai x3,x1,1
+             check(32'h40109193, 1, 8'd2, 32'h40109193); // slli x3,x1,1 with imm[11:5] 0x20
+diff --git a/source/memory_fabrics/parallel/fabric.toml b/source/memory_fabrics/parallel/fabric.toml
+new file mode 100644
+index 0000000..cc3a6cb
+--- /dev/null
++++ b/source/memory_fabrics/parallel/fabric.toml
+@@ -0,0 +1,31 @@
++name = "parallel"
++dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
++verification = "../atomic_snoop/checks/stateful.toml"
++include_dirs = ["rtl", "../atomic_snoop/rtl"]
++files = ["rtl/parallel_bus.sv"]
++
++[interfaces]
++cache = "prism_cache_fabric_v1"
++memory = "prism_blocking_memory_v2"
++coherent = "prism_coherent_bus_v1"
++
++[integration]
++tile_array = true
++tile_count_parameter = "NUM_TILES"
++
++[microarchitecture]
++PARALLEL_RAM = 1
++
++[microarchitecture_options.PARALLEL_RAM]
++values = [1]
++
++[entrypoints.fabric]
++top = "parallel_bus"
++files = ["rtl/parallel_bus.sv"]
++
++[capabilities]
++parameterized_tiles = true
++arbitration = "round_robin"
++coherent_line_bytes = 8
++uncached_byte_masks = true
++evidence = ["rtl/parallel_bus.sv"]
+diff --git a/source/memory_fabrics/parallel/rtl/parallel_bus.sv b/source/memory_fabrics/parallel/rtl/parallel_bus.sv
+new file mode 100644
+index 0000000..f6e6276
+--- /dev/null
++++ b/source/memory_fabrics/parallel/rtl/parallel_bus.sv
+@@ -0,0 +1,216 @@
++`include "cache_fabric_if.vh"
++`include "coherent_bus_if.vh"
++`include "memory_port_if.vh"
++`include "memory_map_pkg.vh"
++
++// NUM_TILES nonallocating data ports share one masked writer and each get a
++// synchronous RAM reader. Fetches and non-RAM data use the blocking port.
++// All channels share clk. Asynchronous active-low n_rst cancels pending work.
++// A store completes at arbitration. A load samples RAM on its first eligible
++// edge and completes one cycle later. Within an edge, loads precede the store.
++// Lock requests compete with stores and reserve the writer until release.
++module parallel_bus #(
++    parameter int NUM_TILES = 4
++) (
++    input logic clk,
++    input logic n_rst,
++    cache_fabric_if.fabric cache_bus[NUM_TILES],
++    coherent_bus_if.bus coherent[NUM_TILES],
++    memory_port_if.requester ramif
++);
++    import memory_bus_pkg::*;
++    import coherence_pkg::*;
++    import memory_map_pkg::*;
++    import riscv_pkg::*;
++
++    typedef logic [NUM_TILES-1:0] ports_t;
++    ports_t stores;
++    ports_t locks;
++    ports_t locked;
++    ports_t contenders;
++    ports_t grant;
++    ports_t winner;
++    ports_t priority_mask;
++    ports_t read_done;
++    ports_t peripherals;
++    ports_t fetches;
++    ports_t slow_owner;
++    ports_t slow_priority;
++    ports_t slow_grant;
++    logic fetching;
++    word_t [NUM_TILES-1:0] addresses;
++    word_t [NUM_TILES-1:0] pcs;
++    beat_t [NUM_TILES-1:0] payloads;
++    byte_mask_t [NUM_TILES-1:0] masks;
++
++    // The mask selects slots above the last winner. Wrap only if none ask.
++    function automatic ports_t arbitrate(input ports_t requests, input ports_t mask);
++        ports_t preferred;
++        preferred = requests & mask;
++        if (|preferred) begin
++            return preferred & -preferred;
++        end
++        return requests & -requests;
++    endfunction
++
++    function automatic ports_t following(input ports_t selected);
++        return ~(selected | (selected - 1'b1));
++    endfunction
++
++    assign contenders = stores | locks;
++    assign grant = (|locked) ? locked : arbitrate(contenders, priority_mask);
++    assign winner = grant & stores;
++
++    // A requester drops lock after the write or a failed reservation check.
++    // Leave the next turn to waiting peers, including other lock requests.
++    always_ff @(posedge clk or negedge n_rst) begin
++        if (!n_rst) begin
++            locked <= '0;
++            priority_mask <= '1;
++        end
++        else begin
++            locked <= grant & locks;
++            if (|grant) begin
++                priority_mask <= following(grant);
++            end
++        end
++    end
++
++    word_t write_address;
++    beat_t write_data;
++    byte_mask_t write_mask;
++    ports_t write_owner;
++    word_t broadcast_address;
++    beat_t bypass_data;
++
++    always_comb begin
++        write_address = '0;
++        write_data = '0;
++        write_mask = '0;
++        for (int i = 0; i < NUM_TILES; i++) begin
++            if (winner[i]) begin
++                write_address |= addresses[i];
++                write_data |= payloads[i];
++                write_mask |= masks[i];
++            end
++        end
++    end
++
++    // The physical write follows the grant by one edge. Notify peers on
++    // that edge so a simultaneous LR (ordered before this store) reserves
++    // first and then observes the invalidation through uncached_data.
++    always_ff @(posedge clk or negedge n_rst) begin
++        if (!n_rst) begin
++            ramif.store_mask <= '0;
++            write_owner <= '0;
++        end
++        else begin
++            ramif.store_mask <= write_mask;
++            write_owner <= winner;
++        end
++    end
++
++    always_ff @(posedge clk) begin
++        ramif.store_address <= write_address - RAM_BASE;
++        ramif.store_data <= write_data;
++        broadcast_address <= write_address;
++        bypass_data <= ramif.store_data;
++    end
++
++    // A separate round robin captures one slow request. Within a tile the
++    // data channel goes first. The tile holds both requests until completion.
++    assign slow_grant = arbitrate(peripherals | fetches, slow_priority);
++    assign ramif.valid = |slow_owner;
++    always_ff @(posedge clk or negedge n_rst) begin
++        if (!n_rst) begin
++            slow_owner <= '0;
++            slow_priority <= '1;
++            fetching <= 1'b0;
++            ramif.operation <= MEMORY_INVALID;
++            ramif.address <= '0;
++            ramif.byte_enable <= '0;
++            ramif.write_data <= '0;
++        end
++        else if (ramif.valid) begin
++            if (ramif.complete) begin
++                slow_owner <= '0;
++            end
++        end
++        else if (|slow_grant) begin
++            slow_owner <= slow_grant;
++            slow_priority <= following(slow_grant);
++            for (int i = 0; i < NUM_TILES; i++) begin
++                if (slow_grant[i]) begin
++                    fetching <= !peripherals[i];
++                    ramif.write_data <= payloads[i];
++                    if (peripherals[i]) begin
++                        ramif.operation <= writes[i] ? MEMORY_WRITE : MEMORY_READ;
++                        ramif.address <= addresses[i];
++                        ramif.byte_enable <= masks[i];
++                    end
++                    else begin
++                        ramif.operation <= MEMORY_FETCH;
++                        ramif.address <= pcs[i];
++                        ramif.byte_enable <= '1;
++                    end
++                end
++            end
++        end
++    end
++
++    ports_t writes;
++    for (genvar i = 0; i < NUM_TILES; i++) begin : clients
++        logic installed;
++        logic load;
++        logic slow_done;
++        byte_mask_t forward_mask;
++        beat_t forwarded;
++
++        assign pcs[i] = cache_bus[i].instruction_address;
++        assign fetches[i] = cache_bus[i].instruction_read;
++        assign addresses[i] = cache_bus[i].data_address;
++        assign writes[i] = cache_bus[i].data_write;
++        assign payloads[i] = cache_bus[i].data_write_data;
++        assign masks[i] = cache_bus[i].data_mask;
++        assign installed = is_reservable(addresses[i]);
++        assign peripherals[i] = !installed && (cache_bus[i].data_read || writes[i]);
++        assign stores[i] = installed && writes[i];
++        assign locks[i] = coherent[i].lock;
++        assign load = installed && cache_bus[i].data_read && !read_done[i] &&
++            (!(|locked) || locked[i]);
++        assign ramif.load_address[i] = addresses[i] - RAM_BASE;
++
++        always_ff @(posedge clk or negedge n_rst) begin
++            if (!n_rst) begin
++                read_done[i] <= 1'b0;
++            end
++            else begin
++                read_done[i] <= load;
++            end
++        end
++
++        // Read-first RAM returns the old bytes on a collision. The store
++        // granted on the preceding edge is already visible to this load.
++        always_ff @(posedge clk) begin
++            forward_mask <= addresses[i] == broadcast_address ? ramif.store_mask : '0;
++        end
++        for (genvar lane = 0; lane < BEAT_BYTES; lane++) begin : lanes
++            assign forwarded[lane*8 +: 8] = forward_mask[lane] ?
++                bypass_data[lane*8 +: 8] : ramif.loads[i][lane*8 +: 8];
++        end
++
++        assign slow_done = slow_owner[i] && ramif.complete;
++        assign cache_bus[i].instruction_wait = !(slow_done && fetching);
++        assign cache_bus[i].instruction_error = ramif.error;
++        assign cache_bus[i].instruction_data = ramif.read_data;
++        assign cache_bus[i].data_wait = !(winner[i] || read_done[i] || (slow_done && !fetching));
++        assign cache_bus[i].data_read_data = read_done[i] ? forwarded : ramif.read_data;
++        assign cache_bus[i].data_error = slow_done && !fetching && ramif.error;
++
++        assign coherent[i].shared = 1'b0;
++        assign coherent[i].upgrade_wait = 1'b1;
++        assign coherent[i].lock_wait = !locked[i];
++        assign coherent[i].snoop_command = (|write_owner) && !write_owner[i] ? SNOOP_INVALIDATE : SNOOP_NONE;
++        assign coherent[i].snoop_address = broadcast_address;
++    end
++endmodule
+diff --git a/source/soc/bench_memory.toml b/source/soc/bench_memory.toml
+new file mode 100644
+index 0000000..45bffbc
+--- /dev/null
++++ b/source/soc/bench_memory.toml
+@@ -0,0 +1,2 @@
++extends = "memory.toml"
++ram_bytes = 131072
+diff --git a/source/soc/interfaces/memory_port_if.vh b/source/soc/interfaces/memory_port_if.vh
+index b2fe6ac..f5af2f3 100644
+--- a/source/soc/interfaces/memory_port_if.vh
++++ b/source/soc/interfaces/memory_port_if.vh
+@@ -14,7 +14,16 @@
+ // beat, including consecutive requests with identical fields.
+ // During reset the requester holds valid low. Reset may discard a response
+ // after a target side effect. Forward progress requires target completion.
+-interface memory_port_if;
++// With READERS > 0, the parallel RAM fabric also drives one physical beat
++// address per load port and one shared write. All use byte offsets into RAM.
++// Each rising edge samples every read and commits store_mask lanes. loads
++// returns the pre-write beats in the following cycle. The fabric forwards
++// overlapping bytes and drives store_mask low in reset. Keep the blocking
++// port read-only on RAM while the parallel writer runs.
++interface memory_port_if #(
++    parameter int READERS = 0,
++    localparam int PORTS = READERS > 0 ? READERS : 1
++);
+     import memory_bus_pkg::*;
+     import riscv_pkg::*;
+ 
+@@ -27,12 +36,22 @@ interface memory_port_if;
+     logic error;
+     beat_t read_data;
+ 
++    word_t [PORTS-1:0] load_address;
++    beat_t [PORTS-1:0] loads;
++    byte_mask_t store_mask;
++    word_t store_address;
++    beat_t store_data;
++
+     modport requester (
++        output load_address, store_mask, store_address, store_data,
++        input loads,
+         output valid, operation, address, byte_enable, write_data,
+         input complete, error, read_data
+     );
+ 
+     modport target (
++        input load_address, store_mask, store_address, store_data,
++        output loads,
+         input valid, operation, address, byte_enable, write_data,
+         output complete, error, read_data
+     );
+diff --git a/source/soc/memory/rtl/ram.sv b/source/soc/memory/rtl/ram.sv
+index bdb56b2..0e4e8a2 100644
+--- a/source/soc/memory/rtl/ram.sv
++++ b/source/soc/memory/rtl/ram.sv
+@@ -3,6 +3,8 @@
+ `include "soc_config_pkg.vh"
+ `include "memory_port_if.vh"
+ 
++// READERS adds independent synchronous loads and a shared masked store
++// alongside the blocking port. See memory_port_if.vh for collision ordering.
+ // One-command synchronous RAM target (memory_port_if.vh) with a 32-bit physical
+ // debug port. The memory map supplies RAM_BYTES. The first clk edge seeing a
+ // valid request while idle captures it. With LAT in 1..16, a read completes LAT
+@@ -32,6 +34,7 @@ module ram (
+     import memory_bus_pkg::*;
+ 
+     // BAD fills read_data outside a successful response.
++    parameter int READERS = 0;
+     parameter BAD = 32'hBAD1BAD1,
+         LAT = 1;
+     parameter string MEM_INIT_FILE = "meminit.mem";
+@@ -118,9 +121,35 @@ module ram (
+ 
+     assign debug_address_valid = 32'(dbg_addr) < WORD_DEPTH;
+     assign debug_write_selected = dbg_write && reset_active && debug_address_valid && write_lanes == '0;
+-    assign storage_write_address = debug_write_selected ? BEAT_ADDR_W'(dbg_addr >> 1) : write_address;
+-    assign storage_write_payload = debug_write_selected ? {dbg_data_in, dbg_data_in} : write_payload;
+-    assign storage_write_lanes = debug_write_selected ? (dbg_addr[0] ? 8'hf0 : 8'h0f) : write_lanes;
++    logic parallel_write;
++    logic [READERS+1:0][BEAT_ADDR_W-1:0] read_addresses;
++    beat_t [READERS+1:0] read_beats;
++
++    assign parallel_write = READERS > 0 && |ramif.store_mask;
++    always_comb begin
++        storage_write_address = write_address;
++        storage_write_payload = write_payload;
++        storage_write_lanes = write_lanes;
++        if (debug_write_selected) begin
++            storage_write_address = BEAT_ADDR_W'(dbg_addr >> 1);
++            storage_write_payload = {dbg_data_in, dbg_data_in};
++            storage_write_lanes = dbg_addr[0] ? 8'hf0 : 8'h0f;
++        end
++        else if (parallel_write) begin
++            storage_write_address = BEAT_ADDR_W'(ramif.store_address >> 3);
++            storage_write_payload = ramif.store_data;
++            storage_write_lanes = ramif.store_mask;
++        end
++    end
++
++    assign read_addresses[0] = BEAT_ADDR_W'(ramif.address >> 3);
++    assign read_addresses[1] = BEAT_ADDR_W'(dbg_addr >> 1);
++    assign q = read_beats[0];
++    assign debug_beat = read_beats[1];
++    for (genvar port = 0; port < READERS; port++) begin : load_ports
++        assign read_addresses[port+2] = BEAT_ADDR_W'(ramif.load_address[port] >> 3);
++        assign ramif.loads[port] = read_beats[port+2];
++    end
+ 
+     // The loader shares the bus write path. Read port 0 serves the bus. A reset
+     // glitch can spoil its read, but cannot change storage, and the requester
+@@ -129,7 +158,7 @@ module ram (
+     block_ram #(
+         .WIDTH(8*BEAT_BYTES),
+         .WORDS(BEAT_DEPTH),
+-        .READ_PORTS(2),
++        .READ_PORTS(READERS + 2),
+         .WRITE_LANES(BEAT_BYTES),
+         .INIT_FILE(MEM_INIT_FILE),
+         .INIT_WIDTH(32)
+@@ -138,9 +167,9 @@ module ram (
+         .write_enable(storage_write_lanes),
+         .write_address(storage_write_address),
+         .write_data(storage_write_payload),
+-        .read_enable({debug_address_valid, capture_read}),
+-        .read_address({BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)}),
+-        .read_data({debug_beat, q})
++        .read_enable({{READERS{1'b1}}, debug_address_valid, capture_read}),
++        .read_address(read_addresses),
++        .read_data(read_beats)
+     );
+ 
+     always_ff @(posedge clk) begin
+diff --git a/source/soc/rtl/system.sv b/source/soc/rtl/system.sv
+index 0e91f5b..e966488 100644
+--- a/source/soc/rtl/system.sv
++++ b/source/soc/rtl/system.sv
+@@ -1,4 +1,5 @@
+ `include "tile_selection.vh"
++`include "fabric_config.vh"
+ `include "riscv_pkg.vh"
+ `include "memory_bus_pkg.vh"
+ `include "memory_map_pkg.vh"
+@@ -220,7 +221,23 @@ module system #(
+         end
+     end
+ 
+-    memory_port_if ramif(), physical_ramif(), romif(), rom_storageif();
++`ifdef PRISM_FABRIC_PARALLEL_RAM
++    localparam int READERS = NUM_HARTS;
++`else
++    localparam int READERS = 0;
++`endif
++    memory_port_if #(.READERS(READERS)) ramif();
++    memory_port_if #(.READERS(READERS)) physical_ramif();
++    memory_port_if romif();
++    memory_port_if rom_storageif();
++
++    // The fast ports bypass address decoding in the peripheral router.
++    // The fabric admits only installed RAM and supplies physical offsets.
++    assign physical_ramif.load_address = ramif.load_address;
++    assign physical_ramif.store_mask = ramif.store_mask;
++    assign physical_ramif.store_address = ramif.store_address;
++    assign physical_ramif.store_data = ramif.store_data;
++    assign ramif.loads = physical_ramif.loads;
+     mmio_if cpu_mmio(), peripherals();
+     if (ASYNC_PERIPHERALS) begin : peripheral_crossing
+         mmio_cdc bridge (.cpu(cpu_mmio), .peripheral_clk(peripheral_clk),
+@@ -309,7 +326,12 @@ module system #(
+         .ramif(physical_ramif)
+     );
+ `else
+-    `PRISM_RAM_MODULE #(.MEM_INIT_FILE(MEM_INIT_FILE), .LAT(RAM_LAT)) RAM (
++    `PRISM_RAM_MODULE #(
++`ifdef PRISM_FABRIC_PARALLEL_RAM
++        .READERS(READERS),
++`endif
++        .MEM_INIT_FILE(MEM_INIT_FILE), .LAT(RAM_LAT)
++    ) RAM (
+         .clk(clk),
+         .n_rst(ram_n_rst),
+         .ramif(physical_ramif),

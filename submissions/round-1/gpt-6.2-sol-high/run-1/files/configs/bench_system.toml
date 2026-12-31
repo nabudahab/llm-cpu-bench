@@ -1,0 +1,12 @@
+extends = "system.toml"
+name = "bench_system"
+
+[clocks]
+cpu = 90.9090909090909
+peripheral = 71.4285714285714
+
+[socs.mcu]
+manifest = "bench.toml"
+
+[board.pins]
+jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }

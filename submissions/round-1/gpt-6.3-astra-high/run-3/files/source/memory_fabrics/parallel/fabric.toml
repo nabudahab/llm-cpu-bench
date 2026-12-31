@@ -1,0 +1,33 @@
+name = "parallel"
+dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
+verification = "../atomic_snoop/checks/stateful.toml"
+include_dirs = ["rtl", "../atomic_snoop/rtl"]
+test_dirs = ["tb"]
+unit_tests = ["parallel_bus_tb"]
+files = ["rtl/parallel_bus.sv"]
+
+[interfaces]
+cache = "prism_cache_fabric_v1"
+memory = "prism_blocking_memory_v2"
+coherent = "prism_coherent_bus_v1"
+
+[integration]
+tile_array = true
+tile_count_parameter = "NUM_TILES"
+
+[microarchitecture]
+PARALLEL_RAM = 1
+
+[microarchitecture_options.PARALLEL_RAM]
+values = [1]
+
+[entrypoints.fabric]
+top = "parallel_bus"
+files = ["rtl/parallel_bus.sv"]
+
+[capabilities]
+parameterized_tiles = true
+arbitration = "round_robin"
+coherent_line_bytes = 8
+uncached_byte_masks = true
+evidence = ["rtl/parallel_bus.sv"]

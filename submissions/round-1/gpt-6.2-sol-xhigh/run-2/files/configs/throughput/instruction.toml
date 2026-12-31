@@ -1,0 +1,5 @@
+extends = "../../source/caches/instruction/component.toml"
+
+[microarchitecture]
+IIDX_W = 9
+ILINE_BYTES = 16

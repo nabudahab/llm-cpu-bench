@@ -1,0 +1,4 @@
+source = "core_tile_tb.sv"
+
+[runner]
+finish_on_wfi = true

@@ -1,0 +1,1 @@
+-mabi=ilp32d -O3 -funroll-all-loops -finline-limit=1000 -fno-common -mbranch-cost=1

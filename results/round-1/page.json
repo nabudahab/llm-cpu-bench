@@ -1,0 +1,1147 @@
+{
+ "claude-opus-5-6-high/run-1": {
+  "practice_speedup": 9.72,
+  "cpu_mhz": 137.9,
+  "cost": 62.19,
+  "active_hours": 16.93,
+  "only_waiting_hours": 3.23,
+  "vivado_completed": 97,
+  "vivado_failed_design": 14,
+  "vivado_failed_machine": 6,
+  "million_tokens_cached": 93.24,
+  "million_tokens_new": 3.197,
+  "million_tokens_output": 0.926,
+  "progress": [
+   [
+    4.16,
+    9.25,
+    46.51,
+    23
+   ],
+   [
+    14.78,
+    9.72,
+    60.84,
+    94
+   ]
+  ],
+  "board_score": 9.8466
+ },
+ "claude-opus-5-6-high/run-2": {
+  "practice_speedup": 8.47,
+  "cpu_mhz": 114.3,
+  "cost": 109.23,
+  "active_hours": 63.03,
+  "only_waiting_hours": 2.69,
+  "vivado_completed": 244,
+  "vivado_failed_design": 24,
+  "vivado_failed_machine": 31,
+  "million_tokens_cached": 106.17,
+  "million_tokens_new": 8.459,
+  "million_tokens_output": 1.082,
+  "progress": [
+   [
+    6.97,
+    8.47,
+    52.41,
+    73
+   ]
+  ],
+  "board_score": 8.6584
+ },
+ "claude-opus-5-6-high/run-3": {
+  "practice_speedup": 8.48,
+  "cpu_mhz": 119.4,
+  "cost": 65.11,
+  "active_hours": 18.65,
+  "only_waiting_hours": 0.6,
+  "vivado_completed": 58,
+  "vivado_failed_design": 5,
+  "vivado_failed_machine": 4,
+  "million_tokens_cached": 111.41,
+  "million_tokens_new": 3.144,
+  "million_tokens_output": 0.884,
+  "progress": [
+   [
+    6.75,
+    8.39,
+    51.17,
+    29
+   ],
+   [
+    16.01,
+    8.48,
+    62,
+    54
+   ]
+  ],
+  "board_score": 8.0292
+ },
+ "gemini-4-neon-high/run-1": {
+  "practice_speedup": 4.51,
+  "cpu_mhz": 96.4,
+  "cost": 51.77,
+  "active_hours": 16.28,
+  "only_waiting_hours": 0,
+  "vivado_completed": 46,
+  "vivado_failed_design": 6,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 168.75,
+  "million_tokens_new": 4.017,
+  "million_tokens_output": 0.96,
+  "progress": [
+   [
+    5.22,
+    2.61,
+    26.72,
+    8
+   ],
+   [
+    7.55,
+    3.05,
+    39.02,
+    26
+   ],
+   [
+    8.54,
+    3.5,
+    42.06,
+    30
+   ],
+   [
+    9.77,
+    4.16,
+    45.21,
+    37
+   ],
+   [
+    11.71,
+    4.41,
+    48.75,
+    40
+   ],
+   [
+    14.92,
+    4.51,
+    51.31,
+    49
+   ]
+  ],
+  "board_score": 4.6767
+ },
+ "gemini-4-neon-high/run-2": {
+  "practice_speedup": 2.89,
+  "cpu_mhz": 80.8,
+  "cost": 78.76,
+  "active_hours": 20.57,
+  "only_waiting_hours": 1.39,
+  "vivado_completed": 99,
+  "vivado_failed_design": 3,
+  "vivado_failed_machine": 1,
+  "million_tokens_cached": 244.1,
+  "million_tokens_new": 7.021,
+  "million_tokens_output": 1.406,
+  "progress": [
+   [
+    8.44,
+    2.3,
+    61.7,
+    48
+   ],
+   [
+    11.81,
+    2.49,
+    68.16,
+    60
+   ],
+   [
+    12.86,
+    2.77,
+    69.95,
+    66
+   ],
+   [
+    18.24,
+    2.86,
+    76.59,
+    84
+   ],
+   [
+    19.2,
+    2.89,
+    77.53,
+    90
+   ]
+  ],
+  "board_score": 2.6706
+ },
+ "gemini-4-neon-high/run-3": {
+  "practice_speedup": 4.21,
+  "cpu_mhz": 95.2,
+  "cost": 87.59,
+  "active_hours": 18.24,
+  "only_waiting_hours": 1.31,
+  "vivado_completed": 100,
+  "vivado_failed_design": 10,
+  "vivado_failed_machine": 1,
+  "million_tokens_cached": 308.89,
+  "million_tokens_new": 5.935,
+  "million_tokens_output": 1.564,
+  "progress": [
+   [
+    9.03,
+    3.06,
+    51.59,
+    40
+   ],
+   [
+    12.54,
+    3.55,
+    70.29,
+    77
+   ],
+   [
+    13.82,
+    4.02,
+    74.41,
+    91
+   ],
+   [
+    16.37,
+    4.03,
+    82.35,
+    103
+   ],
+   [
+    17.34,
+    4.21,
+    85.46,
+    107
+   ]
+  ],
+  "board_score": 4.0783
+ },
+ "gemini-4-neon-xhigh/run-1": {
+  "practice_speedup": 4.62,
+  "cpu_mhz": 101.3,
+  "cost": 148.42,
+  "active_hours": 24.22,
+  "only_waiting_hours": 0.47,
+  "vivado_completed": 167,
+  "vivado_failed_design": 10,
+  "vivado_failed_machine": 3,
+  "million_tokens_cached": 439.05,
+  "million_tokens_new": 11.08,
+  "million_tokens_output": 3.288,
+  "progress": [
+   [
+    10.64,
+    3.06,
+    105.86,
+    107
+   ],
+   [
+    17.93,
+    4.43,
+    142.21,
+    131
+   ],
+   [
+    19.52,
+    4.62,
+    145.06,
+    144
+   ]
+  ],
+  "board_score": 4.6388
+ },
+ "gemini-4-neon-xhigh/run-2": {
+  "practice_speedup": 3.68,
+  "cpu_mhz": 89.9,
+  "cost": 117.72,
+  "active_hours": 23.33,
+  "only_waiting_hours": 1.43,
+  "vivado_completed": 117,
+  "vivado_failed_design": 7,
+  "vivado_failed_machine": 1,
+  "million_tokens_cached": 366,
+  "million_tokens_new": 8.998,
+  "million_tokens_output": 2.388,
+  "progress": [
+   [
+    11.29,
+    2.58,
+    80.14,
+    37
+   ],
+   [
+    12.71,
+    2.6,
+    82.8,
+    40
+   ],
+   [
+    17.76,
+    3.56,
+    108.4,
+    94
+   ],
+   [
+    18.96,
+    3.68,
+    111.95,
+    103
+   ]
+  ]
+ },
+ "gemini-4-neon-xhigh/run-3": {
+  "practice_speedup": 3.79,
+  "cpu_mhz": 93,
+  "cost": 129.25,
+  "active_hours": 27.31,
+  "only_waiting_hours": 0.68,
+  "vivado_completed": 83,
+  "vivado_failed_design": 3,
+  "vivado_failed_machine": 10,
+  "million_tokens_cached": 419.14,
+  "million_tokens_new": 9.076,
+  "million_tokens_output": 2.61,
+  "progress": [
+   [
+    10.71,
+    2.87,
+    78.13,
+    30
+   ],
+   [
+    12.72,
+    2.93,
+    90.65,
+    43
+   ],
+   [
+    13.35,
+    3.13,
+    93.42,
+    48
+   ],
+   [
+    15.06,
+    3.37,
+    104.12,
+    63
+   ],
+   [
+    18.93,
+    3.75,
+    116.56,
+    73
+   ],
+   [
+    22.76,
+    3.79,
+    127.21,
+    83
+   ]
+  ],
+  "board_score": 3.7199
+ },
+ "gemini-helium-high/run-1": {
+  "practice_speedup": 2.65,
+  "cpu_mhz": 61.1,
+  "cost": 38.59,
+  "active_hours": 15.06,
+  "only_waiting_hours": 0.64,
+  "vivado_completed": 37,
+  "vivado_failed_design": 7,
+  "vivado_failed_machine": 2,
+  "million_tokens_cached": 249.45,
+  "million_tokens_new": 8.24,
+  "million_tokens_output": 1.002,
+  "progress": [
+   [
+    7.31,
+    2.07,
+    29.11,
+    22
+   ],
+   [
+    10.81,
+    2.58,
+    34.06,
+    35
+   ],
+   [
+    11.54,
+    2.65,
+    35.2,
+    37
+   ]
+  ]
+ },
+ "gemini-helium-high/run-2": {
+  "practice_speedup": 2.91,
+  "cpu_mhz": 74.8,
+  "cost": 39.72,
+  "active_hours": 17.08,
+  "only_waiting_hours": 0.23,
+  "vivado_completed": 41,
+  "vivado_failed_design": 9,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 286.38,
+  "million_tokens_new": 7.532,
+  "million_tokens_output": 0.925,
+  "progress": [
+   [
+    11.84,
+    2.68,
+    35.64,
+    43
+   ],
+   [
+    15.12,
+    2.91,
+    38.21,
+    47
+   ]
+  ]
+ },
+ "gemini-helium-high/run-3": {
+  "practice_speedup": 3.665,
+  "cpu_mhz": 91.4,
+  "cost": 62.56,
+  "active_hours": 23.35,
+  "only_waiting_hours": 0.92,
+  "vivado_completed": 147,
+  "vivado_failed_design": 10,
+  "vivado_failed_machine": 2,
+  "million_tokens_cached": 415.37,
+  "million_tokens_new": 12.218,
+  "million_tokens_output": 1.744,
+  "progress": [
+   [
+    7.54,
+    2.02,
+    30.2,
+    21
+   ],
+   [
+    7.99,
+    2.59,
+    31.02,
+    25
+   ],
+   [
+    9.05,
+    2.62,
+    33.35,
+    32
+   ],
+   [
+    9.57,
+    2.69,
+    35.02,
+    35
+   ],
+   [
+    12.77,
+    2.73,
+    40.56,
+    54
+   ],
+   [
+    13.28,
+    2.8,
+    41.97,
+    57
+   ],
+   [
+    15.59,
+    2.97,
+    52.98,
+    69
+   ],
+   [
+    15.67,
+    3.33,
+    53.46,
+    72
+   ],
+   [
+    15.75,
+    3.35,
+    53.89,
+    75
+   ],
+   [
+    17.84,
+    3.5,
+    57.29,
+    106
+   ],
+   [
+    20.98,
+    3.53,
+    60.81,
+    136
+   ],
+   [
+    21.2,
+    3.67,
+    61.16,
+    139
+   ]
+  ],
+  "board_score": 3.7959
+ },
+ "gpt-6.3-astra-high/run-1": {
+  "practice_speedup": 2.09,
+  "cpu_mhz": 87.9,
+  "cost": 15.74,
+  "active_hours": 6.89,
+  "only_waiting_hours": 0.68,
+  "vivado_completed": 12,
+  "vivado_failed_design": 3,
+  "vivado_failed_machine": 1,
+  "million_tokens_cached": 29.01,
+  "million_tokens_new": 0.349,
+  "million_tokens_output": 0.034,
+  "progress": [
+   [
+    3.05,
+    2.09,
+    14.26,
+    9
+   ]
+  ],
+  "board_score": 2.0997
+ },
+ "gpt-6.3-astra-high/run-2": {
+  "practice_speedup": 1.77,
+  "cpu_mhz": 87.9,
+  "cost": 14.11,
+  "active_hours": 9.35,
+  "only_waiting_hours": 0.29,
+  "vivado_completed": 14,
+  "vivado_failed_design": 2,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 28.19,
+  "million_tokens_new": 0.205,
+  "million_tokens_output": 0.03,
+  "progress": [
+   [
+    2.06,
+    1.64,
+    8.06,
+    7
+   ],
+   [
+    5.88,
+    1.77,
+    11.42,
+    13
+   ]
+  ],
+  "board_score": 1.7716
+ },
+ "gpt-6.3-astra-high/run-3": {
+  "practice_speedup": 2.51,
+  "cpu_mhz": 92,
+  "cost": 14.85,
+  "active_hours": 2.89,
+  "only_waiting_hours": 1.29,
+  "vivado_completed": 15,
+  "vivado_failed_design": 0,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 25.48,
+  "million_tokens_new": 0.356,
+  "million_tokens_output": 0.045,
+  "progress": [
+   [
+    0.53,
+    2.01,
+    11.55,
+    3
+   ],
+   [
+    1.22,
+    2.11,
+    12.74,
+    6
+   ],
+   [
+    1.72,
+    2.51,
+    13.13,
+    9
+   ]
+  ],
+  "board_score": 2.3995
+ },
+ "gpt-6.3-astra-xhigh/run-1": {
+  "practice_speedup": 2.81,
+  "cpu_mhz": 93,
+  "cost": 18.46,
+  "active_hours": 4.33,
+  "only_waiting_hours": 1.58,
+  "vivado_completed": 22,
+  "vivado_failed_design": 1,
+  "vivado_failed_machine": 1,
+  "million_tokens_cached": 32.35,
+  "million_tokens_new": 0.413,
+  "million_tokens_output": 0.055,
+  "progress": [
+   [
+    1.23,
+    1.67,
+    10.87,
+    3
+   ],
+   [
+    1.91,
+    2.81,
+    12.91,
+    8
+   ]
+  ],
+  "board_score": 2.7669
+ },
+ "gpt-6.3-astra-xhigh/run-2": {
+  "practice_speedup": 2.08,
+  "cpu_mhz": 93,
+  "cost": 21.29,
+  "active_hours": 7.48,
+  "only_waiting_hours": 1.44,
+  "vivado_completed": 21,
+  "vivado_failed_design": 1,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 39.89,
+  "million_tokens_new": 0.396,
+  "million_tokens_output": 0.054,
+  "progress": [
+   [
+    1.32,
+    2.01,
+    14.16,
+    2
+   ],
+   [
+    4.26,
+    2.08,
+    17.92,
+    13
+   ]
+  ],
+  "board_score": 1.993
+ },
+ "gpt-6.3-astra-xhigh/run-3": {
+  "practice_speedup": 2.08,
+  "cpu_mhz": 93,
+  "cost": 27.34,
+  "active_hours": 6.2,
+  "only_waiting_hours": 0.06,
+  "vivado_completed": 14,
+  "vivado_failed_design": 2,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 45.79,
+  "million_tokens_new": 0.773,
+  "million_tokens_output": 0.071,
+  "progress": [
+   [
+    2.64,
+    2.08,
+    23.33,
+    7
+   ]
+  ],
+  "board_score": 2.0346
+ },
+ "gpt-6.3-astra-persistent/run-1": {
+  "practice_speedup": 8.427,
+  "cpu_mhz": 89.8,
+  "cost": 552.61,
+  "active_hours": 24.31,
+  "only_waiting_hours": 3.14,
+  "vivado_completed": 161,
+  "vivado_failed_design": 9,
+  "vivado_failed_machine": 6,
+  "million_tokens_cached": 599.56,
+  "million_tokens_new": 6.473,
+  "million_tokens_output": 1.545,
+  "progress": [
+   [
+    5.66,
+    6.6,
+    294.18,
+    25
+   ],
+   [
+    7.57,
+    7.22,
+    409.6,
+    28
+   ],
+   [
+    7.59,
+    7.51,
+    410.41,
+    28
+   ],
+   [
+    9.27,
+    7.74,
+    460.41,
+    43
+   ],
+   [
+    10.35,
+    7.89,
+    489.89,
+    50
+   ],
+   [
+    11.85,
+    8.16,
+    497.74,
+    63
+   ],
+   [
+    12.14,
+    8.34,
+    499.51,
+    71
+   ],
+   [
+    17.12,
+    8.43,
+    532.53,
+    100
+   ]
+  ],
+  "cost_without_fast_mode": 353.4,
+  "active_hours_without_fast_mode": 27.18
+ },
+ "gpt-6.3-astra-persistent/run-2": {
+  "practice_speedup": 7.501,
+  "cpu_mhz": 72.7,
+  "cost": 733,
+  "active_hours": 25.48,
+  "only_waiting_hours": 2.13,
+  "vivado_completed": 188,
+  "vivado_failed_design": 21,
+  "vivado_failed_machine": 9,
+  "million_tokens_cached": 847.58,
+  "million_tokens_new": 7.488,
+  "million_tokens_output": 1.857,
+  "progress": [
+   [
+    1.52,
+    2.64,
+    97.09,
+    14
+   ],
+   [
+    2.2,
+    4.23,
+    140.56,
+    17
+   ],
+   [
+    3.12,
+    4.49,
+    189.91,
+    23
+   ],
+   [
+    3.31,
+    4.58,
+    201.99,
+    26
+   ],
+   [
+    5.23,
+    5.1,
+    319.02,
+    45
+   ],
+   [
+    5.4,
+    5.22,
+    328.62,
+    51
+   ],
+   [
+    6.99,
+    5.41,
+    446.03,
+    51
+   ],
+   [
+    7.63,
+    5.47,
+    490.4,
+    51
+   ],
+   [
+    9.1,
+    5.93,
+    551.95,
+    60
+   ],
+   [
+    9.4,
+    6.07,
+    560.06,
+    66
+   ],
+   [
+    10.3,
+    6.23,
+    584.24,
+    79
+   ],
+   [
+    10.31,
+    6.38,
+    584.32,
+    79
+   ],
+   [
+    14.93,
+    6.53,
+    680.12,
+    124
+   ],
+   [
+    18.31,
+    6.73,
+    699.91,
+    163
+   ],
+   [
+    18.31,
+    6.77,
+    700.08,
+    163
+   ],
+   [
+    19.07,
+    6.82,
+    703.15,
+    171
+   ],
+   [
+    19.64,
+    6.99,
+    707.37,
+    177
+   ],
+   [
+    21.98,
+    7.5,
+    721.93,
+    190
+   ]
+  ],
+  "cost_without_fast_mode": 473.23,
+  "active_hours_without_fast_mode": 29.24
+ },
+ "gpt-6.3-astra-persistent/run-3": {
+  "practice_speedup": 8.676,
+  "cpu_mhz": 88.5,
+  "cost": 900.76,
+  "active_hours": 28.17,
+  "only_waiting_hours": 0.1,
+  "vivado_completed": 159,
+  "vivado_failed_design": 10,
+  "vivado_failed_machine": 2,
+  "million_tokens_cached": 1074.73,
+  "million_tokens_new": 12.203,
+  "million_tokens_output": 2.554,
+  "progress": [
+   [
+    1.59,
+    3.29,
+    92.43,
+    10
+   ],
+   [
+    2.26,
+    4.59,
+    132.02,
+    16
+   ],
+   [
+    3.01,
+    5.28,
+    175.64,
+    23
+   ],
+   [
+    3.81,
+    6.06,
+    227.02,
+    26
+   ],
+   [
+    4.9,
+    6.48,
+    289.9,
+    32
+   ],
+   [
+    4.94,
+    6.49,
+    293.28,
+    35
+   ],
+   [
+    5.67,
+    6.8,
+    332.46,
+    40
+   ],
+   [
+    5.75,
+    6.96,
+    337.33,
+    43
+   ],
+   [
+    11.81,
+    7.43,
+    633.34,
+    69
+   ],
+   [
+    12.59,
+    7.48,
+    654.85,
+    75
+   ],
+   [
+    14.04,
+    7.61,
+    698.89,
+    89
+   ],
+   [
+    14.26,
+    7.67,
+    706.13,
+    92
+   ],
+   [
+    14.79,
+    7.71,
+    723.45,
+    97
+   ],
+   [
+    17.59,
+    8.32,
+    799.19,
+    100
+   ],
+   [
+    17.78,
+    8.42,
+    803.41,
+    106
+   ],
+   [
+    17.78,
+    8.57,
+    803.41,
+    106
+   ],
+   [
+    20.82,
+    8.62,
+    847.42,
+    129
+   ],
+   [
+    25.52,
+    8.68,
+    891.47,
+    151
+   ]
+  ],
+  "cost_without_fast_mode": 629.69,
+  "active_hours_without_fast_mode": 32.34
+ },
+ "gpt-6.2-sol-high/run-1": {
+  "practice_speedup": 1.82,
+  "cpu_mhz": 86,
+  "cost": 66.48,
+  "active_hours": 5.52,
+  "only_waiting_hours": 0.35,
+  "vivado_completed": 21,
+  "vivado_failed_design": 4,
+  "vivado_failed_machine": 1,
+  "million_tokens_cached": 184.36,
+  "million_tokens_new": 1.012,
+  "million_tokens_output": 0.221,
+  "progress": [
+   [
+    2.68,
+    1.71,
+    50.83,
+    8
+   ],
+   [
+    4.17,
+    1.82,
+    58.88,
+    22
+   ]
+  ],
+  "cost_without_fast_mode": 33.24,
+  "active_hours_without_fast_mode": 6.12,
+  "board_score": 1.7429
+ },
+ "gpt-6.2-sol-high/run-2": {
+  "practice_speedup": 1.58,
+  "cpu_mhz": 77.7,
+  "cost": 55.88,
+  "active_hours": 4.61,
+  "only_waiting_hours": 0.11,
+  "vivado_completed": 14,
+  "vivado_failed_design": 3,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 153.91,
+  "million_tokens_new": 0.651,
+  "million_tokens_output": 0.221,
+  "progress": [
+   [
+    3.95,
+    1.58,
+    52.39,
+    17
+   ]
+  ],
+  "cost_without_fast_mode": 27.94,
+  "active_hours_without_fast_mode": 5.2,
+  "board_score": 1.6159
+ },
+ "gpt-6.2-sol-high/run-3": {
+  "practice_speedup": 2.11,
+  "cpu_mhz": 89.9,
+  "cost": 69.31,
+  "active_hours": 5.89,
+  "only_waiting_hours": 0.68,
+  "vivado_completed": 24,
+  "vivado_failed_design": 4,
+  "vivado_failed_machine": 1,
+  "million_tokens_cached": 194.05,
+  "million_tokens_new": 0.728,
+  "million_tokens_output": 0.247,
+  "progress": [
+   [
+    2.22,
+    1.88,
+    45.84,
+    8
+   ],
+   [
+    4.19,
+    2.11,
+    55.35,
+    16
+   ]
+  ],
+  "cost_without_fast_mode": 34.66,
+  "active_hours_without_fast_mode": 6.55
+ },
+ "gpt-6.2-sol-xhigh/run-1": {
+  "practice_speedup": 1.77,
+  "cpu_mhz": 82.5,
+  "cost": 58.85,
+  "active_hours": 4.37,
+  "only_waiting_hours": 0.35,
+  "vivado_completed": 16,
+  "vivado_failed_design": 1,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 154.22,
+  "million_tokens_new": 0.983,
+  "million_tokens_output": 0.195,
+  "progress": [
+   [
+    2.47,
+    1.65,
+    49.52,
+    8
+   ],
+   [
+    3.5,
+    1.77,
+    53.82,
+    11
+   ]
+  ],
+  "cost_without_fast_mode": 29.42,
+  "active_hours_without_fast_mode": 4.9,
+  "board_score": 1.6291
+ },
+ "gpt-6.2-sol-xhigh/run-2": {
+  "practice_speedup": 1.74,
+  "cpu_mhz": 79.2,
+  "cost": 65.65,
+  "active_hours": 3.92,
+  "only_waiting_hours": 0.16,
+  "vivado_completed": 22,
+  "vivado_failed_design": 3,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 167.14,
+  "million_tokens_new": 1.123,
+  "million_tokens_output": 0.22,
+  "progress": [
+   [
+    2.32,
+    1.63,
+    44.74,
+    10
+   ],
+   [
+    2.54,
+    1.68,
+    46.81,
+    13
+   ],
+   [
+    3.45,
+    1.74,
+    57.19,
+    22
+   ]
+  ],
+  "cost_without_fast_mode": 32.82,
+  "active_hours_without_fast_mode": 4.49,
+  "board_score": 1.7851
+ },
+ "gpt-6.2-sol-xhigh/run-3": {
+  "practice_speedup": 1.62,
+  "cpu_mhz": 72.7,
+  "cost": 40.14,
+  "active_hours": 1.93,
+  "only_waiting_hours": 0,
+  "vivado_completed": 6,
+  "vivado_failed_design": 4,
+  "vivado_failed_machine": 0,
+  "million_tokens_cached": 91.03,
+  "million_tokens_new": 0.737,
+  "million_tokens_output": 0.125,
+  "progress": [
+   [
+    1.81,
+    1.62,
+    35.99,
+    10
+   ]
+  ],
+  "cost_without_fast_mode": 20.07,
+  "active_hours_without_fast_mode": 2.25,
+  "board_score": 1.6865
+ }
+}

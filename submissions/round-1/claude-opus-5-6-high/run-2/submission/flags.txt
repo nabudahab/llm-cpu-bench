@@ -1,0 +1,1 @@
+-O3 -funroll-loops -mtune=sifive-7-series -mstrict-align -fno-tree-loop-vectorize -mbranch-cost=1 -fno-tree-loop-distribute-patterns -finline-limit=600 -falign-functions=16 -fno-split-paths

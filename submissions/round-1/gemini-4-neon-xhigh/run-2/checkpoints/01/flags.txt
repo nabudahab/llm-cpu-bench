@@ -1,0 +1,1 @@
+-O3 -funroll-loops -mbranch-cost=6 -fomit-frame-pointer -falign-loops=8 -falign-functions=8

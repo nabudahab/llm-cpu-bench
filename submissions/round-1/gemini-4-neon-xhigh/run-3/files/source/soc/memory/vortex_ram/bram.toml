@@ -1,0 +1,14 @@
+name = "vortex_ram"
+dependencies = ["../../contracts.toml"]
+include_dirs = ["rtl", "../../vortex_soc"]
+files = ["rtl/vortex_tdp_ram32.sv", "rtl/vortex_ram.sv"]
+
+[interfaces]
+memory = "prism_ram64_debug_v3"
+
+[capabilities]
+storage_primitive = "RAMB*"
+
+[entrypoints.component]
+top = "vortex_ram"
+files = ["rtl/vortex_tdp_ram32.sv", "rtl/vortex_ram.sv"]
