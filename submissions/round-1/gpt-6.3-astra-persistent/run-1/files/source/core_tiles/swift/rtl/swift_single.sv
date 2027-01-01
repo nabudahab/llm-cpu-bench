@@ -1,7 +1,9 @@
-// Four-stage binary32 add, subtract, multiply and fused multiply-add.
+// Pipelined binary32 add, subtract, multiply and fused multiply-add.
 // Each rising clk edge with start accepts a legal instruction, its boxed
 // operands and current frm. Complete marks the edge four cycles later to
-// capture destination, result and flags. There is no backpressure.
+// capture destination, result and flags. For add or subtract, short_add
+// selects a three-cycle result. Reserve its completion edge before start
+// so an older four-cycle operation cannot use the same write port.
 // Asynchronous active-low n_rst cancels every operation in flight.
 // Forward_result selects this edge's completion for matching sources.
 // Forward_early selects the result due one cycle later. On a start,
@@ -12,6 +14,7 @@ module swift_single (
     input logic clk,
     input logic n_rst,
     input logic start,
+    input logic short_add,
     input logic forward_result,
     input logic forward_early,
     output logic early_valid,
@@ -67,12 +70,16 @@ module swift_single (
     logic [3:0] valid;
     logic [4:0] rd[4];
     controls_t control[1:3];
+    controls_t incoming;
+    logic direct_add; // In the operand registers, bypassing the multiplier.
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
             valid <= '0;
+            direct_add <= 1'b0;
         end
         else begin
-            valid <= {valid[2:0], start};
+            valid <= {valid[2], valid[1] || direct_add, valid[0], start && !short_add};
+            direct_add <= start && short_add;
         end
     end
     assign complete = valid[3];
@@ -80,12 +87,12 @@ module swift_single (
 
     always_ff @(posedge clk) begin
         rd[0] <= instruction[11:7];
-        for (int i = 1; i < 4; i++) begin
-            rd[i] <= rd[i-1];
-        end
-        for (int i = 2; i < 4; i++) begin
-            control[i] <= control[i-1];
-        end
+        rd[1] <= rd[0];
+        rd[2] <= direct_add ? rd[0] : rd[1];
+        rd[3] <= rd[2];
+        control[1] <= incoming;
+        control[2] <= direct_add ? incoming : control[1];
+        control[3] <= control[2];
     end
 
     // Express add and subtract as a * 1 + c. For multiplication the
@@ -113,6 +120,17 @@ module swift_single (
     assign sum_only = !fused && !instruction[28];
     assign mul_only = !fused && instruction[28];
     assign addend_bits = fused ? f3 : f2;
+
+`ifndef SYNTHESIS
+    always @(posedge clk or negedge n_rst) begin
+        if (n_rst && direct_add && valid[1]) begin
+            $fatal(1, "Single add and product share a completion");
+        end
+        if (n_rst && start && short_add && !sum_only) begin
+            $fatal(1, "Short path requires addition or subtraction");
+        end
+    end
+`endif
     assign replace_a = forward_result && instruction[19:15] == destination;
     assign replace_b = forward_result && !sum_only && instruction[24:20] == destination;
     assign replace_c = forward_result && !mul_only &&
@@ -164,6 +182,14 @@ module swift_single (
         (a.infinity && b.zero) || (b.infinity && a.zero) ||
         (product_infinite && c.infinity && product_sign != addend_sign);
 
+    assign incoming.mode = mode;
+    assign incoming.opposite = product_sign != addend_sign;
+    assign incoming.zero_sign = product_sign == addend_sign ? product_sign : mode == 2;
+    assign incoming.infinite = product_infinite || c.infinity;
+    assign incoming.inf_sign = product_infinite ? product_sign : addend_sign;
+    assign incoming.invalid = invalid;
+    assign incoming.nan = invalid || a.nan || b.nan || c.nan;
+
     // A zero product contributes no exponent. With c.field >= 1, the
     // common exponent automatically has a floor at the subnormal scale.
     logic [47:0] product;
@@ -214,13 +240,6 @@ module swift_single (
         last_product_bit <= trailing(a.fraction) + trailing(b.fraction) + 6'd5;
         last_addend_bit <= trailing(c.fraction) + 6'd28;
         common_field[1] <= difference[9] ? addend_field[8:0] : product_field[8:0];
-        control[1].mode <= mode;
-        control[1].opposite <= product_sign != addend_sign;
-        control[1].zero_sign <= product_sign == addend_sign ? product_sign : mode == 2;
-        control[1].infinite <= product_infinite || c.infinity;
-        control[1].inf_sign <= product_infinite ? product_sign : addend_sign;
-        control[1].invalid <= invalid;
-        control[1].nan <= invalid || a.nan || b.nan || c.nan;
     end
 
     // At most one term shifts. The other has a zero tail, so the
@@ -243,10 +262,55 @@ module swift_single (
     assign sum = {2'b0, left} + ({2'b0, right} ^ {54{control[1].opposite}}) +
         54'(control[1].opposite && !addend_tail);
     assign reverse = {1'b0, right} + ~{1'b0, left} + 53'(!product_tail);
+    // Addition without a product can align both 24-bit significands
+    // in the first stage. A shift up to three places is exact. With a
+    // larger exponent gap, subtraction can cancel at most one leading
+    // bit, leaving guard and round positions above the discarded tail.
+    // Try both directions in parallel with the magnitude comparison.
+    logic larger_c;
+    logic [7:0] add_exponent;
+    logic [7:0] distance_a;
+    logic [7:0] distance_c;
+    logic [4:0] shift_a;
+    logic [4:0] shift_c;
+    logic [27:0] unshifted_a;
+    logic [27:0] unshifted_c;
+    logic [27:0] aligned_a;
+    logic [27:0] aligned_c;
+    logic lost_a;
+    logic lost_c;
+    logic [27:0] sum_a;
+    logic [27:0] sum_c;
+    logic [53:0] add_total;
+    assign larger_c = {c.field, c.fraction} > {a.field, a.fraction};
+    assign add_exponent = c.field > a.field ? c.field : a.field;
+    assign distance_a = c.field - a.field;
+    assign distance_c = a.field - c.field;
+    assign shift_a = |distance_a[7:5] ? 5'd31 : distance_a[4:0];
+    assign shift_c = |distance_c[7:5] ? 5'd31 : distance_c[4:0];
+    assign unshifted_a = {1'b0, a.fraction, 3'b0};
+    assign unshifted_c = {1'b0, c.fraction, 3'b0};
+    assign aligned_a = unshifted_a >> shift_a;
+    assign aligned_c = unshifted_c >> shift_c;
+    assign lost_a = !a.zero && shift_a > trailing(a.fraction) + 5'd3;
+    assign lost_c = !c.zero && shift_c > trailing(c.fraction) + 5'd3;
+    assign sum_a = unshifted_a + (aligned_c ^ {28{incoming.opposite}}) +
+        28'(incoming.opposite && !lost_c);
+    assign sum_c = unshifted_c + (aligned_a ^ {28{incoming.opposite}}) +
+        28'(incoming.opposite && !lost_a);
+    // Place the hidden bit at position 51, as on the product path.
+    assign add_total = larger_c ? {1'b0, sum_c, 24'b0, lost_a} : {1'b0, sum_a, 24'b0, lost_c};
     always_ff @(posedge clk) begin
-        total <= {sum[53] ? reverse : sum[52:0], product_tail || addend_tail};
-        negative <= first_sign ^ sum[53];
-        common_field[2] <= common_field[1];
+        if (direct_add) begin
+            total <= add_total;
+            negative <= larger_c ? addend_sign : product_sign;
+            common_field[2] <= {1'b0, add_exponent};
+        end
+        else begin
+            total <= {sum[53] ? reverse : sum[52:0], product_tail || addend_tail};
+            negative <= first_sign ^ sum[53];
+            common_field[2] <= common_field[1];
+        end
     end
 
     // A normal result with its leading bit in the top nibble can
@@ -259,8 +323,13 @@ module swift_single (
     logic [1:0] position;
     logic round_out;
     always_ff @(posedge clk) begin
-        middle_range <= !control[1].nan && !control[1].infinite &&
-            common_field[1] >= 2 && common_field[1] <= 251;
+        if (direct_add) begin
+            middle_range <= !incoming.nan && !incoming.infinite && add_exponent >= 2 && add_exponent <= 251;
+        end
+        else begin
+            middle_range <= !control[1].nan && !control[1].infinite &&
+                common_field[1] >= 2 && common_field[1] <= 251;
+        end
     end
     assign early_valid = valid[2] && middle_range && |total[53:50];
     assign position = {!(|total[53:52]), !total[53] && (total[52] || !total[51])};

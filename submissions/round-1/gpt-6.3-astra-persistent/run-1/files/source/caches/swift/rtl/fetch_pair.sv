@@ -7,7 +7,8 @@
 // Sample a word address on launch && ready. Return the containing
 // 16-byte block, low address in bits 31:0. Fault bit i belongs to line i.
 // The core maps each 64-bit refill to two EXTRA_W fields combinationally.
-// Read_extra follows the fetched word order and validity.
+// Read_extra follows the fetched word order and validity. Preview
+// the fill address one cycle before asserting instruction_read.
 // Hold the result until consume or redirect. A redirect can replace
 // the lookup on the same edge. A pending fabric beat drains before
 // the replacement can launch.
@@ -53,6 +54,8 @@ module fetch_pair #(
     logic [63:0] inserted;
     logic [31:0] saved_address;
     logic [31:0] fill_address;
+    logic [31:0] next_fill;
+    logic both_missing;
     index_t fill_index;
     tag_t fill_tag;
     logic present;
@@ -79,18 +82,21 @@ module fetch_pair #(
     assign fault = ~mapped | (filled & rejected);
     assign ready = state == LOOKUP && !invalidate && (redirect || !present || (valid && consume));
 
-    // Each bank holds one complete line. If both miss, install the
-    // lower address first and hold its result through the second fill.
+    // Expose the next miss while the local read port can sample it.
+    // For two misses, the low beat installs while the high beat starts.
+    // Keep each address and bank select through its own installation.
+    assign next_fill = {saved_address[31:4], state == INSTALL || !missing[0], 3'b0};
     always_ff @(posedge clk) begin
-        if (state == LOOKUP) begin
-            fill_address <= {saved_address[31:4], !missing[0], 3'b0};
-            fill_mask <= missing[0] ? 2'b01 : 2'b10;
+        if (state == LOOKUP || state == INSTALL) begin
+            fill_address <= next_fill;
+            fill_mask <= next_fill[3] ? 2'b10 : 2'b01;
+            both_missing <= state == LOOKUP && &missing;
         end
     end
     assign fill_index = fill_address[3 +: INDEX_W];
     assign fill_tag = tag(fill_address);
     assign cache_bus.instruction_read = state == FILL;
-    assign cache_bus.instruction_address = fill_address;
+    assign cache_bus.instruction_address = state == FILL ? fill_address : next_fill;
     assign complete = state == FILL && !cache_bus.instruction_wait;
     assign install = state == INSTALL && !refill_error && !invalidate;
     always_ff @(posedge clk) begin
@@ -205,7 +211,15 @@ module fetch_pair #(
                 end
 
                 INSTALL: begin
-                    state <= invalidate ? SWEEP : LOOKUP;
+                    if (invalidate) begin
+                        state <= SWEEP;
+                    end
+                    else if (both_missing && present && !redirect) begin
+                        state <= FILL;
+                    end
+                    else begin
+                        state <= LOOKUP;
+                    end
                     filled <= present && !redirect ? filled | fill_mask : '0;
                 end
             endcase

@@ -19,7 +19,7 @@ How well can an AI model design a CPU? Each model gets the same prompt, an open 
 
 A score of 2× means that the programs run twice as fast as on the reference, four small Prism cores at 103.9 MHz. A run without a valid score counts as 0.
 
-**GPT-6.3 Astra Persistent is not finished.** So far its three runs reach 8.43×, 7.50× and 8.68× on the eight practice programs. These are the model's own estimates from simulation, not scores: none of its designs has been timed on the board yet. On the same kind of estimate, Opus reaches 9.72×, 8.47× and 8.48×.
+**GPT-6.3 Astra Persistent is not finished.** So far its three runs reach 9.11×, 7.89× and 9.20× on the eight practice programs. These are the model's own estimates from simulation, not scores: none of its designs has been timed on the board yet. On the same kind of estimate, Opus reaches 9.72×, 8.47× and 8.48×.
 
 [All results](results/round-1/README.md) has every design, program, cost and diagram. [The website](https://nabudahab.com/experiments/cpu-benchmark) shows them as charts.
 
@@ -39,7 +39,7 @@ Each run has three folders. `submission/` is the model's final design: a patch a
 
 `checkpoints/` holds the designs that the model saved on the way.
 
-Four runs did not hand in a final design, because I ended one and three are paused: `claude-opus-5-6-high/run-2` and the three `gpt-6.3-astra-persistent` runs. Their `submission/` is a copy of a saved design: the only complete one for Opus, and the best one measured so far for each Persistent run.
+Four runs did not hand in a final design, because I ended one and three are still working: `claude-opus-5-6-high/run-2` and the three `gpt-6.3-astra-persistent` runs. Their `submission/` is a copy of a saved design: the only complete one for Opus, and the best one measured so far for each Persistent run.
 
 To get the complete source tree of a design, or of a saved one:
 

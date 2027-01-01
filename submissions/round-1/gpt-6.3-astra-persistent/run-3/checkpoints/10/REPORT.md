@@ -29,4 +29,6 @@ Estimated geometric means are **7.778× single-threaded**, **5.000× multithread
 
 Prism’s full SoC suite passed with no skips or coverage warnings. All 264 random cases (seeds 36000–36263) and 104 directed pressure tests matched Spike. A PlatformIO application exercised the boot service, peripherals, interrupts and traps. Four-hart ordering tests found no forbidden outcomes. Bit packing reduces shifts and masks in integer code. `practice/check.py` passed all five steps on a clean tree, including bitstream reproduction.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

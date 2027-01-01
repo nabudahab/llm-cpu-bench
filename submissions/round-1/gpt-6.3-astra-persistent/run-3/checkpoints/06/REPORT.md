@@ -29,4 +29,6 @@ Estimated geometric means are **7.165× single-threaded**, **4.801× multithread
 
 A single-hart variant passed the applicable Prism suite, including Spike interrupt replay. The four-hart RTL matched Spike on 196 random programs (seeds 20000–20195) and passed a multihart ordering stress test. The full four-hart suite and a clean bitstream rebuild are pending for this checkpoint.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

@@ -720,7 +720,7 @@ Your tile manifest chooses instruction and data caches independently of the core
 The instruction cache in `configs/duo.toml` holds 128 bytes in direct-mapped eight-byte lines.
 [Swift](cores.md#how-swift-executes-a-group) uses a private 32 KiB instruction
 cache with eight-byte lines and a [parallel port](interfaces.md#parallel-ram)
-to shared RAM for data.
+to shared RAM for data and instruction refills. Data takes priority.
 The supplied data caches hold 256 bytes in two-way sets of sixteen-byte lines.
 [Change caches](configuration.md#change-caches) sets their sets, ways, line size
 and store-queue depth or removes either cache. The instruction cache,

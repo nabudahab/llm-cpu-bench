@@ -27,6 +27,8 @@ Estimated geometric means are **9.809× single-threaded**, **5.380× multithread
 
 ## Verification and limits
 
-Prism’s SoC suite passed with no skips or coverage warnings. All 286 random programs and 108 pressure tests matched Spike across the harts. Separate retirement comparisons checked 6,932,401 records in 320 runs, including interrupt injection. Floating-point tests matched SoftFloat on 11,500,000 operations. PlatformIO device and interrupt tests, a RAM sweep, atomic contention and code visibility passed. The 18 ordering tests saw no forbidden outcomes. A clean rebuild is pending.
+Prism’s SoC suite passed with no skips or coverage warnings. All 286 random programs and 108 pressure tests matched Spike across the harts. Separate retirement comparisons checked 6,932,401 records in 320 runs, including interrupt injection. Floating-point tests matched SoftFloat on 11,500,000 operations. PlatformIO device and interrupt tests, a RAM sweep, atomic contention and code visibility passed. The 18 ordering tests saw no forbidden outcomes. The clean Vivado rebuild for checkpoint 18 reproduced this bitstream with this patch and build script.
+
+Xsim missed changes to signals read inside `select_slot` and `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
 
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

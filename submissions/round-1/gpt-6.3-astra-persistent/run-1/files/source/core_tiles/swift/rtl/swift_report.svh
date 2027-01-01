@@ -1,7 +1,7 @@
     // Local enables bypass the common exception mux. Check each
     // against the retirement of its instruction, even on a squash.
-    always @(posedge clk) begin
-        if (active) begin
+    always @(posedge clk or negedge n_rst) begin
+        if (n_rst && active) begin
             if (system_commit !== (commit && m[0].system_op)) begin
                 $fatal(1, "SYSTEM retirement mismatch at %h", m[0].fetch.pc);
             end
@@ -11,6 +11,51 @@
             if ((fp_request && fp_ready && !fp_fault) !==
                     (commit && m[0].fp_compute && !m[0].pipelined)) begin
                 $fatal(1, "Serial FP retirement mismatch at %h", m[0].fetch.pc);
+            end
+        end
+    end
+
+    // Except for trap entry and MRET, every restart resumes after
+    // the youngest surviving instruction. This includes replays that
+    // discard a younger control transfer or stale prediction.
+    always @(posedge clk or negedge n_rst) begin
+        word_t expected_pc;
+        expected_pc = result[0].next_pc;
+        if (triple) begin
+            expected_pc = result[2].next_pc;
+        end
+        else if (dual) begin
+            expected_pc = result[1].next_pc;
+        end
+        if (n_rst && restart && commit && !returning && destination !== expected_pc) begin
+            $fatal(1, "Restart at %h expected %h, got %h", m[0].fetch.pc, expected_pc, destination);
+        end
+    end
+
+    // A denied atomic request must keep sampling its beat so the
+    // eventual grant sees stores from intervening cycles.
+    always @(posedge clk or negedge n_rst) begin
+        if (n_rst && coherent.parallel_request.valid && coherent.parallel_request.atomic &&
+                !coherent.parallel_reply.grant &&
+                coherent.lookahead_address[31:3] !== coherent.parallel_request.address[31:3]) begin
+            $fatal(1, "Atomic retry left beat %h for %h",
+                coherent.parallel_request.address, coherent.lookahead_address);
+        end
+    end
+
+    // The first deferred slot produces a value. A second must have
+    // one matching integer input and a supported transformation.
+    // A redirect blocks issue. Until the squash edge the execute
+    // tag still names the destination of the younger instruction.
+    for (genvar lane = 1; lane <= 2; lane++) begin : check_mask
+        always @(posedge clk or negedge n_rst) begin
+            if (n_rst && x_valid[lane] && x_deferred[lane] && |x_deferred[lane-1:0]) begin
+                if (!x[lane].insn.mask_source || x[lane].insn.rs1 == 0 ||
+                        x[lane].insn.rs1 != x[late_lane].insn.rd || x[lane].insn.rs2 != 0 ||
+                        x_rd[late_lane] != x[late_lane].insn.rd ||
+                        (x_extend && late_lane == 1)) begin
+                    $fatal(1, "Invalid dependent mask at %h", x[lane].insn.fetch.pc);
+                end
             end
         end
     end

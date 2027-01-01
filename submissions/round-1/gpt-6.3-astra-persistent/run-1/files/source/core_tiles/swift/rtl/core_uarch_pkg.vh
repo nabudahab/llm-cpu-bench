@@ -127,6 +127,7 @@ package core_uarch_pkg;
         logic index_add; // Register base plus optionally scaled index.
         logic ordinary_memory; // Integer load or store eligible for lane 1.
         logic extend_source; // Can use a second copy of the load formatter.
+        logic mask_source; // One source followed by a mask, bit change or extension.
     } decoded_t;
 
     // Forwarding selects are computed during issue. The latest older writer

@@ -370,7 +370,7 @@ module forge #(
         // unused encodings here, since every illegal word issues alone.
         flags.simple = opcode inside {LUI, AUIPC} ||
             (opcode == RTYPE && !(f7 inside {MULDIV, 7'h07}) &&
-            !(f3 == SLL && f7 inside {7'h14, 7'h24, 7'h34})) ||
+            f3 != SLL && (f3 != SRL_SRA || f7 == 7'h05)) || // MINU shares funct3 with SRL
             (opcode == ITYPE &&
             !(f3 == SLLI && f7 == 7'h30 && !instruction[22]) &&
             !(f3 == SRLI_SRAI && f7 == 7'h14));
@@ -423,7 +423,7 @@ module forge #(
         flags.post_logic = (flags.bitwise_op && !clear_mask) ||
             (opcode == RTYPE && f7 == 7'h20 && logic_code); // XNOR, ORN, ANDN
         // T implements immediate shifts and the bit operations that
-        // decode to a constant mask. A register shift uses P or S.
+        // decode to a constant mask. A register shift uses P.
         flags.tail_eligible = flags.plain_add || flags.extension || flags.post_logic ||
             (opcode == RTYPE && f7 == 7'h20 && f3 == ADD_SUB) ||
             (left_imm && f7 == 0) ||
@@ -464,7 +464,8 @@ module forge #(
         same_destination = first_bits[11:7] == second_bits[11:7];
         add_address = (younger.load || younger.store) && older.sum &&
             (younger.base_only || older.immediate);
-        allow_extension = younger.extension && (older.simple || (older.load && !same_destination));
+        allow_extension = (younger.extension && older.load && !same_destination) ||
+            (older.simple && (HART_ID == 0 ? younger.extension : younger.mask));
         // A dependent add can supply one free operand for a ternary sum.
         allow_sum = (older.sum || older.bitwise_op) && younger.plain_add && !(conflict_a && conflict_b);
         return !older.writes || younger.branch || older.literal || add_address || allow_extension || allow_sum ||
@@ -805,20 +806,27 @@ module forge #(
     // match to the resolved PC, replay up to two fetches. Stop before
     // the first transfer so prediction uses the current history.
     typedef struct packed {
-        pair_t first;
-        pair_t second;
+        fetch_t fetch;
+        beat_t pair;
+        word_t last;
+    } packet_t;
+    typedef struct packed {
+        packet_t first;
+        packet_t second;
         logic longer;
     } window_t;
-    (* ram_style = "block" *) logic [$bits(window_t)-1:0] windows[128];
-    logic [127:0] occupied;
+    localparam int WINDOW_BITS = HART_ID == 0 ? 7 : 6;
+    localparam int WINDOWS = 1 << WINDOW_BITS;
+    (* ram_style = "block" *) logic [$bits(window_t)-1:0] windows[WINDOWS];
+    logic [WINDOWS-1:0] occupied;
     logic eligible_packet;
     logic fill;
     logic append;
     logic install;
-    pair_t previous;
-    pair_t sequential_packet;
-    logic [6:0] fill_index;
-    logic [6:0] query_index;
+    packet_t previous;
+    packet_t sequential_packet;
+    logic [WINDOW_BITS-1:0] fill_index;
+    logic [WINDOW_BITS-1:0] query_index;
     logic available;
     logic try_target;
     logic x_try_target;
@@ -840,7 +848,9 @@ module forge #(
     // Truncate a packet before storing it. A stale target prediction
     // on a non-branch can also be discarded here.
     always_comb begin
-        sequential_packet = d;
+        sequential_packet.fetch = d.fetch;
+        sequential_packet.pair = d.pair;
+        sequential_packet.last = d.last;
         if (d_two && (d.high.branch || d.high.jump)) begin
             sequential_packet.fetch.words = 1;
         end
@@ -850,14 +860,30 @@ module forge #(
         sequential_packet.fetch.predicted = d.fetch.pc + {28'b0, sequential_packet.fetch.words, 2'b0};
     end
 
+    // Recreate the per-word addresses and pairing fields on the read
+    // edge. Both packets came from successful, aligned RAM fetches.
+    function automatic pair_t expand(input packet_t packet);
+        pair_t value;
+        value.fetch = packet.fetch;
+        value.pair = packet.pair;
+        value.last = packet.last;
+        value.second_pc = packet.fetch.pc + 32'd4;
+        value.third_pc = packet.fetch.pc + 32'd8;
+        value.low = classify(packet.pair[31:0]);
+        value.high = classify(packet.pair[63:32]);
+        value.tail = classify(packet.last);
+        value.fault = 1'b0;
+        return value;
+    endfunction
+
     // D can supply a second packet even if a stall holds it. Require
     // its address to match the stored successor of the first.
     assign eligible_packet = d_valid && !d.fault && memory_map_pkg::is_reservable(d.fetch.pc) &&
         !d.low.branch && !d.low.jump;
     assign fill = consume && eligible_packet;
     assign append = eligible_packet && d.fetch.pc == previous.fetch.predicted;
-    assign fill_index = previous.fetch.pc[8:2];
-    assign query_index = alternative[8:2];
+    assign fill_index = previous.fetch.pc[2 +: WINDOW_BITS];
+    assign query_index = alternative[2 +: WINDOW_BITS];
     always_comb begin
         alternative = x.pc + (x_try_target ? x.p.imm : 32'd4);
         if (x.s.branch) begin
@@ -914,11 +940,11 @@ module forge #(
             available <= occupied[query_index] && !(install && fill_index == query_index);
         end
         have_next <= window.longer;
-        continuation <= window.second;
+        continuation <= expand(window.second);
     end
 
     assign resume_pc = window.longer ? window.second.fetch.predicted : window.first.fetch.predicted;
-    assign recovered = window.first;
+    assign recovered = expand(window.first);
 
     // A load-use interlock holds R and injects a bubble into X. Each of
     // the two upstream boundaries has room for one item after a stall.
@@ -1107,7 +1133,6 @@ module forge #(
     beat_t blocking_data;
     logic direct_read;
     word_t aligned_load;
-    word_t unsigned_load;
     word_t blocking_load;
     word_t extended_response;
     typedef struct packed {
@@ -1145,10 +1170,11 @@ module forge #(
     word_t pointer_address;
     word_t regular_address;
     word_t probe_address;
-    logic row_changed;
+    logic beat_changed;
     logic probe_miss;
     logic retry_probe;
     logic [1:0] forward_compare;
+    word_t comparison_load;
     word_t side_left;
     word_t side_right;
     logic third_mask;
@@ -1202,7 +1228,7 @@ module forge #(
     // A paired load has a younger, nonfaulting consumer. For two ALU
     // operations, the main lane instead consumes the auxiliary result.
     assign pair_load = r.paired && !r.swapped && r.p.load && r.p.rd != 0 && r.p.rd == r.s.a;
-    assign primary_extension = r.p.simple && extension(r.p);
+    assign primary_extension = r.p.simple && (HART_ID == 0 ? extension(r.p) : mask_op(r.p));
     assign post_op = primary_extension ? r.p : r.s;
     // Start the file reads before resolving in-group dependencies.
     assign sources = {r.t.b, r.t.a, r.s.b, r.s.a, r.p.b, r.p.a};
@@ -1240,7 +1266,9 @@ module forge #(
     // A branch or store consuming the result in M can still share
     // the group. Primary priority leaves only one late operation.
     assign low_product = x.p.mul && x.instruction[13:12] == 0;
-    assign forwardable = low_product || (x.p.load && !x.p.atomic_access);
+    // Hart 0 can start an ALU operation on the incoming load or
+    // product edge. Other harts wait for the regular L bypass.
+    assign forwardable = HART_ID == 0 && (low_product || (x.p.load && !x.p.atomic_access));
     assign full_word = low_product || x.instruction[14:12] == LW;
     assign word_or_unsigned = full_word || x.instruction[14:12] inside {LBU, LHU};
     assign late_partner = !(partner_a || partner_b) || r.p.branch || (r.p.store && !partner_a);
@@ -1265,7 +1293,8 @@ module forge #(
     assign bypass_extension_simple = blocked[2] && allow_extension_simple;
     // A leading branch can compare a returning load in X. Other
     // late results use the regular interlock in this position.
-    assign pair_comparison = r.s.branch && r.swapped && x.p.load && !x.p.atomic_access;
+    assign pair_comparison = r.s.branch && r.swapped && x.p.load && !x.p.atomic_access &&
+        (HART_ID == 0 || x.instruction[14:12] == LW);
     assign can_delay_simple = r.s.branch && !r.swapped;
     // A returning LW supplies a complete base without a byte shifter.
     // Each address is still checked for alignment and range in order.
@@ -1563,7 +1592,7 @@ module forge #(
 
     word_t a;
     word_t b;
-    word_t alu;
+    word_t [1:0] alu;
     word_t simple_result;
     word_t third_result;
     word_t address;
@@ -1579,13 +1608,15 @@ module forge #(
     word_t trailing_left;
     word_t trailing_right;
     logic misaligned;
+    byte_mask_t lanes;
+    byte_mask_t probe_lanes;
     assign a = operands[0];
     assign b = operands[1];
     forge_alu primary_alu (
         .op(x.p.op), .a, .b, .shift_count(b[4:0]), .value(alu)
     );
     forge_alu #(.PRIMARY(1'b0)) simple_alu (
-        .op(x.s.op), .a(operands[2]), .b(operands[3]), .shift_count(operands[3][4:0]), .value(simple_result)
+        .op(x.s.op), .a(operands[2]), .b(operands[3]), .shift_count(x.s.imm[4:0]), .value(simple_result)
     );
 
     forge_alu #(.PRIMARY(1'b0), .TAIL(1'b1)) third_alu (
@@ -1628,7 +1659,6 @@ module forge #(
 
     assign addend = ({32{addend_port[0]}} & a) | ({32{addend_port[1]}} & b) |
         ({32{addend_port[2]}} & operands[2]) | ({32{addend_port[3]}} & operands[3]);
-    assign incoming_addend = add_response ? unsigned_load : product[31:0];
     assign incoming_bits = add_response ? aligned_load : product[31:0];
     assign subtract_response = response_op == OP_SUB;
     assign sum = incoming_addend + (addend ^ {32{subtract_response}}) + 32'(subtract_response);
@@ -1661,8 +1691,10 @@ module forge #(
     // the way into M, just like the primary branch.
     assign side_target = x.t.branch ? x.third_pc + x.t.imm : x.simple_pc + x.s.imm;
     assign side_next = (x.t.branch ? x.third_pc : x.simple_pc) + 32'd4;
-    assign side_left = forward_compare[0] ? aligned_load : operands[2];
-    assign side_right = forward_compare[1] ? aligned_load : operands[3];
+    // Worker comparisons take a whole word before byte alignment.
+    assign comparison_load = HART_ID == 0 ? aligned_load : pointer;
+    assign side_left = forward_compare[0] ? comparison_load : operands[2];
+    assign side_right = forward_compare[1] ? comparison_load : operands[3];
     assign side_taken = condition(side_left, side_right, x.simple_instruction[14:12]);
     // A comparison sees the adder directly. The lane using the
     // adder leaves its early contribution zero, so both paths can
@@ -1709,8 +1741,7 @@ module forge #(
 
     function automatic word_t load_value(
         input beat_t data,
-        input load_selection_t enabled,
-        input logic sign_extend
+        input load_selection_t enabled
     );
         logic [7:0] low_byte;
         logic [7:0] high_byte;
@@ -1724,16 +1755,56 @@ module forge #(
         half_sign = 1'b0;
         for (int i = 0; i < 8; i++) begin
             low_byte |= {8{enabled.first[i]}} & data[8*i +: 8];
-            byte_sign |= sign_extend && enabled.sign_byte[i] && data[8*i + 7];
+            byte_sign |= enabled.sign_byte[i] && data[8*i + 7];
         end
         for (int i = 0; i < 4; i++) begin
             high_byte |= {8{enabled.second[i]}} & data[16*i+8 +: 8];
-            half_sign |= sign_extend && enabled.sign_half[i] && data[16*i + 15];
+            half_sign |= enabled.sign_half[i] && data[16*i + 15];
         end
         upper = ({16{enabled.upper[0]}} & data[31:16]) |
             ({16{enabled.upper[1]}} & data[63:48]);
         return {upper | {16{byte_sign || half_sign}}, high_byte | {8{byte_sign}}, low_byte};
     endfunction
+
+    // Fold the port choice into the byte enables in parallel with the
+    // RAM probe. Arithmetic accepts LW, LBU, LHU or a low product, so
+    // high bytes selected here never depend on a returning sign bit.
+    if (HART_ID == 0) begin : return_adder
+        logic from_probe;
+        logic [7:0] first;
+        logic [3:0] second;
+        logic [1:0] upper;
+        word_t other;
+
+        assign from_probe = add_response && direct_read;
+        assign first = {8{from_probe}} & selection.first;
+        assign second = {4{from_probe}} & selection.second;
+        assign upper = {2{from_probe}} & selection.upper;
+        assign other = ({32{!add_response}} & product[31:0]) |
+            ({32{add_response && !direct_read}} & blocking_load);
+
+        // Three enabled bits fit a six-input LUT. Keep these reductions
+        // independent of the regular sign-extending load path.
+        (* keep = "true" *) logic [7:0] low_0_to_2;
+        (* keep = "true" *) logic [7:0] low_3_to_5;
+        (* keep = "true" *) logic [7:0] low_6_to_7;
+        assign low_0_to_2 = ({8{first[0]}} & probe_data[7:0]) |
+            ({8{first[1]}} & probe_data[15:8]) | ({8{first[2]}} & probe_data[23:16]);
+        assign low_3_to_5 = ({8{first[3]}} & probe_data[31:24]) |
+            ({8{first[4]}} & probe_data[39:32]) | ({8{first[5]}} & probe_data[47:40]);
+        assign low_6_to_7 = ({8{first[6]}} & probe_data[55:48]) |
+            ({8{first[7]}} & probe_data[63:56]);
+
+        assign incoming_addend[7:0] = other[7:0] | low_0_to_2 | low_3_to_5 | low_6_to_7;
+        assign incoming_addend[15:8] = other[15:8] |
+            ({8{second[0]}} & probe_data[15:8]) | ({8{second[1]}} & probe_data[31:24]) |
+            ({8{second[2]}} & probe_data[47:40]) | ({8{second[3]}} & probe_data[63:56]);
+        assign incoming_addend[31:16] = other[31:16] |
+            ({16{upper[0]}} & probe_data[31:16]) | ({16{upper[1]}} & probe_data[63:48]);
+    end
+    else begin : interlocked_return
+        assign incoming_addend = '0;
+    end
 
     // Only the edge completing M samples this sum. During a wait the
     // data port keeps probing M, including after an older store drains.
@@ -1743,15 +1814,14 @@ module forge #(
         ({32{!direct_read && m.address[2]}} & blocking_data[63:32]);
     assign pointer_address = pointer + x.p.imm;
 
-    // RAM reads both eight-byte beats of a row. Start that read
-    // directly from the forwarded pointer while computing the exact
-    // address. Bit three selects a beat after the RAM edge. If the
-    // displacement leaves the row, hold M for a fresh probe there.
+    // Start a read directly from the forwarded pointer while adding
+    // the displacement. Hold M for a fresh probe if the sum leaves
+    // this beat. The byte offset never drives a RAM address pin.
     assign regular_address = a + displacement;
-    assign probe_address = forwarded_base ? {pointer[31:4], pointer_address[3:0]} : regular_address;
-    assign row_changed = pointer_address[31:4] != pointer[31:4];
+    assign probe_address = forwarded_base ? {pointer[31:3], pointer_address[2:0]} : regular_address;
+    assign beat_changed = pointer_address[31:3] != pointer[31:3];
     always_ff @(posedge clk) begin
-        probe_miss <= advance && forwarded_base && x.p.load && row_changed;
+        probe_miss <= advance && forwarded_base && x.p.load && beat_changed;
     end
 
     always_comb begin
@@ -1763,18 +1833,22 @@ module forge #(
         end
         case (x.instruction[13:12])
             2'd0: begin
+                probe_lanes = 8'h01 << address[2:0];
                 misaligned = 1'b0;
             end
 
             2'd1: begin
+                probe_lanes = 8'h03 << {address[2:1], 1'b0};
                 misaligned = address[0];
             end
 
             2'd2: begin
+                probe_lanes = address[2] ? 8'hf0 : 8'h0f;
                 misaligned = |address[1:0];
             end
 
             default: begin
+                probe_lanes = '1;
                 misaligned = |address[2:0];
             end
         endcase
@@ -1786,14 +1860,21 @@ module forge #(
     word_t primary_value;
     word_t auxiliary_value;
     word_t transformed;
+    word_t partner_extension;
 
-    assign primary_value = ({32{native_primary}} & alu) | ({32{x.p.jump}} & (x.pc + 32'd4)) |
+    // All harts can mask the ALU result on this edge. Only hart 0
+    // also has the path for sign extension from this ALU.
+    assign partner_extension = HART_ID == 0 ? extend_value(simple_result, x_extension) :
+        (simple_result & x_extension.mask);
+
+    assign primary_value = ({32{native_primary}} & alu[0]) | ({32{x.p.jump}} & (x.pc + 32'd4)) |
         ({32{extend_previous_primary}} & extended_response) |
         ({32{sum_primary}} & paired_sum);
-    // A mask, sign extension or bitwise operation on S can use the
-    // last output of its ALU. Keep this path out of the primary mux.
+    // An operation on S can use the last output of its ALU. Share
+    // this register with the mutually exclusive upper ALU result.
     // The truth table is zero for every instruction except chained logic.
-    assign transformed = combined_value | ({32{extend_alu}} & extend_value(simple_result, x_extension));
+    assign transformed = combined_value | ({32{extend_alu}} & partner_extension) |
+        ({32{native_primary}} & alu[1]);
     assign auxiliary_value = ({32{native_simple}} & simple_result) |
         ({32{extend_previous_simple}} & extended_response);
 
@@ -1819,7 +1900,7 @@ module forge #(
             m.a <= delayed[0] ? completing.value : (delayed_aux[0] ? completing.simple : a);
             m.b <= delayed[1] ? completing.value : (delayed_aux[1] ? completing.simple : b);
             m.extend_load <= extend_load;
-            m.response <= accumulated;
+            m.response <= HART_ID == 0 ? accumulated : '0;
             m.primary_response <= accumulate_primary;
             m.simple_response <= accumulate_simple;
             m.response_mask <= mask_response;
@@ -1830,6 +1911,7 @@ module forge #(
             m.simple <= auxiliary_value;
             m.third <= {32{native_third}} & third_result;
             m.address <= address;
+            lanes <= probe_lanes;
             selection <= select_load(address[2:0], x.instruction[14:12]);
             m.target <= target;
             m.fallthrough <= fallthrough;
@@ -1880,7 +1962,6 @@ module forge #(
     beat_t read_data;
     word_t raw;
     beat_t write_data;
-    byte_mask_t lanes;
     logic irq;
     logic wake;
     logic masked;
@@ -2113,22 +2194,18 @@ module forge #(
     always_comb begin
         case (m.g.instruction[13:12])
             2'd0: begin
-                lanes = 8'h01 << m.address[2:0];
                 write_data = {8{compare_b[7:0]}};
             end
 
             2'd1: begin
-                lanes = 8'h03 << {m.address[2:1], 1'b0};
                 write_data = {4{compare_b[15:0]}};
             end
 
             2'd2: begin
-                lanes = m.address[2] ? 8'hf0 : 8'h0f;
                 write_data = m.g.p.fp ? {2{fp_b[31:0]}} : {2{compare_b}};
             end
 
             default: begin // FSD
-                lanes = '1;
                 write_data = fp_b;
             end
         endcase
@@ -2144,7 +2221,8 @@ module forge #(
         (m.g.p.load && (retry_probe || wait_destination)));
 
     `PRISM_DCACHE_MODULE data_cache (
-        .clk, .n_rst(core_n_rst), .advance(!hold_probe), .probe_address, .probe_data, .blocking_data,
+        .clk, .n_rst(core_n_rst), .advance(!hold_probe),
+        .probe_address, .probe_lanes, .probe_data, .blocking_data,
         .request, .ram(m.ram), .store(m.g.p.store),
         .atomic_access(m.g.p.atomic_access), .atomic_op(m.g.instruction[31:27]),
         .address(m.address), .lanes, .data(write_data),
@@ -2312,8 +2390,7 @@ module forge #(
     assign restart_fallthrough = trap_fallthrough ? mtvec : (m.g.p.mret ? mepc : if_fallthrough);
     assign restart = taken ? restart_taken : restart_fallthrough;
 
-    // Workers restart through their instruction port on either outcome.
-    assign hit = HART_ID == 0 && !interrupt && available && window.first.fetch.pc == lookup_pc;
+    assign hit = !interrupt && available && window.first.fetch.pc == lookup_pc;
     // A surviving younger partner already executes the first word at
     // the target. In that case any restart is beyond this window.
     assign recover_taken = m.g.p.branch && hit && m_try_target && !m.target[1] && !(primary_first && on_target);
@@ -2466,9 +2543,8 @@ module forge #(
     // enters the byte selector directly from the synchronous probe.
     // Select the registered port on atomics, MMIO and ROM reads.
     assign direct_read = m.ram && !m.g.p.atomic_access;
-    assign blocking_load = load_value(blocking_data, selection, 1'b1);
-    assign aligned_load = direct_read ? load_value(probe_data, selection, 1'b1) : blocking_load;
-    assign unsigned_load = direct_read ? load_value(probe_data, selection, 1'b0) : blocking_load;
+    assign blocking_load = load_value(blocking_data, selection);
+    assign aligned_load = direct_read ? load_value(probe_data, selection) : blocking_load;
     assign extended_response = extend_value(aligned_load, x_extension);
 
     logic result_load;
@@ -2534,7 +2610,10 @@ module forge #(
     word_t w_raw;
 
     function automatic logic valid_packet(input pair_t packet);
-        return !packet.fault && packet.fetch.words != 0 && memory_map_pkg::is_reservable(packet.fetch.pc) &&
+        return packet.second_pc == packet.fetch.pc + 32'd4 && packet.third_pc == packet.fetch.pc + 32'd8 &&
+            packet.low == classify(packet.pair[31:0]) && packet.high == classify(packet.pair[63:32]) &&
+            packet.tail == classify(packet.last) &&
+            !packet.fault && packet.fetch.words != 0 && memory_map_pkg::is_reservable(packet.fetch.pc) &&
             !packet.low.branch && !packet.low.jump &&
             (packet.fetch.words < 2 || (memory_map_pkg::is_reservable(packet.second_pc) &&
                 !packet.high.branch && !packet.high.jump)) &&
@@ -2662,12 +2741,15 @@ module forge #(
             end
         end
         if (core_n_rst && x_valid && x.paired) begin
-            assert (x.s.branch || x.s.fp || (x.s.simple && auxiliary_alu(x.s.op)));
+            assert (x.s.branch || x.s.fp || (x.s.simple && auxiliary_alu(x.s.op, x.s.use_imm)));
             if (x.s.fp) begin
                 assert (HART_ID == 0 && x.s.fp_write && x.s.fp_a &&
                     x.s.rd == 0 && x.s.a == 0 && x.s.b == 0 && !x.s.illegal);
             end
             assert (!x.triplet || x.t.branch || (x.t.simple && tail_alu(x.t.op, x.t.use_imm)));
+        end
+        if (core_n_rst && x_valid && HART_ID != 0 && extend_alu) begin
+            assert (mask_op(x.p));
         end
         if (core_n_rst && x_valid && !WIDE) begin
             assert (!x.triplet && x.t == '0);
@@ -2727,17 +2809,21 @@ module forge #(
         if (core_n_rst && x_valid && add_response && response_op inside {OP_ADD, OP_SUB} &&
                 (accumulate_primary || accumulate_simple)) begin
             assert (m_valid && m.g.p.load && m.g.instruction[14:12] inside {LW, LBU, LHU});
-            assert (unsigned_load == aligned_load);
+            assert (incoming_addend == aligned_load);
         end
         if (core_n_rst && request && memory_ready && !memory_error && result_load) begin
-            assert (aligned_load == load_value(read_data, selection, 1'b1));
+            assert (aligned_load == load_value(read_data, selection));
             assert (pointer == raw);
+        end
+        if (core_n_rst && x_valid && HART_ID != 0 && |forward_compare && advance && !redirect) begin
+            assert (retire_primary && m.g.p.load && m.g.instruction[14:12] == LW);
+            assert (pointer == aligned_load);
         end
         if (core_n_rst && x_valid && forwarded_base && advance && !redirect) begin
             assert (retire_primary && m.g.p.load && !m.g.p.atomic_access);
             assert (m.g.p.rd == x.p.a && x.p.a != 0);
             assert (address == completing.value + x.p.imm);
-            assert (row_changed == (probe_address != address));
+            assert (beat_changed == (probe_address != address));
         end
         if (core_n_rst && m_valid && retry_probe && memory_op) begin
             assert (!request && m.g.p.load && !m.g.p.atomic_access);

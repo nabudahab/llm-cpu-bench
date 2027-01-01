@@ -140,7 +140,7 @@ index 0000000..077972b
 +[board.pins]
 +jc = { input = "mcu.gpio_b_in", output = "mcu.gpio_b_out", enable = "mcu.gpio_b_oe" }
 diff --git a/docs/configuration.md b/docs/configuration.md
-index f3f485f..7fdd9cb 100644
+index f3f485f..2774541 100644
 --- a/docs/configuration.md
 +++ b/docs/configuration.md
 @@ -65,11 +65,13 @@ Some choices work only together:
@@ -174,7 +174,7 @@ index f3f485f..7fdd9cb 100644
 +### Run four Forge harts
 +
 +Use `configs/forge.toml` for four [Forge](cores.md#how-forge-executes-an-instruction)
-+harts with 144 KiB of [shared RAM](memory.md#shared-ram-on-forge).
++harts with 128 KiB of [shared RAM](memory.md#shared-ram-on-forge).
 +It extends `configs/duo.toml` and adds GPIO B. Its system manifest
 +`configs/forge_system.toml` connects GPIO B to Pmod JC. UART, GPIO A, SPI
 +and PWM use the same pins as `configs/system.toml`.
@@ -195,7 +195,7 @@ index f3f485f..7fdd9cb 100644
  
  The [memory map](glossary.md), `source/soc/memory.toml`, sets the storage sizes.
 diff --git a/docs/cores.md b/docs/cores.md
-index b7c1491..fa7be55 100644
+index b7c1491..33865a8 100644
 --- a/docs/cores.md
 +++ b/docs/cores.md
 @@ -16,12 +16,14 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
@@ -216,7 +216,7 @@ index b7c1491..fa7be55 100644
  [Base](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/base), [Singlecycle](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/singlecycle) and [Hazard3](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/hazard3).
  
  To switch cores, point the `tile` line of your SoC manifest at a supplied tile
-@@ -444,6 +446,177 @@ retires. The aq and rl bits need no action because each access completes before
+@@ -444,6 +446,184 @@ retires. The aq and rl bits need no action because each access completes before
  the next instruction starts. The [data-channel rules](interfaces.md#core-and-cache-channels)
  define the line lock.
  
@@ -250,8 +250,9 @@ index b7c1491..fa7be55 100644
 +aligned target can also issue with a predicted integer or floating-point
 +load or store.
 +
-+For a conditional branch hart 0 also looks up the other path in a table
-+of 128 recent RAM instruction windows. If the first PC matches the
++For a conditional branch each hart also looks up the other path in a table
++of recent RAM instruction windows. Hart 0 has 128 entries. Other harts
++have 64 entries each. If the first PC matches the
 +resolved successor, the decoder can reuse up to two sequential
 +fetches. Each window stops before the first branch or jump so the
 +predictor sees that transfer with its latest history.
@@ -260,15 +261,17 @@ index b7c1491..fa7be55 100644
 +`WIDE_HARTS` in `source/core_tiles/forge/core.toml` sets how many harts,
 +starting with hart 0, can issue three instructions per cycle. The other
 +harts issue up to two. Each group has one primary instruction.
-+The primary and first auxiliary ALUs can compare, choose the minimum
-+or maximum, and shift by a register count. The primary ALU also handles
-+conditional zero, byte-wise OR reduction and register-indexed bit changes.
++The primary and first auxiliary ALUs can compare and choose the minimum
++or maximum. The primary ALU handles register shifts and rotates,
++register-indexed bit operations, conditional zero and byte-wise OR reduction.
++Both auxiliary ALUs take shift counts from the instruction.
 +The second auxiliary ALU handles addition, subtraction, bitwise logic,
 +extensions and immediate shifts, including RORI and BEXTI.
 +The first auxiliary ALU operation
 +can precede or follow the primary instruction. A branch can precede a memory operation.
-+In this position it can use a load arriving from the preceding
-+group on the same clock edge that accepts its result.
++In this position a branch can compare the result of a preceding LW
++on the same clock edge that accepts its result. Hart 0 also forwards
++byte and halfword loads to this comparison.
 +A conditional branch with an aligned target and independent inputs
 +can also follow a long operation or end a group of three.
 +A direct JAL to an aligned target can take either position when it
@@ -287,22 +290,26 @@ index b7c1491..fa7be55 100644
 +The register stage checks dependencies and chooses forwarded values.
 +Execution computes the integer results and the next RAM address.
 +A returning LW can supply the base of the next load or store.
-+The RAM reads the 16-byte row containing this base while the execution
-+stage adds the displacement. A load into a different row repeats the read
++The RAM reads the eight-byte beat containing this base while the execution
++stage adds the displacement. A load into a different beat repeats the read
 +at the computed address before using the data.
 +A branch or store can consume its partner's
 +result in the memory stage. Store data and branch inputs at the end of
 +a group can also come from an earlier load or its paired extension as
 +the data arrives.
-+An immediate AND or a byte or halfword extension
-+can share a group with its producer. It can also consume a load from the
-+preceding group on the RAM response edge. An ADD or ADDI
++An immediate AND or a halfword zero extension can share a group with
++its producer or consume a load on the RAM response edge. On hart 0 a
++byte or halfword sign extension can do the same. On other harts these
++signed operations can share a group with a load and can use the load
++response in the auxiliary lane. An ADD or ADDI
 +can also consume an addition, shifted addition, AND, OR or XOR in its own
 +group. A bitwise AND, OR, XOR, ANDN, ORN or XNOR can use another
 +ALU result in either or both operands within the group. The decoder
 +turns BCLRI, BSETI and BINVI into operations on immediate masks.
-+In the next group either of the first two lanes can use a low product or returning
-+integer load as one operand of XOR, AND, OR, XORI or ORI.
++On hart 0, either of the first two lanes of the next group can use a low
++product or returning integer load as one operand of XOR, AND, OR, XORI
++or ORI. Other harts wait for the result to reach the load stage before
++performing these bitwise operations or the following sums.
 +ADD and ADDI can use the low product or a result from LW, LBU or LHU.
 +An addition that also consumes its partner's sum can take only a low product
 +or LW on that edge. SUB can subtract a register from a low product or a
@@ -421,7 +428,7 @@ index 723592a..fcfb09b 100644
  library support and C++ initialization explicitly.
  
 diff --git a/docs/interfaces.md b/docs/interfaces.md
-index 56644b8..2992205 100644
+index 56644b8..f1d489e 100644
 --- a/docs/interfaces.md
 +++ b/docs/interfaces.md
 @@ -14,6 +14,10 @@ Two components connect only when both manifests name the same interface ID.
@@ -457,7 +464,7 @@ index 56644b8..2992205 100644
  
  An instruction lookup takes a word-aligned byte address and returns the 32-bit
  word. For a PC at byte offset 2, request the word containing that halfword.
-@@ -167,6 +171,69 @@ The interface supplies no fairness, timeout, snoop or external reservation inval
+@@ -167,6 +171,70 @@ The interface supplies no fairness, timeout, snoop or external reservation inval
  A successful fabric write acknowledges the target operation; a cached CPU store can retire before that write occurs.
  Asserting shared reset discards pending responses even if a target operation already occurred.
  
@@ -475,11 +482,12 @@ index 56644b8..2992205 100644
 +Raise a fetch fault only if the instruction survives older redirects.
 +
 +On the data port, check alignment and restrict atomics to RAM. For each
-+ordinary RAM load, present its address on `probe_address` with `advance`
-+one rising edge before the request. The port checks for older stores at
-+that edge. Hold the request and payload through the edge with
-+`ready`. Keep `advance` low while a request waits. Sample `error` at completion
-+and use read data only on success.
++ordinary RAM load, present its address on `probe_address` and its byte
++mask on `probe_lanes` with `advance` one rising edge before the request.
++The port checks for overlapping older stores at that edge. Hold the request
++and payload through the edge with `ready`. Keep `advance` low while a
++request waits. Sample `error` at completion
++and use only the requested bytes of a successful read.
 +Wait for `drained` before completing a fence.
 +
 +A probe also returns a raw beat on `probe_data` after the rising edge.
@@ -527,7 +535,7 @@ index 56644b8..2992205 100644
  ## Coherent bus
  
  Contracts: [coherent_bus_if.vh](../source/contracts/interfaces/coherent_bus_if.vh) and
-@@ -571,15 +638,17 @@ for signal directions and write timing.
+@@ -571,15 +639,17 @@ for signal directions and write timing.
  
  Contracts: [datapath_report_if.vh](../source/contracts/interfaces/datapath_report_if.vh) and [record fields](../source/contracts/packages/datapath_report_pkg.vh).
  Set the interface's positive `LANES` parameter to the producer's publication capacity.
@@ -548,7 +556,7 @@ index 56644b8..2992205 100644
  
  ```text
  falling clk edge      F0       F1       F2       F3
-@@ -599,8 +668,9 @@ written `mepc` in `pc`, the written `mcause` in `cause`, and the handler
+@@ -599,8 +669,9 @@ written `mepc` in `pc`, the written `mcause` in `cause`, and the handler
  address in `pc_after`. Use the faulting instruction's encoding, or zero for
  interrupts and fetch faults without an instruction. Zero all other effects.
  The faulting instruction does not retire.
@@ -587,7 +595,7 @@ index 1010650..e0a17ff 100644
  changing their implementations. List exactly one
  `core_uarch_pkg.vh` in the source inventory and include paths; `uarch` must name
 diff --git a/docs/memory.md b/docs/memory.md
-index 1cec045..aa2b909 100644
+index 1cec045..e50072a 100644
 --- a/docs/memory.md
 +++ b/docs/memory.md
 @@ -727,7 +727,7 @@ In the data caches, only the cacheable RAM window allocates lines; ROM and MMIO
@@ -599,7 +607,7 @@ index 1cec045..aa2b909 100644
  To signal a handoff, put the store that publishes the flag or starts the device after FENCE.
  That store waits for the clean. A RAM debug read sees physical storage and can still see
  old data at FENCE retirement. FENCE.I also invalidates instructions before refetch.
-@@ -752,6 +752,29 @@ its cache. Cacheless tiles share data the same way through
+@@ -752,6 +752,31 @@ its cache. Cacheless tiles share data the same way through
  writer's dirty data before the executing hart runs FENCE.I. Instruction caches are
  not snooped; each hart that executes modified code must run FENCE.I before fetching it.
  
@@ -607,14 +615,16 @@ index 1cec045..aa2b909 100644
 +
 +The [Forge configuration](configuration.md#run-four-forge-harts) gives each hart
 +three consecutive instruction words and one data beat per clock. The even
-+and odd instruction beats have independent addresses. Stores update every
++and odd instruction beats have independent addresses. Each data port
++reads the addressed eight-byte beat directly. Stores update every
 +copy of a byte. Changing capacity changes the size of every copy.
 +See [parallel RAM ports](interfaces.md#parallel-ram-ports) for timing.
 +
 +Each hart queues up to four ordinary RAM beats for writing. Adjacent stores
 +to disjoint bytes in one beat can share a queue entry. A load can pass older
-+stores to other beats. A load of the same eight-byte beat waits for the write
-+and a fresh read. FENCE waits for queued writes to reach RAM. FENCE.I also discards
++stores to disjoint bytes, even in the same beat. When a load needs a queued
++byte, it waits for the write and a fresh read. FENCE waits for queued writes
++to reach RAM. FENCE.I also discards
 +prefetched instructions and saved branch recovery windows. To share code,
 +finish writes before signaling the
 +other harts and execute FENCE.I on each receiving hart.
@@ -629,7 +639,7 @@ index 1cec045..aa2b909 100644
  ### Replacement order
  
  [Choose a replacement policy](configuration.md#choose-a-replacement-policy) for
-@@ -782,8 +805,8 @@ queue sets in parallel. Only the selected operation updates the policy state.
+@@ -782,8 +807,8 @@ queue sets in parallel. Only the selected operation updates the policy state.
  ### Bus masters and cache coherence
  
  A bus-master peripheral such as [DMA](dma.md) supplies memory accesses independently
@@ -641,7 +651,7 @@ index 1cec045..aa2b909 100644
  describes. Before a master reads RAM, the fabric writes a cache's modified copy of
  the line to memory; a master write invalidates every cached copy after that
 diff --git a/docs/test-catalog.md b/docs/test-catalog.md
-index 5a32df3..90739de 100644
+index 5a32df3..f4d912b 100644
 --- a/docs/test-catalog.md
 +++ b/docs/test-catalog.md
 @@ -26,7 +26,7 @@ applicable case, and `CASE` runs one case by name. A
@@ -683,12 +693,9 @@ index 5a32df3..90739de 100644
  | `source/caches/replacement/tb/cache_replacement_tb.sv` | True LRU, tree shapes, FIFO, seeded random, invalid ways and parallel lookups | `source/caches/replacement/component.toml` | [Replacement order](memory.md#replacement-order) |
  | `source/caches/instruction/tb/icache_tb.sv` | Hits, faults, invalidation, reset; sets, ways and line sizes | `source/caches/instruction/component.toml` | [Change caches](configuration.md#change-caches) |
  | `source/caches/live_data/tb/dcache_tb.sv` | Sets, ways, line sizes, replacement, dirty evictions, MMIO, errors, locks, snoops, clean and halt | `source/caches/live_data/component.toml` | [Change caches](configuration.md#change-caches) |
-@@ -101,13 +117,13 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
- | Bench | Checks | Run with | Guide |
- | --- | --- | --- | --- |
+@@ -103,11 +119,11 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
  | `source/memory_primitives/lut_ram/tb/lut_ram_tb.sv` | Same-cycle reads, old word on the write edge, initial words, 1 to 4 read ports, widths and depths | `source/memory_primitives/lut_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
--| `source/memory_primitives/block_ram/tb/block_ram_tb.sv` | Clocked reads, held outputs, write lanes, old word on the write edge, image loading | `source/memory_primitives/block_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
-+| `source/memory_primitives/block_ram/tb/block_ram_tb.sv` | Clocked reads, held outputs, write lanes, old word on the write edge, image loading and partial banks | `source/memory_primitives/block_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
+ | `source/memory_primitives/block_ram/tb/block_ram_tb.sv` | Clocked reads, held outputs, write lanes, old word on the write edge, image loading | `source/memory_primitives/block_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
  | `source/memory_primitives/block_rom/tb/block_rom_tb.sv` | Clocked reads, held output, image, fill and first word | `source/memory_primitives/block_rom/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
 -| `source/soc/memory/tb/ram_tb.sv` | Storage, transactions, latency, full-range debug loading | `source/soc/memory/bram.toml` | [RAM and ROM](memory.md#ram-and-rom) |
 +| `source/soc/memory/tb/ram_tb.sv` | Storage, transactions, latency, full-range debug loading and parallel probes | `source/soc/memory/bram.toml` | [RAM and ROM](memory.md#ram-and-rom) |
@@ -751,10 +758,10 @@ index 0000000..5faf819
 +files = ["rtl/stream_data.sv"]
 diff --git a/source/caches/word_stream/rtl/stream_data.sv b/source/caches/word_stream/rtl/stream_data.sv
 new file mode 100644
-index 0000000..e009d1d
+index 0000000..85041bf
 --- /dev/null
 +++ b/source/caches/word_stream/rtl/stream_data.sv
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,290 @@
 +`include "cache_fabric_if.vh"
 +`include "coherent_bus_if.vh"
 +`include "memory_map_pkg.vh"
@@ -762,9 +769,9 @@ index 0000000..e009d1d
 +
 +// One in-order memory operation per rising clk edge. Hold request and
 +// payload through ready. Hold advance low while waiting. For each ordinary
-+// RAM load, present its address on probe_address with advance one cycle
-+// before request. Sample error and read_data with ready. The caller
-+// checks alignment and atomic range.
++// RAM load, present its probe_address and probe_lanes with advance one
++// cycle before request. Sample error and the requested read_data bytes
++// with ready. The caller checks alignment and atomic range.
 +// probe_data is the raw beat after the probe edge. To consume it without
 +// a request, check RAM range and order it after all older loads and writes.
 +// blocking_data gives the registered response separately for MMIO,
@@ -776,6 +783,7 @@ index 0000000..e009d1d
 +    input logic n_rst,
 +    input logic advance,
 +    input riscv_pkg::word_t probe_address,
++    input memory_bus_pkg::byte_mask_t probe_lanes,
 +    output memory_bus_pkg::beat_t probe_data,
 +    input logic request,
 +    input logic ram,
@@ -798,7 +806,7 @@ index 0000000..e009d1d
 +    import memory_map_pkg::*;
 +
 +    // Every reader sees each broadcast at the same edge. A load can pass
-+    // older stores to other beats. Retry held loads every edge.
++    // stores to disjoint bytes. Retry held loads every edge.
 +    localparam int ADDRESS_BITS = $clog2(soc_config_pkg::RAM_BYTES);
 +    typedef logic [ADDRESS_BITS-1:3] tag_t;
 +    typedef struct packed {
@@ -824,6 +832,8 @@ index 0000000..e009d1d
 +    logic pop;
 +    logic broadcast;
 +    tag_t broadcast_tag;
++    byte_mask_t broadcast_lanes;
++    byte_mask_t requested;
 +    logic conflict;
 +    logic incoming_hit;
 +    logic write_hit;
@@ -886,6 +896,7 @@ index 0000000..e009d1d
 +    // the queue on this edge, the departing head writes one edge
 +    // later, and a probe coincident with a write sees the old bytes.
 +    // Capture each match separately so queue motion cannot hide one.
++    assign requested = advance ? probe_lanes : lanes;
 +    assign probe_tag = advance ? probe_address[ADDRESS_BITS-1:3] : address[ADDRESS_BITS-1:3];
 +    always_ff @(posedge clk or negedge n_rst) begin
 +        if (!n_rst) begin
@@ -894,10 +905,12 @@ index 0000000..e009d1d
 +            queued_hits <= '0;
 +        end
 +        else begin
-+            incoming_hit <= accept_store && probe_tag == address[ADDRESS_BITS-1:3];
-+            write_hit <= broadcast && probe_tag == broadcast_tag;
++            incoming_hit <= accept_store && probe_tag == address[ADDRESS_BITS-1:3] &&
++                |(requested & lanes);
++            write_hit <= broadcast && probe_tag == broadcast_tag && |(requested & broadcast_lanes);
 +            for (int i = 0; i < 4; i++) begin
-+                queued_hits[i] <= occupied[i] && probe_tag == queue[i].address[ADDRESS_BITS-1:3];
++                queued_hits[i] <= occupied[i] && probe_tag == queue[i].address[ADDRESS_BITS-1:3] &&
++                    |(requested & queue[i].lanes);
 +            end
 +        end
 +    end
@@ -908,22 +921,34 @@ index 0000000..e009d1d
 +    logic written;
 +    tag_t written_tag;
 +    tag_t read_tag;
++    byte_mask_t written_lanes;
++    byte_mask_t read_lanes;
 +    logic pending_write;
-+    assign pending_write = |alias_hits || (broadcast && broadcast_tag == address[ADDRESS_BITS-1:3]) ||
-+        (written && written_tag == address[ADDRESS_BITS-1:3]);
++    always_comb begin
++        pending_write = (broadcast && broadcast_tag == address[ADDRESS_BITS-1:3] && |(broadcast_lanes & lanes)) ||
++            (written && written_tag == address[ADDRESS_BITS-1:3] && |(written_lanes & lanes));
++        for (int i = 0; i < 4; i++) begin
++            pending_write |= alias_hits[i] && |(queue[i].lanes & lanes);
++        end
++    end
 +
 +    always_ff @(posedge clk or negedge n_rst) begin
 +        if (!n_rst) begin
 +            written <= 1'b0;
 +            written_tag <= '0;
++            written_lanes <= '0;
++            read_lanes <= '0;
 +            read_tag <= '0;
 +        end
 +        else begin
 +            written <= broadcast;
 +            written_tag <= broadcast_tag;
++            written_lanes <= broadcast_lanes;
++            read_lanes <= requested;
 +            read_tag <= probe_tag;
 +            if (request && fast && !store) begin
 +                assert (read_tag == address[ADDRESS_BITS-1:3]);
++                assert (read_lanes == lanes);
 +                assert (conflict == pending_write);
 +            end
 +        end
@@ -1015,6 +1040,7 @@ index 0000000..e009d1d
 +
 +    always_ff @(posedge clk) begin
 +        broadcast_tag <= queue[HEAD].address[ADDRESS_BITS-1:3];
++        broadcast_lanes <= queue[HEAD].lanes;
 +        if (launch) begin
 +            writing <= store;
 +            locked <= atomic_access;
@@ -1164,17 +1190,17 @@ index 0000000..1521e46
 +endmodule
 diff --git a/source/caches/word_stream/tb/stream_data_tb.sv b/source/caches/word_stream/tb/stream_data_tb.sv
 new file mode 100644
-index 0000000..9588d0c
+index 0000000..1b4ad61
 --- /dev/null
 +++ b/source/caches/word_stream/tb/stream_data_tb.sv
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,297 @@
 +`timescale 1ns/1ps
 +`include "cache_fabric_if.vh"
 +`include "coherent_bus_if.vh"
 +`include "memory_map_pkg.vh"
 +
 +// Compare posted writes with a FIFO model under randomized backpressure.
-+// Exercise a full queue, store merging during pop, aliasing loads,
++// Exercise a full queue, store merging during pop, disjoint and aliasing loads,
 +// the read-before-write boundary, atomic qualifiers and MMIO error responses.
 +// Run: make sim configs/forge.toml BENCH=stream_data_tb
 +module stream_data_tb;
@@ -1186,6 +1212,7 @@ index 0000000..9588d0c
 +    logic n_rst = 0;
 +    logic advance;
 +    word_t probe_address = RAM_BASE + 80;
++    byte_mask_t probe_lanes = 8'h0f;
 +    beat_t probe_data;
 +    logic request = 0;
 +    logic ram;
@@ -1292,6 +1319,47 @@ index 0000000..9588d0c
 +            end
 +        end
 +        assert (merge_on_pop != 0 && depth == 0 && drained);
++    endtask
++
++    // A byte load in the same beat as a queued store can proceed
++    // unless it needs the stored byte. Check the grant and write edges
++    // with a held read while the speculative probe points elsewhere.
++    task automatic check_bytes();
++        for (int i = 0; i < 8; i++) begin
++            fabric.data_wait = 1;
++            ram = 1;
++            request = 1;
++            store = 1;
++            address = RAM_BASE + i;
++            lanes = 8'd1 << i;
++            data = {8{8'(i)}};
++            probe_address = RAM_BASE + (i ^ 1);
++            probe_lanes = 8'd1 << (i ^ 1);
++            @(negedge clk);
++            store = 0;
++            address = probe_address;
++            lanes = probe_lanes;
++            probe_address = RAM_BASE + i;
++            probe_lanes = 8'd1 << i;
++            #1;
++            assert (ready && fabric.posted);
++            @(negedge clk);
++            address = probe_address;
++            lanes = probe_lanes;
++            probe_address = RAM_BASE + 8;
++            probe_lanes = '1;
++            fabric.data_wait = 0;
++            #1;
++            assert (!ready && fabric.posted);
++            @(negedge clk);
++            assert (!ready && !drained);
++            @(negedge clk);
++            assert (!ready && drained);
++            @(negedge clk);
++            assert (ready && drained);
++        end
++        request = 0;
++        @(negedge clk);
 +    endtask
 +
 +    initial begin
@@ -1417,6 +1485,7 @@ index 0000000..9588d0c
 +        request = 0;
 +        @(negedge clk);
 +        assert (!error && drained);
++        check_bytes();
 +        check_queue();
 +        $display("PASS stream_data");
 +        $finish;
@@ -1802,7 +1871,7 @@ index 0000000..f648ec1
 +evidence = ["rtl/forge.sv", "rtl/forge_fpu.sv", "rtl/forge_csr.sv", "../../memory_fabrics/broadcast/rtl/broadcast_fabric.sv"]
 diff --git a/source/core_tiles/forge/rtl/core_uarch_pkg.vh b/source/core_tiles/forge/rtl/core_uarch_pkg.vh
 new file mode 100644
-index 0000000..3b29be3
+index 0000000..c6dd111
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/core_uarch_pkg.vh
 @@ -0,0 +1,621 @@
@@ -1834,15 +1903,15 @@ index 0000000..3b29be3
 +        OP_CZEQ, OP_CZNE, OP_PACK, OP_PACKH, OP_BREV8, OP_ZIP, OP_UNZIP
 +    } operation_t;
 +
-+    // The primary lane has a conditional-zero selector, register
-+    // bit mask generator and byte OR reduction. Counts finish in M.
-+    function automatic logic auxiliary_alu(input operation_t op);
++    // Both auxiliary lanes take shift counts from the instruction.
++    // Register shifts, rotates and bit indices use the primary ALU.
++    function automatic logic auxiliary_alu(input operation_t op, input logic immediate);
 +        return !(op inside {OP_CZEQ, OP_CZNE, OP_BINV, OP_BSET, OP_BCLR, OP_ORCB,
-+            OP_CLZ, OP_CTZ, OP_CPOP});
++            OP_ROL, OP_CLZ, OP_CTZ, OP_CPOP}) &&
++            (immediate || !(op inside {OP_SLL, OP_SRL, OP_SRA, OP_ROR, OP_BEXT}));
 +    endfunction
 +
-+    // T reads a shift count from the instruction. Variable shifters,
-+    // comparisons and scaled adders reside in the other two lanes.
++    // T omits comparisons, scaled additions and permutations.
 +    function automatic logic tail_alu(input operation_t op, input logic immediate);
 +        return op inside {OP_ADD, OP_SUB, OP_AND, OP_OR, OP_XOR, OP_ANDN, OP_ORN, OP_XNOR,
 +            OP_SEXTB, OP_SEXTH, OP_ZEXTH} ||
@@ -2429,10 +2498,10 @@ index 0000000..3b29be3
 +`endif
 diff --git a/source/core_tiles/forge/rtl/forge.sv b/source/core_tiles/forge/rtl/forge.sv
 new file mode 100644
-index 0000000..b12ebf9
+index 0000000..4632bee
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge.sv
-@@ -0,0 +1,2913 @@
+@@ -0,0 +1,2999 @@
 +`include "tile_selection.vh"
 +`include "core_uarch_pkg.vh"
 +`include "cache_fabric_if.vh"
@@ -2805,7 +2874,7 @@ index 0000000..b12ebf9
 +        // unused encodings here, since every illegal word issues alone.
 +        flags.simple = opcode inside {LUI, AUIPC} ||
 +            (opcode == RTYPE && !(f7 inside {MULDIV, 7'h07}) &&
-+            !(f3 == SLL && f7 inside {7'h14, 7'h24, 7'h34})) ||
++            f3 != SLL && (f3 != SRL_SRA || f7 == 7'h05)) || // MINU shares funct3 with SRL
 +            (opcode == ITYPE &&
 +            !(f3 == SLLI && f7 == 7'h30 && !instruction[22]) &&
 +            !(f3 == SRLI_SRAI && f7 == 7'h14));
@@ -2858,7 +2927,7 @@ index 0000000..b12ebf9
 +        flags.post_logic = (flags.bitwise_op && !clear_mask) ||
 +            (opcode == RTYPE && f7 == 7'h20 && logic_code); // XNOR, ORN, ANDN
 +        // T implements immediate shifts and the bit operations that
-+        // decode to a constant mask. A register shift uses P or S.
++        // decode to a constant mask. A register shift uses P.
 +        flags.tail_eligible = flags.plain_add || flags.extension || flags.post_logic ||
 +            (opcode == RTYPE && f7 == 7'h20 && f3 == ADD_SUB) ||
 +            (left_imm && f7 == 0) ||
@@ -2899,7 +2968,8 @@ index 0000000..b12ebf9
 +        same_destination = first_bits[11:7] == second_bits[11:7];
 +        add_address = (younger.load || younger.store) && older.sum &&
 +            (younger.base_only || older.immediate);
-+        allow_extension = younger.extension && (older.simple || (older.load && !same_destination));
++        allow_extension = (younger.extension && older.load && !same_destination) ||
++            (older.simple && (HART_ID == 0 ? younger.extension : younger.mask));
 +        // A dependent add can supply one free operand for a ternary sum.
 +        allow_sum = (older.sum || older.bitwise_op) && younger.plain_add && !(conflict_a && conflict_b);
 +        return !older.writes || younger.branch || older.literal || add_address || allow_extension || allow_sum ||
@@ -3240,20 +3310,27 @@ index 0000000..b12ebf9
 +    // match to the resolved PC, replay up to two fetches. Stop before
 +    // the first transfer so prediction uses the current history.
 +    typedef struct packed {
-+        pair_t first;
-+        pair_t second;
++        fetch_t fetch;
++        beat_t pair;
++        word_t last;
++    } packet_t;
++    typedef struct packed {
++        packet_t first;
++        packet_t second;
 +        logic longer;
 +    } window_t;
-+    (* ram_style = "block" *) logic [$bits(window_t)-1:0] windows[128];
-+    logic [127:0] occupied;
++    localparam int WINDOW_BITS = HART_ID == 0 ? 7 : 6;
++    localparam int WINDOWS = 1 << WINDOW_BITS;
++    (* ram_style = "block" *) logic [$bits(window_t)-1:0] windows[WINDOWS];
++    logic [WINDOWS-1:0] occupied;
 +    logic eligible_packet;
 +    logic fill;
 +    logic append;
 +    logic install;
-+    pair_t previous;
-+    pair_t sequential_packet;
-+    logic [6:0] fill_index;
-+    logic [6:0] query_index;
++    packet_t previous;
++    packet_t sequential_packet;
++    logic [WINDOW_BITS-1:0] fill_index;
++    logic [WINDOW_BITS-1:0] query_index;
 +    logic available;
 +    logic try_target;
 +    logic x_try_target;
@@ -3275,7 +3352,9 @@ index 0000000..b12ebf9
 +    // Truncate a packet before storing it. A stale target prediction
 +    // on a non-branch can also be discarded here.
 +    always_comb begin
-+        sequential_packet = d;
++        sequential_packet.fetch = d.fetch;
++        sequential_packet.pair = d.pair;
++        sequential_packet.last = d.last;
 +        if (d_two && (d.high.branch || d.high.jump)) begin
 +            sequential_packet.fetch.words = 1;
 +        end
@@ -3285,14 +3364,30 @@ index 0000000..b12ebf9
 +        sequential_packet.fetch.predicted = d.fetch.pc + {28'b0, sequential_packet.fetch.words, 2'b0};
 +    end
 +
++    // Recreate the per-word addresses and pairing fields on the read
++    // edge. Both packets came from successful, aligned RAM fetches.
++    function automatic pair_t expand(input packet_t packet);
++        pair_t value;
++        value.fetch = packet.fetch;
++        value.pair = packet.pair;
++        value.last = packet.last;
++        value.second_pc = packet.fetch.pc + 32'd4;
++        value.third_pc = packet.fetch.pc + 32'd8;
++        value.low = classify(packet.pair[31:0]);
++        value.high = classify(packet.pair[63:32]);
++        value.tail = classify(packet.last);
++        value.fault = 1'b0;
++        return value;
++    endfunction
++
 +    // D can supply a second packet even if a stall holds it. Require
 +    // its address to match the stored successor of the first.
 +    assign eligible_packet = d_valid && !d.fault && memory_map_pkg::is_reservable(d.fetch.pc) &&
 +        !d.low.branch && !d.low.jump;
 +    assign fill = consume && eligible_packet;
 +    assign append = eligible_packet && d.fetch.pc == previous.fetch.predicted;
-+    assign fill_index = previous.fetch.pc[8:2];
-+    assign query_index = alternative[8:2];
++    assign fill_index = previous.fetch.pc[2 +: WINDOW_BITS];
++    assign query_index = alternative[2 +: WINDOW_BITS];
 +    always_comb begin
 +        alternative = x.pc + (x_try_target ? x.p.imm : 32'd4);
 +        if (x.s.branch) begin
@@ -3349,11 +3444,11 @@ index 0000000..b12ebf9
 +            available <= occupied[query_index] && !(install && fill_index == query_index);
 +        end
 +        have_next <= window.longer;
-+        continuation <= window.second;
++        continuation <= expand(window.second);
 +    end
 +
 +    assign resume_pc = window.longer ? window.second.fetch.predicted : window.first.fetch.predicted;
-+    assign recovered = window.first;
++    assign recovered = expand(window.first);
 +
 +    // A load-use interlock holds R and injects a bubble into X. Each of
 +    // the two upstream boundaries has room for one item after a stall.
@@ -3542,7 +3637,6 @@ index 0000000..b12ebf9
 +    beat_t blocking_data;
 +    logic direct_read;
 +    word_t aligned_load;
-+    word_t unsigned_load;
 +    word_t blocking_load;
 +    word_t extended_response;
 +    typedef struct packed {
@@ -3580,10 +3674,11 @@ index 0000000..b12ebf9
 +    word_t pointer_address;
 +    word_t regular_address;
 +    word_t probe_address;
-+    logic row_changed;
++    logic beat_changed;
 +    logic probe_miss;
 +    logic retry_probe;
 +    logic [1:0] forward_compare;
++    word_t comparison_load;
 +    word_t side_left;
 +    word_t side_right;
 +    logic third_mask;
@@ -3637,7 +3732,7 @@ index 0000000..b12ebf9
 +    // A paired load has a younger, nonfaulting consumer. For two ALU
 +    // operations, the main lane instead consumes the auxiliary result.
 +    assign pair_load = r.paired && !r.swapped && r.p.load && r.p.rd != 0 && r.p.rd == r.s.a;
-+    assign primary_extension = r.p.simple && extension(r.p);
++    assign primary_extension = r.p.simple && (HART_ID == 0 ? extension(r.p) : mask_op(r.p));
 +    assign post_op = primary_extension ? r.p : r.s;
 +    // Start the file reads before resolving in-group dependencies.
 +    assign sources = {r.t.b, r.t.a, r.s.b, r.s.a, r.p.b, r.p.a};
@@ -3675,7 +3770,9 @@ index 0000000..b12ebf9
 +    // A branch or store consuming the result in M can still share
 +    // the group. Primary priority leaves only one late operation.
 +    assign low_product = x.p.mul && x.instruction[13:12] == 0;
-+    assign forwardable = low_product || (x.p.load && !x.p.atomic_access);
++    // Hart 0 can start an ALU operation on the incoming load or
++    // product edge. Other harts wait for the regular L bypass.
++    assign forwardable = HART_ID == 0 && (low_product || (x.p.load && !x.p.atomic_access));
 +    assign full_word = low_product || x.instruction[14:12] == LW;
 +    assign word_or_unsigned = full_word || x.instruction[14:12] inside {LBU, LHU};
 +    assign late_partner = !(partner_a || partner_b) || r.p.branch || (r.p.store && !partner_a);
@@ -3700,7 +3797,8 @@ index 0000000..b12ebf9
 +    assign bypass_extension_simple = blocked[2] && allow_extension_simple;
 +    // A leading branch can compare a returning load in X. Other
 +    // late results use the regular interlock in this position.
-+    assign pair_comparison = r.s.branch && r.swapped && x.p.load && !x.p.atomic_access;
++    assign pair_comparison = r.s.branch && r.swapped && x.p.load && !x.p.atomic_access &&
++        (HART_ID == 0 || x.instruction[14:12] == LW);
 +    assign can_delay_simple = r.s.branch && !r.swapped;
 +    // A returning LW supplies a complete base without a byte shifter.
 +    // Each address is still checked for alignment and range in order.
@@ -3998,7 +4096,7 @@ index 0000000..b12ebf9
 +
 +    word_t a;
 +    word_t b;
-+    word_t alu;
++    word_t [1:0] alu;
 +    word_t simple_result;
 +    word_t third_result;
 +    word_t address;
@@ -4014,13 +4112,15 @@ index 0000000..b12ebf9
 +    word_t trailing_left;
 +    word_t trailing_right;
 +    logic misaligned;
++    byte_mask_t lanes;
++    byte_mask_t probe_lanes;
 +    assign a = operands[0];
 +    assign b = operands[1];
 +    forge_alu primary_alu (
 +        .op(x.p.op), .a, .b, .shift_count(b[4:0]), .value(alu)
 +    );
 +    forge_alu #(.PRIMARY(1'b0)) simple_alu (
-+        .op(x.s.op), .a(operands[2]), .b(operands[3]), .shift_count(operands[3][4:0]), .value(simple_result)
++        .op(x.s.op), .a(operands[2]), .b(operands[3]), .shift_count(x.s.imm[4:0]), .value(simple_result)
 +    );
 +
 +    forge_alu #(.PRIMARY(1'b0), .TAIL(1'b1)) third_alu (
@@ -4063,7 +4163,6 @@ index 0000000..b12ebf9
 +
 +    assign addend = ({32{addend_port[0]}} & a) | ({32{addend_port[1]}} & b) |
 +        ({32{addend_port[2]}} & operands[2]) | ({32{addend_port[3]}} & operands[3]);
-+    assign incoming_addend = add_response ? unsigned_load : product[31:0];
 +    assign incoming_bits = add_response ? aligned_load : product[31:0];
 +    assign subtract_response = response_op == OP_SUB;
 +    assign sum = incoming_addend + (addend ^ {32{subtract_response}}) + 32'(subtract_response);
@@ -4096,8 +4195,10 @@ index 0000000..b12ebf9
 +    // the way into M, just like the primary branch.
 +    assign side_target = x.t.branch ? x.third_pc + x.t.imm : x.simple_pc + x.s.imm;
 +    assign side_next = (x.t.branch ? x.third_pc : x.simple_pc) + 32'd4;
-+    assign side_left = forward_compare[0] ? aligned_load : operands[2];
-+    assign side_right = forward_compare[1] ? aligned_load : operands[3];
++    // Worker comparisons take a whole word before byte alignment.
++    assign comparison_load = HART_ID == 0 ? aligned_load : pointer;
++    assign side_left = forward_compare[0] ? comparison_load : operands[2];
++    assign side_right = forward_compare[1] ? comparison_load : operands[3];
 +    assign side_taken = condition(side_left, side_right, x.simple_instruction[14:12]);
 +    // A comparison sees the adder directly. The lane using the
 +    // adder leaves its early contribution zero, so both paths can
@@ -4144,8 +4245,7 @@ index 0000000..b12ebf9
 +
 +    function automatic word_t load_value(
 +        input beat_t data,
-+        input load_selection_t enabled,
-+        input logic sign_extend
++        input load_selection_t enabled
 +    );
 +        logic [7:0] low_byte;
 +        logic [7:0] high_byte;
@@ -4159,16 +4259,56 @@ index 0000000..b12ebf9
 +        half_sign = 1'b0;
 +        for (int i = 0; i < 8; i++) begin
 +            low_byte |= {8{enabled.first[i]}} & data[8*i +: 8];
-+            byte_sign |= sign_extend && enabled.sign_byte[i] && data[8*i + 7];
++            byte_sign |= enabled.sign_byte[i] && data[8*i + 7];
 +        end
 +        for (int i = 0; i < 4; i++) begin
 +            high_byte |= {8{enabled.second[i]}} & data[16*i+8 +: 8];
-+            half_sign |= sign_extend && enabled.sign_half[i] && data[16*i + 15];
++            half_sign |= enabled.sign_half[i] && data[16*i + 15];
 +        end
 +        upper = ({16{enabled.upper[0]}} & data[31:16]) |
 +            ({16{enabled.upper[1]}} & data[63:48]);
 +        return {upper | {16{byte_sign || half_sign}}, high_byte | {8{byte_sign}}, low_byte};
 +    endfunction
++
++    // Fold the port choice into the byte enables in parallel with the
++    // RAM probe. Arithmetic accepts LW, LBU, LHU or a low product, so
++    // high bytes selected here never depend on a returning sign bit.
++    if (HART_ID == 0) begin : return_adder
++        logic from_probe;
++        logic [7:0] first;
++        logic [3:0] second;
++        logic [1:0] upper;
++        word_t other;
++
++        assign from_probe = add_response && direct_read;
++        assign first = {8{from_probe}} & selection.first;
++        assign second = {4{from_probe}} & selection.second;
++        assign upper = {2{from_probe}} & selection.upper;
++        assign other = ({32{!add_response}} & product[31:0]) |
++            ({32{add_response && !direct_read}} & blocking_load);
++
++        // Three enabled bits fit a six-input LUT. Keep these reductions
++        // independent of the regular sign-extending load path.
++        (* keep = "true" *) logic [7:0] low_0_to_2;
++        (* keep = "true" *) logic [7:0] low_3_to_5;
++        (* keep = "true" *) logic [7:0] low_6_to_7;
++        assign low_0_to_2 = ({8{first[0]}} & probe_data[7:0]) |
++            ({8{first[1]}} & probe_data[15:8]) | ({8{first[2]}} & probe_data[23:16]);
++        assign low_3_to_5 = ({8{first[3]}} & probe_data[31:24]) |
++            ({8{first[4]}} & probe_data[39:32]) | ({8{first[5]}} & probe_data[47:40]);
++        assign low_6_to_7 = ({8{first[6]}} & probe_data[55:48]) |
++            ({8{first[7]}} & probe_data[63:56]);
++
++        assign incoming_addend[7:0] = other[7:0] | low_0_to_2 | low_3_to_5 | low_6_to_7;
++        assign incoming_addend[15:8] = other[15:8] |
++            ({8{second[0]}} & probe_data[15:8]) | ({8{second[1]}} & probe_data[31:24]) |
++            ({8{second[2]}} & probe_data[47:40]) | ({8{second[3]}} & probe_data[63:56]);
++        assign incoming_addend[31:16] = other[31:16] |
++            ({16{upper[0]}} & probe_data[31:16]) | ({16{upper[1]}} & probe_data[63:48]);
++    end
++    else begin : interlocked_return
++        assign incoming_addend = '0;
++    end
 +
 +    // Only the edge completing M samples this sum. During a wait the
 +    // data port keeps probing M, including after an older store drains.
@@ -4178,15 +4318,14 @@ index 0000000..b12ebf9
 +        ({32{!direct_read && m.address[2]}} & blocking_data[63:32]);
 +    assign pointer_address = pointer + x.p.imm;
 +
-+    // RAM reads both eight-byte beats of a row. Start that read
-+    // directly from the forwarded pointer while computing the exact
-+    // address. Bit three selects a beat after the RAM edge. If the
-+    // displacement leaves the row, hold M for a fresh probe there.
++    // Start a read directly from the forwarded pointer while adding
++    // the displacement. Hold M for a fresh probe if the sum leaves
++    // this beat. The byte offset never drives a RAM address pin.
 +    assign regular_address = a + displacement;
-+    assign probe_address = forwarded_base ? {pointer[31:4], pointer_address[3:0]} : regular_address;
-+    assign row_changed = pointer_address[31:4] != pointer[31:4];
++    assign probe_address = forwarded_base ? {pointer[31:3], pointer_address[2:0]} : regular_address;
++    assign beat_changed = pointer_address[31:3] != pointer[31:3];
 +    always_ff @(posedge clk) begin
-+        probe_miss <= advance && forwarded_base && x.p.load && row_changed;
++        probe_miss <= advance && forwarded_base && x.p.load && beat_changed;
 +    end
 +
 +    always_comb begin
@@ -4198,18 +4337,22 @@ index 0000000..b12ebf9
 +        end
 +        case (x.instruction[13:12])
 +            2'd0: begin
++                probe_lanes = 8'h01 << address[2:0];
 +                misaligned = 1'b0;
 +            end
 +
 +            2'd1: begin
++                probe_lanes = 8'h03 << {address[2:1], 1'b0};
 +                misaligned = address[0];
 +            end
 +
 +            2'd2: begin
++                probe_lanes = address[2] ? 8'hf0 : 8'h0f;
 +                misaligned = |address[1:0];
 +            end
 +
 +            default: begin
++                probe_lanes = '1;
 +                misaligned = |address[2:0];
 +            end
 +        endcase
@@ -4221,14 +4364,21 @@ index 0000000..b12ebf9
 +    word_t primary_value;
 +    word_t auxiliary_value;
 +    word_t transformed;
++    word_t partner_extension;
 +
-+    assign primary_value = ({32{native_primary}} & alu) | ({32{x.p.jump}} & (x.pc + 32'd4)) |
++    // All harts can mask the ALU result on this edge. Only hart 0
++    // also has the path for sign extension from this ALU.
++    assign partner_extension = HART_ID == 0 ? extend_value(simple_result, x_extension) :
++        (simple_result & x_extension.mask);
++
++    assign primary_value = ({32{native_primary}} & alu[0]) | ({32{x.p.jump}} & (x.pc + 32'd4)) |
 +        ({32{extend_previous_primary}} & extended_response) |
 +        ({32{sum_primary}} & paired_sum);
-+    // A mask, sign extension or bitwise operation on S can use the
-+    // last output of its ALU. Keep this path out of the primary mux.
++    // An operation on S can use the last output of its ALU. Share
++    // this register with the mutually exclusive upper ALU result.
 +    // The truth table is zero for every instruction except chained logic.
-+    assign transformed = combined_value | ({32{extend_alu}} & extend_value(simple_result, x_extension));
++    assign transformed = combined_value | ({32{extend_alu}} & partner_extension) |
++        ({32{native_primary}} & alu[1]);
 +    assign auxiliary_value = ({32{native_simple}} & simple_result) |
 +        ({32{extend_previous_simple}} & extended_response);
 +
@@ -4254,7 +4404,7 @@ index 0000000..b12ebf9
 +            m.a <= delayed[0] ? completing.value : (delayed_aux[0] ? completing.simple : a);
 +            m.b <= delayed[1] ? completing.value : (delayed_aux[1] ? completing.simple : b);
 +            m.extend_load <= extend_load;
-+            m.response <= accumulated;
++            m.response <= HART_ID == 0 ? accumulated : '0;
 +            m.primary_response <= accumulate_primary;
 +            m.simple_response <= accumulate_simple;
 +            m.response_mask <= mask_response;
@@ -4265,6 +4415,7 @@ index 0000000..b12ebf9
 +            m.simple <= auxiliary_value;
 +            m.third <= {32{native_third}} & third_result;
 +            m.address <= address;
++            lanes <= probe_lanes;
 +            selection <= select_load(address[2:0], x.instruction[14:12]);
 +            m.target <= target;
 +            m.fallthrough <= fallthrough;
@@ -4315,7 +4466,6 @@ index 0000000..b12ebf9
 +    beat_t read_data;
 +    word_t raw;
 +    beat_t write_data;
-+    byte_mask_t lanes;
 +    logic irq;
 +    logic wake;
 +    logic masked;
@@ -4548,22 +4698,18 @@ index 0000000..b12ebf9
 +    always_comb begin
 +        case (m.g.instruction[13:12])
 +            2'd0: begin
-+                lanes = 8'h01 << m.address[2:0];
 +                write_data = {8{compare_b[7:0]}};
 +            end
 +
 +            2'd1: begin
-+                lanes = 8'h03 << {m.address[2:1], 1'b0};
 +                write_data = {4{compare_b[15:0]}};
 +            end
 +
 +            2'd2: begin
-+                lanes = m.address[2] ? 8'hf0 : 8'h0f;
 +                write_data = m.g.p.fp ? {2{fp_b[31:0]}} : {2{compare_b}};
 +            end
 +
 +            default: begin // FSD
-+                lanes = '1;
 +                write_data = fp_b;
 +            end
 +        endcase
@@ -4579,7 +4725,8 @@ index 0000000..b12ebf9
 +        (m.g.p.load && (retry_probe || wait_destination)));
 +
 +    `PRISM_DCACHE_MODULE data_cache (
-+        .clk, .n_rst(core_n_rst), .advance(!hold_probe), .probe_address, .probe_data, .blocking_data,
++        .clk, .n_rst(core_n_rst), .advance(!hold_probe),
++        .probe_address, .probe_lanes, .probe_data, .blocking_data,
 +        .request, .ram(m.ram), .store(m.g.p.store),
 +        .atomic_access(m.g.p.atomic_access), .atomic_op(m.g.instruction[31:27]),
 +        .address(m.address), .lanes, .data(write_data),
@@ -4747,8 +4894,7 @@ index 0000000..b12ebf9
 +    assign restart_fallthrough = trap_fallthrough ? mtvec : (m.g.p.mret ? mepc : if_fallthrough);
 +    assign restart = taken ? restart_taken : restart_fallthrough;
 +
-+    // Workers restart through their instruction port on either outcome.
-+    assign hit = HART_ID == 0 && !interrupt && available && window.first.fetch.pc == lookup_pc;
++    assign hit = !interrupt && available && window.first.fetch.pc == lookup_pc;
 +    // A surviving younger partner already executes the first word at
 +    // the target. In that case any restart is beyond this window.
 +    assign recover_taken = m.g.p.branch && hit && m_try_target && !m.target[1] && !(primary_first && on_target);
@@ -4901,9 +5047,8 @@ index 0000000..b12ebf9
 +    // enters the byte selector directly from the synchronous probe.
 +    // Select the registered port on atomics, MMIO and ROM reads.
 +    assign direct_read = m.ram && !m.g.p.atomic_access;
-+    assign blocking_load = load_value(blocking_data, selection, 1'b1);
-+    assign aligned_load = direct_read ? load_value(probe_data, selection, 1'b1) : blocking_load;
-+    assign unsigned_load = direct_read ? load_value(probe_data, selection, 1'b0) : blocking_load;
++    assign blocking_load = load_value(blocking_data, selection);
++    assign aligned_load = direct_read ? load_value(probe_data, selection) : blocking_load;
 +    assign extended_response = extend_value(aligned_load, x_extension);
 +
 +    logic result_load;
@@ -4969,7 +5114,10 @@ index 0000000..b12ebf9
 +    word_t w_raw;
 +
 +    function automatic logic valid_packet(input pair_t packet);
-+        return !packet.fault && packet.fetch.words != 0 && memory_map_pkg::is_reservable(packet.fetch.pc) &&
++        return packet.second_pc == packet.fetch.pc + 32'd4 && packet.third_pc == packet.fetch.pc + 32'd8 &&
++            packet.low == classify(packet.pair[31:0]) && packet.high == classify(packet.pair[63:32]) &&
++            packet.tail == classify(packet.last) &&
++            !packet.fault && packet.fetch.words != 0 && memory_map_pkg::is_reservable(packet.fetch.pc) &&
 +            !packet.low.branch && !packet.low.jump &&
 +            (packet.fetch.words < 2 || (memory_map_pkg::is_reservable(packet.second_pc) &&
 +                !packet.high.branch && !packet.high.jump)) &&
@@ -5097,12 +5245,15 @@ index 0000000..b12ebf9
 +            end
 +        end
 +        if (core_n_rst && x_valid && x.paired) begin
-+            assert (x.s.branch || x.s.fp || (x.s.simple && auxiliary_alu(x.s.op)));
++            assert (x.s.branch || x.s.fp || (x.s.simple && auxiliary_alu(x.s.op, x.s.use_imm)));
 +            if (x.s.fp) begin
 +                assert (HART_ID == 0 && x.s.fp_write && x.s.fp_a &&
 +                    x.s.rd == 0 && x.s.a == 0 && x.s.b == 0 && !x.s.illegal);
 +            end
 +            assert (!x.triplet || x.t.branch || (x.t.simple && tail_alu(x.t.op, x.t.use_imm)));
++        end
++        if (core_n_rst && x_valid && HART_ID != 0 && extend_alu) begin
++            assert (mask_op(x.p));
 +        end
 +        if (core_n_rst && x_valid && !WIDE) begin
 +            assert (!x.triplet && x.t == '0);
@@ -5162,17 +5313,21 @@ index 0000000..b12ebf9
 +        if (core_n_rst && x_valid && add_response && response_op inside {OP_ADD, OP_SUB} &&
 +                (accumulate_primary || accumulate_simple)) begin
 +            assert (m_valid && m.g.p.load && m.g.instruction[14:12] inside {LW, LBU, LHU});
-+            assert (unsigned_load == aligned_load);
++            assert (incoming_addend == aligned_load);
 +        end
 +        if (core_n_rst && request && memory_ready && !memory_error && result_load) begin
-+            assert (aligned_load == load_value(read_data, selection, 1'b1));
++            assert (aligned_load == load_value(read_data, selection));
 +            assert (pointer == raw);
++        end
++        if (core_n_rst && x_valid && HART_ID != 0 && |forward_compare && advance && !redirect) begin
++            assert (retire_primary && m.g.p.load && m.g.instruction[14:12] == LW);
++            assert (pointer == aligned_load);
 +        end
 +        if (core_n_rst && x_valid && forwarded_base && advance && !redirect) begin
 +            assert (retire_primary && m.g.p.load && !m.g.p.atomic_access);
 +            assert (m.g.p.rd == x.p.a && x.p.a != 0);
 +            assert (address == completing.value + x.p.imm);
-+            assert (row_changed == (probe_address != address));
++            assert (beat_changed == (probe_address != address));
 +        end
 +        if (core_n_rst && m_valid && retry_probe && memory_op) begin
 +            assert (!request && m.g.p.load && !m.g.p.atomic_access);
@@ -5348,17 +5503,19 @@ index 0000000..b12ebf9
 +endmodule
 diff --git a/source/core_tiles/forge/rtl/forge_alu.sv b/source/core_tiles/forge/rtl/forge_alu.sv
 new file mode 100644
-index 0000000..6148562
+index 0000000..5c42c50
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge_alu.sv
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,173 @@
 +`include "core_uarch_pkg.vh"
 +
 +// Combinational integer lane for decode_t.simple. The caller substitutes
 +// PC and immediate operands. With PRIMARY clear, the caller selects
-+// operations from auxiliary_alu(). TAIL uses the subset in tail_alu()
-+// and takes the shift count directly from the instruction. Bit counts
-+// use a separate path through M.
++// operations from auxiliary_alu() and supplies an immediate shift count.
++// TAIL uses the subset in tail_alu(). Bit counts use a separate path through M.
++// The primary lane returns two mutually exclusive words. Capture both
++// and OR them in the next stage to keep the scaled adder and comparison
++// off the shifter's output path. Each other lane returns one word.
 +module forge_alu #(
 +    parameter bit PRIMARY = 1'b1,
 +    parameter bit TAIL = 1'b0
@@ -5367,7 +5524,7 @@ index 0000000..6148562
 +    input riscv_pkg::word_t a,
 +    input riscv_pkg::word_t b,
 +    input logic [4:0] shift_count,
-+    output riscv_pkg::word_t value
++    output riscv_pkg::word_t [PRIMARY:0] value
 +);
 +    import riscv_pkg::*;
 +    import core_uarch_pkg::*;
@@ -5430,7 +5587,7 @@ index 0000000..6148562
 +
 +    // Left by k is right by 32-k. Complementing the five count bits
 +    // gives 31-k, so take bits 32..1 of the shifted pair on that path.
-+    assign left = op == OP_SLL || (!TAIL && op == OP_ROL);
++    assign left = op == OP_SLL || (PRIMARY && !TAIL && op == OP_ROL);
 +    assign distance = shift_count ^ {5{left}};
 +    assign shifted = 33'({a, a} >> distance);
 +
@@ -5442,7 +5599,7 @@ index 0000000..6148562
 +    end
 +    for (genvar i = 0; i < 32; i++) begin : wrap_mask
 +        assign sign_fill[i] = op == OP_SRA && a[31] && wrap_right[i];
-+        assign left_mask[i] = (!TAIL && op == OP_ROL) || (op == OP_SLL && !wrap_right[31-i]);
++        assign left_mask[i] = (PRIMARY && !TAIL && op == OP_ROL) || (op == OP_SLL && !wrap_right[31-i]);
 +        assign shift_mask[i] = op == OP_ROR ||
 +            (op inside {OP_SRL, OP_SRA} && !wrap_right[i]) ||
 +            (op == OP_BEXT && i == 0);
@@ -5513,9 +5670,15 @@ index 0000000..6148562
 +        ({32{op == OP_SUB}} & difference[31:0]) | logic_result | special;
 +
 +    assign shift_result = (shifted[31:0] & shift_mask) | (shifted[32:1] & left_mask) | sign_fill;
-+    assign value = ordinary | shift_result | (TAIL ? '0 : indexed) |
-+        (TAIL ? '0 : (less ? on_less : on_greater_equal)) |
-+        (PRIMARY && !TAIL ? conditional : '0);
++    word_t compared;
++    assign compared = TAIL ? '0 : (indexed | (less ? on_less : on_greater_equal));
++    if (PRIMARY) begin : split_result
++        assign value[0] = ordinary | shift_result;
++        assign value[1] = compared | (TAIL ? '0 : conditional);
++    end
++    else begin : single_result
++        assign value[0] = ordinary | shift_result | compared;
++    end
 +endmodule
 diff --git a/source/core_tiles/forge/rtl/forge_csr.sv b/source/core_tiles/forge/rtl/forge_csr.sv
 new file mode 100644
@@ -7040,7 +7203,7 @@ index 0000000..90421ed
 +`endif
 diff --git a/source/core_tiles/forge/rtl/forge_fpu.sv b/source/core_tiles/forge/rtl/forge_fpu.sv
 new file mode 100644
-index 0000000..de417c3
+index 0000000..c9f507b
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge_fpu.sv
 @@ -0,0 +1,1127 @@
@@ -7692,6 +7855,8 @@ index 0000000..de417c3
 +    // A normalized quotient is in [1/2,2), a root in [1,2).
 +    // Away from underflow and overflow, one shift and an increment
 +    // across the fraction boundary implement RNE in either precision.
++    logic normalize_valid;
++    logic [3:0] rounding_valid;
 +    logic fraction_short;
 +    logic fraction_response;
 +    logic [55:0] fraction_bits;
@@ -7938,6 +8103,7 @@ index 0000000..de417c3
 +    logic double_inexact;
 +    fp_t double_data;
 +    logic double_next;
++    logic short_next;
 +    logic double_response;
 +    logic fused_response;
 +    logic issue_response;
@@ -7977,9 +8143,7 @@ index 0000000..de417c3
 +    logic negative;
 +    info_t normalize_info;
 +    exponent_t top_exponent;
-+    logic normalize_valid;
 +    info_t rounding_info[4];
-+    logic [3:0] rounding_valid;
 +    fp_t rounded;
 +    logic [4:0] exceptions;
 +
@@ -8049,7 +8213,6 @@ index 0000000..de417c3
 +    // Suppress its token at the next stage to prevent a second response.
 +    logic after_product_empty;
 +    logic suffix_empty_next;
-+    logic short_next;
 +    logic direct_next;
 +    logic norm_empty_next;
 +    assign next_norm = raw_valid && !direct_response && !two_cycle_response;
@@ -9035,10 +9198,10 @@ index 0000000..03a511d
 +endmodule
 diff --git a/source/core_tiles/forge/tb/forge_alu_tb.sv b/source/core_tiles/forge/tb/forge_alu_tb.sv
 new file mode 100644
-index 0000000..f287f51
+index 0000000..44ed8db
 --- /dev/null
 +++ b/source/core_tiles/forge/tb/forge_alu_tb.sv
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,131 @@
 +`timescale 1ns/1ps
 +`include "core_uarch_pkg.vh"
 +
@@ -9054,9 +9217,12 @@ index 0000000..f287f51
 +    word_t a;
 +    word_t b;
 +    word_t value;
++    word_t [1:0] primary;
 +    word_t auxiliary;
 +    word_t tail_value;
-+    forge_alu dut (.op, .a, .b, .shift_count(b[4:0]), .value);
++
++    assign value = primary[0] | primary[1];
++    forge_alu dut (.op, .a, .b, .shift_count(b[4:0]), .value(primary));
 +    forge_alu #(.PRIMARY(1'b0)) small_lane (.op, .a, .b, .shift_count(b[4:0]), .value(auxiliary));
 +    forge_alu #(.PRIMARY(1'b0), .TAIL(1'b1)) tail_lane (
 +        .op, .a, .b, .shift_count(b[4:0]), .value(tail_value)
@@ -9065,11 +9231,15 @@ index 0000000..f287f51
 +    task automatic check(input operation_t kind, input word_t expected);
 +        op = kind;
 +        #1;
++        assert (primary[0] == 0 || primary[1] == 0)
++        else begin
++            $fatal(1, "%s drives both result words, %h and %h", kind.name(), primary[0], primary[1]);
++        end
 +        assert (value === expected)
 +        else begin
 +            $fatal(1, "%s(%h,%h) expected %h, got %h", kind.name(), a, b, expected, value);
 +        end
-+        if (auxiliary_alu(kind)) begin
++        if (auxiliary_alu(kind, 1'b1)) begin
 +            assert (auxiliary === expected)
 +            else begin
 +                $fatal(1, "Auxiliary %s(%h,%h) expected %h, got %h", kind.name(), a, b, expected, auxiliary);
@@ -10668,10 +10838,10 @@ index 0000000..733a43a
 +endmodule
 diff --git a/source/core_tiles/forge/tb/forge_tb.sv b/source/core_tiles/forge/tb/forge_tb.sv
 new file mode 100644
-index 0000000..d815877
+index 0000000..eccda51
 --- /dev/null
 +++ b/source/core_tiles/forge/tb/forge_tb.sv
-@@ -0,0 +1,1802 @@
+@@ -0,0 +1,1807 @@
 +`timescale 1ns/1ps
 +`include "cache_fabric_if.vh"
 +`include "coherent_bus_if.vh"
@@ -11450,6 +11620,7 @@ index 0000000..d815877
 +
 +    // Each CSR holds the following pair together. Exercise both source
 +    // orders, tied operands and a consumer overwriting the producer.
++    // RORI feeds AND in the same group. ROR needs a separate group.
 +    task automatic check_logic;
 +        word_t registers[32];
 +        int paired;
@@ -11475,7 +11646,10 @@ index 0000000..d815877
 +        image[17] = 32'hb0002073; // csrr x0,mcycle
 +        image[18] = 32'h005303b3; // add x7,x6,x5
 +        image[19] = 32'hfff3c393; // xori x7,x7,-1
-+        image[20] = 32'h00000073; // ecall
++        image[20] = 32'hb0002073; // csrr x0,mcycle
++        image[21] = 32'h6032d713; // rori x14,x5,3
++        image[22] = 32'h006776b3; // and x13,x14,x6
++        image[23] = 32'h00000073; // ecall
 +        expected_pc = RAM_BASE;
 +        paired = 0;
 +        repeat (3) @(negedge clk);
@@ -11494,6 +11668,7 @@ index 0000000..d815877
 +                        assert (item.cause == ENVIRONMENT_CALL && paired == 6);
 +                        assert (registers[8] == 784 && registers[9] == 33 && registers[10] == -1);
 +                        assert (registers[11] == -2 && registers[12] == -19 && registers[7] == -113);
++                        assert (registers[13] == 12);
 +                        n_rst = 0;
 +                        return;
 +                    end
@@ -11559,11 +11734,11 @@ index 0000000..d815877
 +    endtask
 +
 +    // The first two dependent loads stay in the base pointer's
-+    // row. The next two cross a row boundary in either direction.
++    // beat. The next two cross a beat boundary in either direction.
 +    // The final halfword traps before issuing a retry.
 +    task automatic check_pointers;
 +        word_t values[7];
-+        int same_row;
++        int same_beat;
 +        int retries;
 +        int index;
 +
@@ -11578,7 +11753,7 @@ index 0000000..d815877
 +        image[8] = 32'h00100073; // ebreak
 +        values = '{RAM_BASE, RAM_BASE + 148, RAM_BASE + 136, RAM_BASE + 148,
 +            RAM_BASE + 124, 32'h1234828b, RAM_BASE + 148};
-+        same_row = 0;
++        same_beat = 0;
 +        retries = 0;
 +        index = 0;
 +        repeat (3) @(negedge clk);
@@ -11588,8 +11763,8 @@ index 0000000..d815877
 +            if (dut.m_valid && dut.retry_probe && !dut.advance) begin
 +                retries++;
 +            end
-+            if (dut.x_valid && dut.forwarded_base && dut.advance && !dut.redirect && !dut.row_changed) begin
-+                same_row++;
++            if (dut.x_valid && dut.forwarded_base && dut.advance && !dut.redirect && !dut.beat_changed) begin
++                same_beat++;
 +            end
 +            for (int lane = 0; lane < 3; lane++) begin
 +                retirement_t item;
@@ -11597,7 +11772,7 @@ index 0000000..d815877
 +                if (item.valid) begin
 +                    assert (item.pc == RAM_BASE + 4 * index && item.order == 64'(index));
 +                    if (index == 7) begin
-+                        assert (same_row >= 1 && retries >= 1);
++                        assert (same_beat >= 1 && retries >= 1);
 +                        assert (item.trap && item.cause == LOAD_MISALIGNED);
 +                        assert (!item.rd_write && !item.memory_completed);
 +                        n_rst = 0;
@@ -12247,7 +12422,7 @@ index 0000000..d815877
 +        shifted = op.op inside {OP_SH1ADD, OP_SH2ADD, OP_SH3ADD};
 +        bitwise_op = op.op inside {OP_XOR, OP_OR, OP_AND};
 +        if (!op.solo) begin
-+            assert (flags.simple == (op.simple && auxiliary_alu(op.op)))
++            assert (flags.simple == (op.simple && auxiliary_alu(op.op, op.use_imm)))
 +            else begin
 +                $fatal(1, "Auxiliary eligibility disagrees with decode for %h", bits);
 +            end
@@ -13627,159 +13802,6 @@ index 0000000..da3dadc
 +        $fatal(1, "timeout, completed trials %b", done);
 +    end
 +endmodule
-diff --git a/source/memory_primitives/architectures/series7/rtl/block_ram.sv b/source/memory_primitives/architectures/series7/rtl/block_ram.sv
-index ae163eb..4aaba7e 100644
---- a/source/memory_primitives/architectures/series7/rtl/block_ram.sv
-+++ b/source/memory_primitives/architectures/series7/rtl/block_ram.sv
-@@ -25,40 +25,87 @@ module block_ram #(
-             WIDTH, WORDS, READ_PORTS, WRITE_LANES, INIT_WIDTH);
-     end
- 
--    (* ram_style = "block" *) logic [WIDTH-1:0] storage [WORDS];
-+    // Use a power-of-two main bank and, if needed, a smaller bank for
-+    // the remainder. This keeps a shallow extension from doubling the
-+    // number of blocks on every read port. The top address bit selects
-+    // the bank without adding an offset calculation before the memory.
-+    localparam int BANKS = (WORDS & (WORDS-1)) != 0 ? 2 : 1;
-+    localparam int MAIN_WORDS = BANKS == 2 ? 1 << (ADDRESS_WIDTH-1) : WORDS;
-+    logic [BANKS-1:0][READ_PORTS-1:0][WIDTH-1:0] values;
- 
--    if (INIT_FILE != "") begin : initialize
--        localparam int ENTRIES = WIDTH / INIT_WIDTH; // file entries in a word
-+    for (genvar bank = 0; bank < BANKS; bank++) begin : banks
-+        localparam int BASE = bank == 0 ? 0 : MAIN_WORDS;
-+        localparam int DEPTH = bank == 0 ? MAIN_WORDS : WORDS - MAIN_WORDS;
-+        localparam int BITS = DEPTH > 1 ? $clog2(DEPTH) : 1;
-+        logic [BITS-1:0] write_index;
-+        logic [WRITE_LANES-1:0] lanes;
- 
--        initial begin
--            logic [INIT_WIDTH-1:0] image [WORDS*ENTRIES];
--            logic [WIDTH-1:0] word;
-+        assign write_index = BITS'(write_address);
-+        assign lanes = BANKS == 1 || write_address[ADDRESS_WIDTH-1] == 1'(bank) ?
-+            write_enable : '0;
- 
--            $readmemh(INIT_FILE, image);
--            // Synthesis keeps these contents only when each assignment sets a whole word.
--            for (int index = 0; index < WORDS; index++) begin
--                for (int entry = 0; entry < ENTRIES; entry++) begin
--                    word[INIT_WIDTH*entry +: INIT_WIDTH] = image[ENTRIES*index + entry];
-+        // Each copy has one reader and the common masked writer.
-+        // Local indices discard the bank select before the RAM ports.
-+        for (genvar port = 0; port < READ_PORTS; port++) begin : replica
-+            (* ram_style = "block" *) logic [WIDTH-1:0] storage [DEPTH];
-+            logic [BITS-1:0] read_index;
-+            logic read;
-+            logic [WIDTH-1:0] data;
-+
-+            assign read_index = BITS'(read_address[port]);
-+            assign read = read_enable[port] &&
-+                (BANKS == 1 || read_address[port][ADDRESS_WIDTH-1] == 1'(bank));
-+            assign values[bank][port] = data;
-+
-+            if (INIT_FILE != "") begin : initialize
-+                localparam int ENTRIES = WIDTH / INIT_WIDTH; // image entries per word
-+
-+                initial begin
-+                    logic [INIT_WIDTH-1:0] image [WORDS*ENTRIES];
-+                    logic [WIDTH-1:0] word;
-+
-+                    $readmemh(INIT_FILE, image);
-+                    for (int index = 0; index < DEPTH; index++) begin
-+                        for (int entry = 0; entry < ENTRIES; entry++) begin
-+                            word[INIT_WIDTH*entry +: INIT_WIDTH] = image[ENTRIES*(BASE + index) + entry];
-+                        end
-+                        storage[index] = word;
-+                    end
-                 end
--                storage[index] = word;
-             end
--        end
--    end
- 
--    // Not always_ff, which would bar the initial block from writing storage.
--    always @(posedge clk) begin
--        for (int lane = 0; lane < WRITE_LANES; lane++) begin
--            if (write_enable[lane]) begin
--                storage[write_address][LANE_WIDTH*lane +: LANE_WIDTH] <= write_data[LANE_WIDTH*lane +: LANE_WIDTH];
-+            // The initial block shares storage with this writer.
-+            always @(posedge clk) begin
-+                for (int lane = 0; lane < WRITE_LANES; lane++) begin
-+                    if (lanes[lane]) begin
-+                        storage[write_index][LANE_WIDTH*lane +: LANE_WIDTH] <=
-+                            write_data[LANE_WIDTH*lane +: LANE_WIDTH];
-+                    end
-+                end
-+            end
-+
-+            always_ff @(posedge clk) begin
-+                if (read) begin
-+                    data <= storage[read_index];
-+                end
-             end
-         end
-     end
- 
--    for (genvar port = 0; port < READ_PORTS; port++) begin : read_port
--        always_ff @(posedge clk) begin
--            if (read_enable[port]) begin
--                read_data[port] <= storage[read_address[port]];
-+    if (BANKS == 2) begin : select_bank
-+        for (genvar port = 0; port < READ_PORTS; port++) begin : read_port
-+            logic selected;
-+
-+            // Hold the selection with the data through a disabled read.
-+            always_ff @(posedge clk) begin
-+                if (read_enable[port]) begin
-+                    selected <= read_address[port][ADDRESS_WIDTH-1];
-+                end
-             end
-+            assign read_data[port] = selected ? values[1][port] : values[0][port];
-         end
-     end
-+    else begin : one_bank
-+        assign read_data = values[0];
-+    end
- endmodule
-diff --git a/source/memory_primitives/block_ram/tb/block_ram_tb.sv b/source/memory_primitives/block_ram/tb/block_ram_tb.sv
-index e972e37..e4ec5ef 100644
---- a/source/memory_primitives/block_ram/tb/block_ram_tb.sv
-+++ b/source/memory_primitives/block_ram/tb/block_ram_tb.sv
-@@ -1,10 +1,11 @@
- `timescale 1ns/1ps
- 
--// block_ram in seven trials, one DUT each, against an array model. Trial key
-+// block_ram in eight trials, one DUT each, against an array model. Trial key
- // (WIDTH, WORDS, READ_PORTS, WRITE_LANES, image loaded): (57,16,1,1,no),
- // (32,512,1,4,no), (64,8192,2,8,no), (8,5,2,1,no), (72,1,1,1,no),
--// (24,100,3,3,yes) and (8,48,1,1,yes). block_ram_image.dat holds 48 bytes, so
--// the image fills all words of the last trial and 16 of the one before it.
-+// (24,100,3,3,yes), (8,48,1,1,yes) and (64,2304,3,8,no). The image
-+// supplies 16 three-byte words or 48 single bytes. The last trial spans a
-+// power-of-two boundary with masked writes and independent beat reads.
- // Stimulus: port 0 reads the image words in address order before any write,
- // every word is written once in address order, then random writes, lanes and
- // reads. One random read in four uses the address presented for writing. Inputs
-@@ -14,12 +15,12 @@
- // keep their bits. It must see 200 reads of a word being written and 200 holds.
- // Run: make sim source/memory_primitives/block_ram/component.toml BENCH=block_ram_tb
- module block_ram_tb;
--    localparam int TRIALS = 7;
--    localparam int WIDTHS [TRIALS] = '{57, 32, 64, 8, 72, 24, 8};
--    localparam int DEPTHS [TRIALS] = '{16, 512, 8192, 5, 1, 100, 48};
--    localparam int PORTS [TRIALS] = '{1, 1, 2, 2, 1, 3, 1};
--    localparam int LANES [TRIALS] = '{1, 4, 8, 1, 1, 3, 1};
--    localparam int IMAGE_WORDS [TRIALS] = '{0, 0, 0, 0, 0, 16, 48};
-+    localparam int TRIALS = 8;
-+    localparam int WIDTHS [TRIALS] = '{57, 32, 64, 8, 72, 24, 8, 64};
-+    localparam int DEPTHS [TRIALS] = '{16, 512, 8192, 5, 1, 100, 48, 2304};
-+    localparam int PORTS [TRIALS] = '{1, 1, 2, 2, 1, 3, 1, 3};
-+    localparam int LANES [TRIALS] = '{1, 4, 8, 1, 1, 3, 1, 8};
-+    localparam int IMAGE_WORDS [TRIALS] = '{0, 0, 0, 0, 0, 16, 48, 0};
-     localparam int CYCLES = 8192 + 4000; // the deepest trial's first writes, then random ones
- 
-     logic clk = 1'b1; // the first edge falls
 diff --git a/source/soc/buses/rtl/system_bus.sv b/source/soc/buses/rtl/system_bus.sv
 index cea9674..260cfda 100644
 --- a/source/soc/buses/rtl/system_bus.sv
@@ -13945,12 +13967,12 @@ index 0000000..84faf35
 +        end
 diff --git a/source/soc/forge_memory.toml b/source/soc/forge_memory.toml
 new file mode 100644
-index 0000000..4057d12
+index 0000000..45bffbc
 --- /dev/null
 +++ b/source/soc/forge_memory.toml
 @@ -0,0 +1,2 @@
 +extends = "memory.toml"
-+ram_bytes = 147456
++ram_bytes = 131072
 diff --git a/source/soc/interfaces/memory_port_if.vh b/source/soc/interfaces/memory_port_if.vh
 index b2fe6ac..90fb01b 100644
 --- a/source/soc/interfaces/memory_port_if.vh
@@ -14000,7 +14022,7 @@ index b2fe6ac..90fb01b 100644
          output valid, operation, address, byte_enable, write_data,
          input complete, error, read_data
 diff --git a/source/soc/memory/rtl/ram.sv b/source/soc/memory/rtl/ram.sv
-index bdb56b2..a1aec77 100644
+index bdb56b2..05bbec4 100644
 --- a/source/soc/memory/rtl/ram.sv
 +++ b/source/soc/memory/rtl/ram.sv
 @@ -18,10 +18,11 @@
@@ -14024,13 +14046,18 @@ index bdb56b2..a1aec77 100644
  
      if (LAT < 1 || LAT > 16) begin : invalid_latency
          $error("RAM LAT must be in 1..16");
-@@ -118,29 +120,103 @@ module ram (
+@@ -118,18 +120,64 @@ module ram (
  
      assign debug_address_valid = 32'(dbg_addr) < WORD_DEPTH;
      assign debug_write_selected = dbg_write && reset_active && debug_address_valid && write_lanes == '0;
 -    assign storage_write_address = debug_write_selected ? BEAT_ADDR_W'(dbg_addr >> 1) : write_address;
 -    assign storage_write_payload = debug_write_selected ? {dbg_data_in, dbg_data_in} : write_payload;
 -    assign storage_write_lanes = debug_write_selected ? (dbg_addr[0] ? 8'hf0 : 8'h0f) : write_lanes;
+-
+-    // The loader shares the bus write path. Read port 0 serves the bus. A reset
+-    // glitch can spoil its read, but cannot change storage, and the requester
+-    // samples data only at successful completion. Read port 1 serves the debug
+-    // port, independently of the bus.
 +    localparam int READ_PORTS = PARALLEL_READS + 2;
 +    logic [READ_PORTS-1:0] enables;
 +    logic [READ_PORTS-1:0][BEAT_ADDR_W-1:0] addresses;
@@ -14040,10 +14067,8 @@ index bdb56b2..a1aec77 100644
 +    assign addresses[1:0] = {BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)};
 +    assign {debug_beat, q} = replies[1:0];
 +    for (genvar port = 0; port < PARALLEL_READS; port++) begin : parallel_reads
-+        // A speculative probe can miss the last partial bank. Only
-+        // present installed indices to the storage on an enabled edge.
++        assign enables[port+2] = ramif.port_enable[port];
 +        assign addresses[port+2] = ramif.port_offset[port][3 +: BEAT_ADDR_W];
-+        assign enables[port+2] = ramif.port_enable[port] && 32'(addresses[port+2]) < BEAT_DEPTH;
 +        assign ramif.port_data[port] = replies[port+2];
 +    end
 +
@@ -14075,83 +14100,122 @@ index bdb56b2..a1aec77 100644
 +        end
 +    end
 +`endif
- 
-     // The loader shares the bus write path. Read port 0 serves the bus. A reset
-     // glitch can spoil its read, but cannot change storage, and the requester
-     // samples data only at successful completion. Read port 1 serves the debug
-     // port, independently of the bus.
-+    // Each instruction probe reads two adjacent beats, one per bank.
-+    // Placing both banks in one row lets each instruction port address
-+    // just its own bank. Data reads can select either half. Keep the
-+    // single-beat geometry for a RAM with an odd number of beats.
-+    localparam int BANKS = PARALLEL_READS != 0 && BEAT_DEPTH % 2 == 0 ? 2 : 1;
-+    localparam int ROWS = BEAT_DEPTH / BANKS;
-+    localparam int ROW_W = ROWS > 1 ? $clog2(ROWS) : 1;
-+    localparam int BANK_BITS = $clog2(BANKS);
-+    logic [READ_PORTS-1:0][ROW_W-1:0] read_rows;
-+    beat_t [READ_PORTS-1:0][BANKS-1:0] data_rows;
-+    byte_mask_t [BANKS-1:0] lane_masks;
 +
-+    for (genvar bank = 0; bank < BANKS; bank++) begin : write_bank
-+        assign lane_masks[bank] = BANKS == 1 || storage_write_address[0] == 1'(bank) ?
-+            storage_write_lanes : '0;
-+    end
-+
-+    for (genvar port = 0; port < READ_PORTS; port++) begin : read_bank
-+        assign read_rows[port] = ROW_W'(addresses[port] >> BANK_BITS);
-+        if (BANKS == 1) begin : single
-+            assign replies[port] = data_rows[port][0];
-+        end
-+        else begin : dual
-+            logic upper;
-+            always_ff @(posedge clk) begin
-+                if (enables[port]) begin
-+                    upper <= addresses[port][0];
-+                end
-+            end
-+            assign replies[port] = data_rows[port][upper];
-+        end
-+    end
++    // Keep each load on a single beat all the way from storage to
++    // the forwarding paths. Ports 0 and 1 serve the bus and debug host.
++    // With one data and two fetch probes per hart, lay out instruction
++    // copies in pairs of beats so a constant bank index prunes each
++    // unused half. Every port can still read any installed beat.
++    localparam int STREAMS = BEAT_DEPTH % 2 == 0 && PARALLEL_READS % 3 == 0 ? PARALLEL_READS / 3 : 0;
++    localparam int LINEAR_READS = READ_PORTS - 2*STREAMS;
++    logic [LINEAR_READS-1:0] linear_enables;
++    logic [LINEAR_READS-1:0][BEAT_ADDR_W-1:0] linear_addresses;
++    beat_t [LINEAR_READS-1:0] linear_data;
 +
      block_ram #(
--        .WIDTH(8*BEAT_BYTES),
--        .WORDS(BEAT_DEPTH),
+         .WIDTH(8*BEAT_BYTES),
+         .WORDS(BEAT_DEPTH),
 -        .READ_PORTS(2),
--        .WRITE_LANES(BEAT_BYTES),
-+        .WIDTH(BANKS*8*BEAT_BYTES),
-+        .WORDS(ROWS),
-+        .READ_PORTS(READ_PORTS),
-+        .WRITE_LANES(BANKS*BEAT_BYTES),
++        .READ_PORTS(LINEAR_READS),
+         .WRITE_LANES(BEAT_BYTES),
          .INIT_FILE(MEM_INIT_FILE),
          .INIT_WIDTH(32)
-     ) memory (
-         .clk(clk),
--        .write_enable(storage_write_lanes),
--        .write_address(storage_write_address),
--        .write_data(storage_write_payload),
+@@ -138,11 +186,84 @@ module ram (
+         .write_enable(storage_write_lanes),
+         .write_address(storage_write_address),
+         .write_data(storage_write_payload),
 -        .read_enable({debug_address_valid, capture_read}),
 -        .read_address({BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)}),
 -        .read_data({debug_beat, q})
-+        .write_enable(lane_masks),
-+        .write_address(ROW_W'(storage_write_address >> BANK_BITS)),
-+        .write_data({BANKS{storage_write_payload}}),
-+        .read_enable(enables),
-+        .read_address(read_rows),
-+        .read_data(data_rows)
++        .read_enable(linear_enables),
++        .read_address(linear_addresses),
++        .read_data(linear_data)
      );
  
++    if (STREAMS == 0) begin : layout
++        assign linear_enables = enables;
++        assign linear_addresses = addresses;
++        assign replies = linear_data;
++
++`ifndef SYNTHESIS
++        task automatic write_image_word(input int unsigned word_address, input word_t value);
++            memory.storage[word_address/2][word_address%2*32 +: 32] = value;
++        endtask
++`endif
++    end
++    else begin : layout
++        localparam int ROWS = BEAT_DEPTH / 2;
++        localparam int ROW_W = ROWS > 1 ? $clog2(ROWS) : 1;
++        logic [2*STREAMS-1:0] window_enables;
++        logic [2*STREAMS-1:0][ROW_W-1:0] read_rows;
++        beat_t [2*STREAMS-1:0][1:0] data_rows;
++        byte_mask_t [1:0] lane_masks;
++
++        assign linear_enables[1:0] = enables[1:0];
++        assign linear_addresses[1:0] = addresses[1:0];
++        assign replies[1:0] = linear_data[1:0];
++        for (genvar h = 0; h < STREAMS; h++) begin : data_port
++            // The first parallel ports alternate odd fetch and data.
++            localparam int PORT = 3 + 2*h;
++            assign linear_enables[h+2] = enables[PORT];
++            assign linear_addresses[h+2] = addresses[PORT];
++            assign replies[PORT] = linear_data[h+2];
++        end
++
++        for (genvar i = 0; i < 2*STREAMS; i++) begin : instruction_port
++            // The even fetch ports follow all the odd and data ports.
++            localparam int PORT = i < STREAMS ? 2 + 2*i : 2 + STREAMS + i;
++            logic upper;
++
++            assign window_enables[i] = enables[PORT];
++            assign read_rows[i] = ROW_W'(addresses[PORT] >> 1);
++            always_ff @(posedge clk) begin
++                if (enables[PORT]) begin
++                    upper <= addresses[PORT][0];
++                end
++            end
++            assign replies[PORT] = data_rows[i][upper];
++        end
++
++        // Store, bus and debug writes reach both layouts on the same edge.
++        assign lane_masks[0] = storage_write_address[0] ? '0 : storage_write_lanes;
++        assign lane_masks[1] = storage_write_address[0] ? storage_write_lanes : '0;
++        block_ram #(
++            .WIDTH(2*8*BEAT_BYTES),
++            .WORDS(ROWS),
++            .READ_PORTS(2*STREAMS),
++            .WRITE_LANES(2*BEAT_BYTES),
++            .INIT_FILE(MEM_INIT_FILE),
++            .INIT_WIDTH(32)
++        ) banked (
++            .clk(clk),
++            .write_enable(lane_masks),
++            .write_address(ROW_W'(storage_write_address >> 1)),
++            .write_data({2{storage_write_payload}}),
++            .read_enable(window_enables),
++            .read_address(read_rows),
++            .read_data(data_rows)
++        );
++
++`ifndef SYNTHESIS
++        task automatic write_image_word(input int unsigned word_address, input word_t value);
++            memory.storage[word_address/2][word_address%2*32 +: 32] = value;
++            layout.banked.storage[word_address/4][word_address%4*32 +: 32] = value;
++        endtask
++`endif
++    end
++
      always_ff @(posedge clk) begin
-@@ -159,16 +235,21 @@ module ram (
+         debug_beat_valid <= debug_address_valid;
+         debug_high_selected <= dbg_addr[0];
+@@ -157,18 +278,12 @@ module ram (
  
-     // Simulation helpers inspect or update the same physical storage.
+ `ifndef SYNTHESIS
+ 
+-    // Simulation helpers inspect or update the same physical storage.
      function automatic word_t inspect_word(input int unsigned word_address);
 -        return word_address[0] ? memory.storage[word_address >> 1][63:32] : memory.storage[word_address >> 1][31:0];
-+        int unsigned row;
-+        int unsigned position;
-+
-+        row = word_address / (2*BANKS);
-+        position = word_address % (2*BANKS);
-+        return memory.storage[row][position*32 +: 32];
++        return memory.storage[word_address/2][word_address%2*32 +: 32];
      endfunction
  
      task automatic poke_word(input int unsigned word_address, input word_t value);
@@ -14161,12 +14225,7 @@ index bdb56b2..a1aec77 100644
 -        else begin
 -            memory.storage[word_address >> 1][31:0] = value;
 -        end
-+        int unsigned row;
-+        int unsigned position;
-+
-+        row = word_address / (2*BANKS);
-+        position = word_address % (2*BANKS);
-+        memory.storage[row][position*32 +: 32] = value;
++        layout.write_image_word(word_address, value);
      endtask
  
      task automatic load_image(input string path);
@@ -14238,10 +14297,10 @@ index be521f9..493976f 100644
  case = "capacity"
 diff --git a/source/soc/memory/tb/ram_tb_parallel.svh b/source/soc/memory/tb/ram_tb_parallel.svh
 new file mode 100644
-index 0000000..67a8e74
+index 0000000..c277db2
 --- /dev/null
 +++ b/source/soc/memory/tb/ram_tb_parallel.svh
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,87 @@
 +// Read both ends of RAM through three enabled ports. Check old data on a
 +// simultaneous masked write, output hold, and coherence with the debug port.
 +// Run: make sim source/soc/memory/bram.toml BENCH=ram_tb CASE=parallel
@@ -14287,9 +14346,18 @@ index 0000000..67a8e74
 +            probes.data.operation = MEMORY_READ;
 +            probes.data.store_mask = 0;
 +            probes.data.port_enable = 0;
-+            probes.data.port_offset = {32'(RAM_BYTES - 8), 32'd8, 32'd0};
 +            debug_address = 3;
-+            repeat (3) @(negedge clk);
++            repeat (2) @(negedge clk);
++            // Exercise both halves of an image loaded before reset release.
++            probes.storage.poke_word(2, 32'hb183210f);
++            probes.storage.poke_word(3, 32'h53793628);
++            probes.data.port_offset = {3{32'd8}};
++            probes.data.port_enable = '1;
++            @(negedge clk);
++            assert (probes.data.port_data === {3{64'h53793628b183210f}});
++            assert (debug_data === 32'h53793628);
++            probes.data.port_enable = '0;
++            probes.data.port_offset = {32'(RAM_BYTES - 8), 32'd8, 32'd0};
 +            n_rst = 1;
 +            repeat (2) @(negedge clk);
 +            write_beat(0, 64'hff00ff0055555555, '1);

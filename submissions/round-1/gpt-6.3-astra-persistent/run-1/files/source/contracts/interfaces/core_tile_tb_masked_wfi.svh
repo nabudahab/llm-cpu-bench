@@ -1,4 +1,5 @@
-// core_tile uses a local ROM/RAM model with independent 5/17-cycle I/D waits.
+// core_tile uses a local ROM/RAM model with 5-cycle blocking fetch waits,
+// 17-cycle store waits and synchronous parallel RAM reads.
 // A wrong-path WFI precedes a timer wake, a store and a WFI with MIE cleared.
 // +FINISH_ON_WFI checks terminal cleanup; its absence checks ordinary waiting.
 // CACHELESS derives from the selected data transport and checks store visibility.
@@ -77,7 +78,17 @@ if (!PROGRAM && (CASE == "" || CASE == "masked_wfi")) begin : masked_wfi
     assign store_beat = {coherent.parallel_request.address[31:3], 3'b0};
     assign store_value = coherent.parallel_request.data;
     assign store_mask = coherent.parallel_request.lanes;
-    assign coherent.parallel_reply = '{grant: !bus.data_wait, default: '0};
+    // Look up the sampled beat after this edge's byte updates. A tile
+    // can fetch its RAM program through the same port used for data.
+    logic [7:0] returning_word;
+    always_ff @(posedge clk) begin
+        returning_word <= {coherent.lookahead_address[9:3], 1'b0};
+    end
+    assign coherent.parallel_reply = '{
+        grant: !bus.data_wait,
+        data: {memory[returning_word + 1], memory[returning_word]},
+        default: '0
+    };
 `else
     assign storing = bus.data_write;
     assign store_beat = bus.data_address;
@@ -140,7 +151,8 @@ if (!PROGRAM && (CASE == "" || CASE == "masked_wfi")) begin : masked_wfi
                         report.retired[lane].pc == 32'h80000024 && report.retired[lane].pc_after == 32'h80000028 &&
                         !report.retired[lane].rd_write && !report.retired[lane].memory_completed)
                     else begin
-                        $fatal(1, "Wrong terminal WFI record");
+                        $fatal(1, "Expected WFI at 80000024 followed by 80000028, got %h at %h followed by %h",
+                            report.retired[lane].instruction, report.retired[lane].pc, report.retired[lane].pc_after);
                     end
                 end
             end

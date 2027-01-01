@@ -9,7 +9,8 @@
 // Three-wide in-order RV32 pipeline. All stages and memory ports use clk.
 // Asynchronous low n_rst discards the pipeline and restarts at RESET_PC.
 // HART_ID identifies this hart to machine software. Interrupts are levels.
-// Execute presents a speculative RAM address. Memory retires a group
+// Instruction fills borrow idle RAM read slots. Execute presents each
+// data address one edge before use. Memory retires a group
 // once and formats its loads. RAM stores can wait in a local buffer.
 // Response completes high products. Writeback publishes up to three
 // retirement records, oldest first.
@@ -87,10 +88,41 @@ module swift_core #(
     word_t p_value[3];
     word_t value[3];
 
+    cache_fabric_if fetch_bus();
+    logic ram_fill;
+    logic fill_window;
+    logic fill_response;
+    logic sampled;
+    word_t sampled_address;
+
+    // The cache holds its request through completion. Addresses in
+    // RAM select the private synchronous read port.
+    // Only the blocking fabric can supply ROM or report a bus error.
+    assign ram_fill = memory_map_pkg::is_reservable(fetch_bus.instruction_address);
+    assign cache_bus.instruction_read = fetch_bus.instruction_read && !ram_fill;
+    assign cache_bus.instruction_address = fetch_bus.instruction_address;
+    assign fetch_bus.instruction_data = ram_fill ? coherent.parallel_reply.data : cache_bus.instruction_data;
+    assign fetch_bus.instruction_error = !ram_fill && cache_bus.instruction_error;
+    // A matching sample from the last idle slot can answer immediately.
+    // A busy port delays completion until a fresh sample of this address.
+    assign fill_response = sampled && sampled_address == fetch_bus.instruction_address;
+    assign fetch_bus.instruction_wait = ram_fill ? !fill_response : cache_bus.instruction_wait;
+    always_ff @(posedge clk or negedge n_rst) begin
+        if (!n_rst) begin
+            sampled <= 1'b0;
+        end
+        else begin
+            sampled <= fill_window;
+        end
+    end
+    always_ff @(posedge clk) begin
+        sampled_address <= fetch_bus.instruction_address;
+    end
+
     swift_frontend #(.RESET_PC(RESET_PC)) frontend (
         .clk(clk), .n_rst(n_rst), .stop(stopped), .hold(!advance),
         .redirect(redirect), .invalidate(invalidate), .restart_pc(destination), .feedback(feedback),
-        .take(take), .available(available), .head(head), .cache_bus(cache_bus)
+        .take(take), .available(available), .head(head), .cache_bus(fetch_bus)
     );
 
     // Compute the candidates while the memory stage checks completion.
@@ -215,7 +247,8 @@ module swift_core #(
             ({32{pick[5]}} & calculated[1].value);
     endfunction
 
-    // At most one word can use the late ALU in a group.
+    // The oldest deferred word owns the late ALU. A second
+    // deferred word can only transform its result before response.
     logic [1:0] late_lane;
     logic [5:0] late_select_a;
     logic [5:0] late_select_b;
@@ -411,6 +444,7 @@ module swift_core #(
     logic replay_read;
     logic two_words;
     logic combined_beat;
+    logic replay_pair;
     logic replay_second;
     logic [5:0] other_select;
     word_t other_source;
@@ -592,15 +626,20 @@ module swift_core #(
             (write_match || match_one || match_two || match_three));
     endfunction
 
-    // Single precision takes four cycles. Double addition skips
-    // two stages of the seven-cycle multiplication path. The pipelines
-    // share a write port. A shorter operation waits if an older one
-    // already has its delivery slot.
+    // The pipelines share a write port. Single-precision addition
+    // takes three cycles if slot 3 is free before this edge's shift.
+    // Otherwise it can use the four-cycle product path. Double addition
+    // skips two stages of the seven-cycle multiplication path.
     assign double_precision = m[0].fetch.instruction[25];
     always_comb begin
         delivery = '0;
         if (!double_precision) begin
-            delivery[3] = 1'b1;
+            if (m[0].fetch.instruction[4] && !m[0].fetch.instruction[28] && !reserved[3]) begin
+                delivery[2] = 1'b1;
+            end
+            else begin
+                delivery[3] = 1'b1;
+            end
         end
         else if (m[0].fetch.instruction[4] && !m[0].fetch.instruction[28]) begin
             delivery[4] = 1'b1;
@@ -675,7 +714,7 @@ module swift_core #(
 
     swift_single arithmetic (
         .clk(clk), .n_rst(n_rst), .start(arithmetic_start && !double_precision),
-        .forward_result(waiting[0]), .forward_early(waiting[1]),
+        .short_add(delivery[2]), .forward_result(waiting[0]), .forward_early(waiting[1]),
         .early_valid(early_valid), .early_value(early_value),
         .instruction(m[0].fetch.instruction), .dynamic_mode(rounding_mode),
         .f1(fp_operand[0]), .f2(fp_operand[1]), .f3(fp_operand[2]),
@@ -769,7 +808,8 @@ module swift_core #(
     // the first word and restart at the second PC. The same rule
     // serializes device accesses, including reads with side effects.
     assign combined_beat = two_words && in_ram && address[2] == m[0].imm[2];
-    assign replay_second = replay_read || (two_words && !combined_beat);
+    assign replay_pair = two_words && !combined_beat;
+    assign replay_second = replay_read || replay_pair;
     assign other_word = address[2] ? read_data[31:0] : read_data[63:32];
 
     // Byte strobes select a subword of a 64-bit beat. Replication keeps
@@ -834,7 +874,20 @@ module swift_core #(
     // A load may also wait to overwrite a pending floating destination.
     // Resample the held address to see every intervening store.
     word_t next_read;
-    assign next_read = (arithmetic_wait || wait_for_store) ? address : lookahead;
+    logic repeat_read;
+    logic atomic_wait;
+    // A grant that drains an older store cannot also finish an atomic
+    // operation. Keep sampling its beat until its own grant, when the
+    // next instruction can send a different address.
+    assign atomic_wait = m_valid[0] && m[0].atomic && (posted || !coherent.parallel_reply.grant);
+    assign repeat_read = arithmetic_wait || wait_for_store || atomic_wait;
+    // Data has priority, including speculative reads and retries.
+    // A cache miss eventually drains the finite issue queue.
+    assign fill_window = !(x_valid[0] && (x[0].insn.load || x[0].insn.store)) &&
+        !x_second_memory && !(m_valid[0] && (memory_load || m[0].atomic));
+    assign next_read = ({32{fill_window}} & fetch_bus.instruction_address) |
+        ({32{!fill_window && repeat_read}} & address) |
+        ({32{!fill_window && !repeat_read}} & lookahead);
 
     `PRISM_DCACHE_MODULE data_port (
         .clk(clk), .n_rst(n_rst), .lookahead_address(next_read),
@@ -908,22 +961,31 @@ module swift_core #(
     execution_t resolved;
     logic [1:0] resolve_lane;
     logic returning;
+    logic taken_branch;
+    logic taken_transfer;
 
-    // Check the group's control transfer or the final ordinary word,
-    // whose prediction could come from a stale target entry.
-    always_comb begin
-        resolve_lane = 0;
-        if (m_valid[1] && !m[0].control && !replay_second) begin
-            resolve_lane = m_valid[2] && !m[1].control ? 2 : 1;
+    // Select the transfer or final ordinary word before the memory
+    // edge. A stale taken prediction can occur on that final word.
+    // The RAM address check can run in parallel with target matching.
+    always_ff @(posedge clk) begin
+        if (advance) begin
+            if (x_valid[1] && !x[0].insn.control) begin
+                resolve_lane <= x_valid[2] && !x[1].insn.control ? 2 : 1;
+            end
+            else begin
+                resolve_lane <= 0;
+            end
         end
     end
     assign last = m[resolve_lane];
-    assign resolved = result[resolve_lane];
+    assign resolved = calculated[resolve_lane];
+    assign taken_branch = last.branch && branch_taken;
+    assign taken_transfer = resolved.taken || taken_branch;
     assign returning = m[0].system_op && mret;
     // Compare the target in parallel with the branch operands.
     logic target_matches;
     assign target_matches = last.fetch.predicted && resolved.target == last.fetch.target;
-    assign correction = resolved.taken ? !target_matches : last.fetch.predicted;
+    assign correction = taken_transfer ? !target_matches : last.fetch.predicted;
     always_comb begin
         destination = resolved.next_pc;
         if (enter) begin
@@ -932,12 +994,20 @@ module swift_core #(
         else if (returning) begin
             destination = mepc;
         end
+        else if (replay_pair) begin
+            // A split pair retires only its first access. Ignore
+            // any prediction or transfer in the discarded suffix.
+            destination = calculated[0].next_pc;
+        end
+        else if (taken_branch) begin
+            destination = resolved.target;
+        end
     end
 
-    assign feedback.valid = commit && (last.branch || last.jump || last.fetch.predicted);
+    assign feedback.valid = commit && !replay_pair && (last.branch || last.jump || last.fetch.predicted);
     assign feedback.pc = last.fetch.pc;
     assign feedback.target = resolved.target;
-    assign feedback.taken = resolved.taken;
+    assign feedback.taken = taken_transfer;
     assign feedback.conditional = last.branch;
     assign feedback.prediction = last.fetch.prediction;
     assign feedback.call = last.jump && (last.rd inside {5'd1, 5'd5});
@@ -1002,6 +1072,85 @@ module swift_core #(
     assign smaller = (late_a < late_b) ^ (signed_pair && late_a[31] != late_b[31]);
     assign selected_operand = smaller != maximum ? late_a : late_b;
     assign late_value = compare_pair ? selected_operand : late_result.value;
+
+    // A dependent immediate operation can draw from the same ALU
+    // as its producer. Derive keep and toggle bits in execute. Only
+    // the sign of an extension needs to cross byte lanes in memory.
+    typedef struct packed {
+        word_t keep;
+        word_t toggle;
+        logic sign_byte;
+        logic sign_half;
+    } mask_t;
+
+    function automatic mask_t modifier(input decoded_t insn);
+        mask_t mask;
+        word_t single_bit;
+        single_bit = 32'b1 << insn.imm[4:0];
+        mask = '{keep: '1, default: '0};
+        case (insn.op)
+            OP_AND: begin
+                mask.keep = insn.imm;
+            end
+
+            OP_OR: begin
+                mask.keep = ~insn.imm;
+                mask.toggle = insn.imm;
+            end
+
+            OP_XOR: begin
+                mask.toggle = insn.imm;
+            end
+
+            OP_BCLR: begin
+                mask.keep = ~single_bit;
+            end
+
+            OP_BSET: begin
+                mask.keep = ~single_bit;
+                mask.toggle = single_bit;
+            end
+
+            OP_BINV: begin
+                mask.toggle = single_bit;
+            end
+
+            OP_SEXTB: begin
+                mask.keep = 32'hff;
+                mask.sign_byte = 1'b1;
+            end
+
+            OP_SEXTH, OP_ZEXTH: begin
+                mask.keep = 32'hffff;
+                mask.sign_half = insn.op == OP_SEXTH;
+            end
+
+            default: begin
+            end
+        endcase
+        return mask;
+    endfunction
+
+    word_t late_output[1:2];
+    for (genvar lane = 1; lane <= 2; lane++) begin : dependent
+        mask_t mask;
+        word_t fill;
+        // An earlier deferred operation changes the input of this
+        // slot from the ALU operands to the ALU result itself.
+        always_ff @(posedge clk) begin
+            if (advance) begin
+                if (|x_deferred[lane-1:0]) begin
+                    mask <= modifier(x[lane].insn);
+                end
+                else begin
+                    mask <= '{keep: '1, default: '0};
+                end
+            end
+        end
+        assign fill = {{24{mask.sign_byte && late_value[7]}}, 8'b0} |
+            {{16{mask.sign_half && late_value[15]}}, 16'b0};
+        assign late_output[lane] = ((late_value & mask.keep) ^ mask.toggle) | fill;
+    end
 
     logic [63:0] polynomial;
     logic [5:0] bit_count;
@@ -1133,31 +1282,23 @@ module swift_core #(
         end
     end
 
-    // Each bank contributes either the whole result or zero. Keep
-    // the RAM, multiplier and late ALU paths to a three-way select
-    // before the response edge. The bypasses combine both banks.
-    word_t p_selected[2];
-    word_t p_other[2];
-    assign p_value[0] = p_selected[0] | p_other[0];
-    assign p_value[1] = p_selected[1] | p_other[1];
-
     always_ff @(posedge clk) begin
         p_mul_high <= m[0].mul_high;
-        p_value[2] <= m_deferred[2] ? late_value : result[2].value;
-        p_selected[0] <= (late_value & {32{m_deferred[0]}}) |
+        p_value[2] <= m_deferred[2] ? late_output[2] : result[2].value;
+        p_value[0] <= (result[0].value & {32{early_alu}}) |
+            (late_value & {32{m_deferred[0]}}) |
             (loaded & {32{m[0].load}}) |
-            (product_low & {32{m[0].mul}});
-        p_other[0] <= (result[0].value & {32{early_alu}}) |
             (csr_value & {32{m[0].system_op}}) |
             (reduction & {32{m[0].reduction}}) |
             (fp_result[31:0] & {32{m[0].fp_compute}}) |
             (division_result & {32{m[0].div}}) |
-            {31'b0, status_sc && sc_failed};
-        p_selected[1] <= (late_value & {32{late_second}}) |
+            {31'b0, status_sc && sc_failed} |
+            (product_low & {32{m[0].mul}});
+        p_value[1] <= (result[1].value & {32{early_second}}) |
+            (late_output[1] & {32{late_second}}) |
             (loaded & {32{second_memory && memory_load}}) |
+            (other_word & {32{two_words && memory_load}}) |
             (extended_load & {32{extend_load}});
-        p_other[1] <= (result[1].value & {32{early_second}}) |
-            (other_word & {32{two_words && memory_load}});
     end
 
     always_ff @(posedge clk or negedge n_rst) begin
@@ -1184,7 +1325,7 @@ module swift_core #(
         end
     end
 
-    assign flushed = halted && !posted && !cache_bus.instruction_read;
+    assign flushed = halted && !posted && !fetch_bus.instruction_read;
 
 `ifdef SYNTHESIS
     assign report.retired = '0;

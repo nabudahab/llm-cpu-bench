@@ -11,8 +11,13 @@
 // requester on the target's completion edge, including the first request
 // edge. An MMIO reply is captured for the next clk edge, and a rejected
 // command completes with error on the edge after capture. Asynchronous
-// active-low n_rst clears the selection.
-module system_bus #(parameter bit ENABLE_MMIO = 0) (
+// active-low n_rst clears the selection. With DIRECT_RAM_ONLY, all
+// fabric RAM traffic uses the parallel ports. Only the test requester
+// can access RAM through the blocking channel.
+module system_bus #(
+    parameter bit ENABLE_MMIO = 0,
+    parameter bit DIRECT_RAM_ONLY = 0
+) (
     input logic clk,
     input logic n_rst,
     memory_port_if.target fabric,
@@ -37,6 +42,7 @@ module system_bus #(parameter bit ENABLE_MMIO = 0) (
     beat_t write_data;
     logic legal;
     logic ram_selected;
+    logic ram_allowed;
     logic rom_selected;
     logic mmio_selected;
     logic complete;
@@ -68,7 +74,11 @@ module system_bus #(parameter bit ENABLE_MMIO = 0) (
     assign fabric.direct_data = physical_ramif.direct_data;
 
     // Capacity-qualified selection precedes subtraction of the physical base.
-    assign physical_ramif.valid = request_valid && legal && ram_selected;
+    // In a parallel system without a test host, no blocking command
+    // consumes a RAM response. Qualify the data mux with the same
+    // permission so synthesis can omit that read replica.
+    assign ram_allowed = !DIRECT_RAM_ONLY || (select_test && test_port.valid);
+    assign physical_ramif.valid = request_valid && legal && ram_selected && ram_allowed;
     assign physical_ramif.operation = operation;
     assign physical_ramif.address = address - RAM_BASE;
     assign physical_ramif.byte_enable = byte_enable;
@@ -157,7 +167,7 @@ module system_bus #(parameter bit ENABLE_MMIO = 0) (
             RAM: begin
                 complete = physical_ramif.complete;
                 response_error = physical_ramif.error;
-                read_data = physical_ramif.read_data;
+                read_data = ram_allowed ? physical_ramif.read_data : '0;
             end
 
             ROM: begin

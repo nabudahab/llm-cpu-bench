@@ -4,7 +4,7 @@
 `include "memory_map_pkg.vh"
 
 // Compare posted writes with a FIFO model under randomized backpressure.
-// Exercise a full queue, store merging during pop, aliasing loads,
+// Exercise a full queue, store merging during pop, disjoint and aliasing loads,
 // the read-before-write boundary, atomic qualifiers and MMIO error responses.
 // Run: make sim configs/forge.toml BENCH=stream_data_tb
 module stream_data_tb;
@@ -16,6 +16,7 @@ module stream_data_tb;
     logic n_rst = 0;
     logic advance;
     word_t probe_address = RAM_BASE + 80;
+    byte_mask_t probe_lanes = 8'h0f;
     beat_t probe_data;
     logic request = 0;
     logic ram;
@@ -122,6 +123,47 @@ module stream_data_tb;
             end
         end
         assert (merge_on_pop != 0 && depth == 0 && drained);
+    endtask
+
+    // A byte load in the same beat as a queued store can proceed
+    // unless it needs the stored byte. Check the grant and write edges
+    // with a held read while the speculative probe points elsewhere.
+    task automatic check_bytes();
+        for (int i = 0; i < 8; i++) begin
+            fabric.data_wait = 1;
+            ram = 1;
+            request = 1;
+            store = 1;
+            address = RAM_BASE + i;
+            lanes = 8'd1 << i;
+            data = {8{8'(i)}};
+            probe_address = RAM_BASE + (i ^ 1);
+            probe_lanes = 8'd1 << (i ^ 1);
+            @(negedge clk);
+            store = 0;
+            address = probe_address;
+            lanes = probe_lanes;
+            probe_address = RAM_BASE + i;
+            probe_lanes = 8'd1 << i;
+            #1;
+            assert (ready && fabric.posted);
+            @(negedge clk);
+            address = probe_address;
+            lanes = probe_lanes;
+            probe_address = RAM_BASE + 8;
+            probe_lanes = '1;
+            fabric.data_wait = 0;
+            #1;
+            assert (!ready && fabric.posted);
+            @(negedge clk);
+            assert (!ready && !drained);
+            @(negedge clk);
+            assert (!ready && drained);
+            @(negedge clk);
+            assert (ready && drained);
+        end
+        request = 0;
+        @(negedge clk);
     endtask
 
     initial begin
@@ -247,6 +289,7 @@ module stream_data_tb;
         request = 0;
         @(negedge clk);
         assert (!error && drained);
+        check_bytes();
         check_queue();
         $display("PASS stream_data");
         $finish;

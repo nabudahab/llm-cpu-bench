@@ -3,7 +3,7 @@
 // Standalone binary32 arithmetic pipeline. Compare the destination,
 // result and flags of back-to-back operations and check bubbles and reset.
 // Check early values against the same answers and consume a rounded
-// result on the third edge. Exercise cancellation, gradual underflow,
+// result after two or three cycles. Exercise cancellation, gradual underflow,
 // directed rounding and NaNs.
 // Run: make sim configs/swift.toml BENCH=swift_single_tb.sv
 module swift_single_tb;
@@ -19,6 +19,7 @@ module swift_single_tb;
     logic clk = 0;
     logic n_rst = 0;
     logic start = 0;
+    logic short_add = 0;
     logic forward_result = 0;
     logic forward_early = 0;
     logic early_valid;
@@ -60,9 +61,11 @@ module swift_single_tb;
         input logic [31:0] answer = 0,
         input logic [4:0] status = 0,
         input logic use_result = 0,
-        input logic use_early = 0
+        input logic use_early = 0,
+        input logic skip_product = 0
     );
         start = bits != 0;
+        short_add = skip_product;
         forward_result = use_result;
         forward_early = use_early;
         instruction = bits;
@@ -92,7 +95,11 @@ module swift_single_tb;
         for (int i = 3; i > 0; i--) begin
             expected[i] = expected[i-1];
         end
-        expected[0] = {start, bits, boxed(answer), status};
+        if (skip_product && expected[1].valid) begin
+            $fatal(1, "Test scheduled two operations for one delivery slot");
+        end
+        expected[0] = '0;
+        expected[int'(skip_product)] = {start, bits, boxed(answer), status};
         @(negedge clk);
     endtask
 
@@ -158,8 +165,23 @@ module swift_single_tb;
         repeat (4) begin
             send();
         end
-        if (checked != 21) begin
-            $fatal(1, "Expected twenty-one results, checked %0d", checked);
+        // A halfway addition can feed another sum after two cycles.
+        // Subtract a tiny positive value in the intervening slot.
+        send(32'h0020c0d3, boxed(ONE), boxed(32'h33800000), 0,
+            ONE + 1, NX, 0, 0, 1); // fadd.s ft1,ft1,ft2,rmm
+        send(32'h0820a053, boxed(ONE), boxed(1), 0,
+            ONE - 1, NX, 0, 0, 1); // fsub.s ft0,ft1,ft2,rdn
+        send(32'h00208053, 0, boxed(ONE), 0,
+            32'h40000000, NX, 0, 1, 1); // fadd.s ft0,ft1,ft2,rne
+        send(32'h08208053, boxed(32'h00800000), boxed(32'h007fffff), 0,
+            1, 0, 0, 0, 1); // fsub.s ft0,ft1,ft2,rne
+        send(32'h08208053, boxed(32'h007fffff), boxed(32'h00800000), 0,
+            32'h80000001, 0, 0, 0, 1); // fsub.s ft0,ft1,ft2,rne
+        repeat (4) begin
+            send();
+        end
+        if (checked != 26) begin
+            $fatal(1, "Expected twenty-six results, checked %0d", checked);
         end
         $display("PASS swift_single_tb");
         $finish;

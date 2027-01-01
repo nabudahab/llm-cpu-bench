@@ -646,6 +646,8 @@ module forge_fpu #(
     // A normalized quotient is in [1/2,2), a root in [1,2).
     // Away from underflow and overflow, one shift and an increment
     // across the fraction boundary implement RNE in either precision.
+    logic normalize_valid;
+    logic [3:0] rounding_valid;
     logic fraction_short;
     logic fraction_response;
     logic [55:0] fraction_bits;
@@ -892,6 +894,7 @@ module forge_fpu #(
     logic double_inexact;
     fp_t double_data;
     logic double_next;
+    logic short_next;
     logic double_response;
     logic fused_response;
     logic issue_response;
@@ -931,9 +934,7 @@ module forge_fpu #(
     logic negative;
     info_t normalize_info;
     exponent_t top_exponent;
-    logic normalize_valid;
     info_t rounding_info[4];
-    logic [3:0] rounding_valid;
     fp_t rounded;
     logic [4:0] exceptions;
 
@@ -1003,7 +1004,6 @@ module forge_fpu #(
     // Suppress its token at the next stage to prevent a second response.
     logic after_product_empty;
     logic suffix_empty_next;
-    logic short_next;
     logic direct_next;
     logic norm_empty_next;
     assign next_norm = raw_valid && !direct_response && !two_cycle_response;

@@ -29,4 +29,6 @@ Estimated geometric means are **5.657× single-threaded**, **4.285× multithread
 
 The program simulations ran on a clean checkout with this patch. All 120 random programs across four harts (seeds 3800–3919) matched Spike. An earlier custom pressure run stopped before simulation at output path validation. Full clean bitstream comparison and an end-to-end SoC suite on this intermediate revision are outstanding.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

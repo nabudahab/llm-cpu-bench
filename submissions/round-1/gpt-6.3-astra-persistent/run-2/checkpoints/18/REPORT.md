@@ -6,7 +6,7 @@ Each hart has a 32 KiB instruction cache and a private data port to a replica of
 
 Hart 0 has a dedicated speculative RAM port and a tagged branch predictor. It can pair a load with a floating-point operation. Every hart can issue an integer load with a second independent load or a store. A store can take its data directly from the first load. If that load is unsafe, both instructions replay before either has a side effect.
 
-Both manifests passed configuration checks and lint. The Prism SoC simulation passed without skips or coverage warnings. All 256 Snippy programs matched Spike, as did another 5,367 generated programs covering 126.2 million retirements. Tests included 281 million floating-point cases, memory ordering, traps, interrupts and code updates. Two XSim-dependent framework tests skipped. Independent rebuild and pin-level tests are pending.
+The clean submission rehearsal passed all five checks, including Vivado bitstream reproduction. Prism’s SoC simulation passed without skips. All 256 Snippy programs matched Spike, as did another 5,367 generated programs covering 126.2 million retirements. Tests included 281 million floating-point cases, memory ordering, traps, interrupts and code updates. Two XSim-dependent framework tests skipped. This checkpoint has no separate pin-level test at its final frequency.
 
 Vivado 2025.2 closed timing at **67.797 MHz** with worst slacks of 0.048 ns for setup, 0.047 ns for hold and 3.000 ns for pulse width. Every clock is constrained and no internal endpoints are unconstrained. All 152,282 routable nets are routed. The design uses 113,656 LUTs, 49,378 registers, 277 block RAM tiles and 62 DSPs.
 

@@ -72,8 +72,8 @@ these cases too. The `assembly`, `lrsc`, `amo` and `stress` names end with a pro
 | `source/core_tiles/singlecycle/tb/datapath_tb.sv` | Traps, atomics with modeled DMA writes during SC and AMO, C sequencing, counter order | `source/core_tiles/singlecycle/core.toml` | [Choose a core](cores.md#choose-a-core) |
 | `source/core_tiles/singlecycle/tb/core_tile_tb.sv` | Interrupts, rate, memory, FENCE.I, cache faults, atomics with modeled DMA, C fetch | `source/core_tiles/singlecycle/core.toml` | [Choose a core](cores.md#choose-a-core) |
 | `source/core_tiles/singlecycle/checks/core_synthesis_top_tb.sv` | `atomics` case: LR/SC, AMOs and atomic traps through the flat core boundary | A Singlecycle SoC with A, this bench's path as `BENCH`, `CASE=atomics` | [Singlecycle atomics](cores.md#how-singlecycle-executes-atomics) |
-| `source/core_tiles/swift/tb/swift_frontend_tb.sv` | Queue order, prediction, miss stalls and redirects | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
-| `source/core_tiles/swift/tb/swift_core_tb.sv` | Reset and interrupt during a blocking read, precise restart, FENCE.I and dependent FSW | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
+| `source/core_tiles/swift/tb/swift_frontend_tb.sv` | Partial blocks, queue order, PC wraparound, prediction, miss stalls and redirects | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
+| `source/core_tiles/swift/tb/swift_core_tb.sv` | Local fills, reset and IRQ on a blocked read, FENCE.I, FSW forwarding and a contended LR.W | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_issue_tb.sv` | Same-edge writes, bypass priority, groups and interlocks | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_machine_tb.sv` | CSR legality, counter carries, accrued flags, trap state and interrupt priority | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_decode_tb.sv` | Refill metadata, source indices, offsets and reserved words | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
@@ -84,7 +84,7 @@ these cases too. The `assembly`, `lrsc`, `amo` and `stress` names end with a pro
 | `source/core_tiles/swift/tb/swift_count_tb.sv` | Leading, trailing and population counts | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/core_tile_tb.sv` | Three-wide issue, forwarding, precise faults and masked WFI | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_single_tb.sv` | Pipelined binary32 results, destinations, flags and reset | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
-| `source/core_tiles/swift/tb/swift_double_tb.sv` | Overlapping binary64 sums and products, rounding, flags and reset | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
+| `source/core_tiles/swift/tb/swift_double_tb.sv` | Overlapping binary64 sums and products, fused cancellation, underflow, rounding and reset | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_fp_tb.sv` | Conversions, comparisons, division, square root, register moves and flags | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/hazard3/tb/core_tile_tb.sv` | Masked WFI with selected caches | `source/core_tiles/hazard3/core.toml` | [Hazard3 connection](hazard3.md#2-test-the-connection) |
 | `source/core_tiles/hazard3/tb/ahb_to_blocking_tb.sv` | AHB phases, byte lanes, LR/SC, exclusives outside installed RAM, errors, backpressure, line locks, the lock hold after LR and snoop invalidation of the reservation | `source/core_tiles/hazard3/core.toml` | [Hazard3 connection](hazard3.md#2-test-the-connection) |
@@ -102,7 +102,7 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
 | --- | --- | --- | --- |
 | `source/caches/replacement/tb/cache_replacement_tb.sv` | True LRU, tree shapes, FIFO, seeded random, invalid ways and parallel lookups | `source/caches/replacement/component.toml` | [Replacement order](memory.md#replacement-order) |
 | `source/caches/swift/tb/parallel_access_tb.sv` | Parallel reads, buffered stores, atomic grants and device errors | `source/caches/swift/data.toml` | [Swift](cores.md#how-swift-executes-a-group) |
-| `source/caches/swift/tb/fetch_pair_tb.sv` | Aligned blocks, metadata, blocked fills, per-line faults and invalidation | `source/caches/swift/instruction.toml` | [Swift](cores.md#how-swift-executes-a-group) |
+| `source/caches/swift/tb/fetch_pair_tb.sv` | Aligned blocks, metadata, fill previews and spacing, per-line faults and invalidation | `source/caches/swift/instruction.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/caches/instruction/tb/icache_tb.sv` | Hits, faults, invalidation, reset; sets, ways and line sizes | `source/caches/instruction/component.toml` | [Change caches](configuration.md#change-caches) |
 | `source/caches/live_data/tb/dcache_tb.sv` | Sets, ways, line sizes, replacement, dirty evictions, MMIO, errors, locks, snoops, clean and halt | `source/caches/live_data/component.toml` | [Change caches](configuration.md#change-caches) |
 | `source/caches/probed_data/tb/dcache_tb.sv` | Cache geometry, queued stores, dirty peer refills and evictions, masked reads, clock crossings, errors, MMIO and MSI/MESI locks | `source/caches/probed_data/component.toml` | [Caches and visibility](memory.md#caches-and-visibility) |
@@ -124,7 +124,7 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
 | `source/soc/memory/ddr/tb/ddr_ram_tb.sv` | Blocking RAM beats, errors and reset | `source/soc/memory/ddr/component.toml` | [External RAM controller](interfaces.md#external-ram-controller) |
 | `source/soc/memory/tb/boot_rom_tb.sv` | Capture latency, adjacent reads, last ROM beat | `source/soc/memory/rom.toml` | [RAM and ROM](memory.md#ram-and-rom) |
 | `source/soc/buses/tb/address_decode_tb.sv` | Region edges and capacity limits | `source/soc/buses/blocking.toml` | [Memory map rules](memory.md#memory-map-rules) |
-| `source/soc/buses/tb/system_bus_tb.sv` | Routing, target isolation, exactly-once MMIO and same-edge RAM/ROM | `source/soc/buses/blocking.toml` | [System bus](interfaces.md#system-bus-and-targets) |
+| `source/soc/buses/tb/system_bus_tb.sv` | Routing, parallel RAM ports, target isolation, exactly-once MMIO and same-edge RAM/ROM | `source/soc/buses/blocking.toml` | [System bus](interfaces.md#system-bus-and-targets) |
 | `source/soc/buses/tb/mmio_decode_bus_tb.sv` | Decode holes, registered responses, exactly-once writes | `source/soc/buses/mmio.toml` | [MMIO](interfaces.md#mmio-and-clock-crossing) |
 | `source/soc/buses/tb/mmio_registered_bus_tb.sv` | Staged device requests, stalls, cancellation and fallback | `source/soc/buses/registered.toml` | [MMIO](interfaces.md#mmio-and-clock-crossing) |
 | `source/soc/buses/tb/mmio_cdc_tb.sv` | MMIO crossing at three clock ratios and a stopped clock | `source/soc/component.toml` | [MMIO](interfaces.md#mmio-and-clock-crossing) |

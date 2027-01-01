@@ -10,7 +10,7 @@ make check "$SOC"
 make check "$SYSTEM" OUTPUT="$work"
 mkdir -p "$out"
 # Synthesis initially budgets a whole copy for each logical RAM port.
-# The 14 ports can request 14 * 72 RAMB18 equivalents before trimming
+# The 14 ports can request 14 * 64 RAMB18 equivalents before trimming
 # the unused banks and constant outputs. Let inference select block RAM
 # for all of them. Placement checks the final design against the device.
 python3 - "$work" <<'PY'
@@ -21,7 +21,7 @@ work = Path(sys.argv[1]).resolve()
 board = work / 'generated/synth/board'
 flow = (board / 'synthesize.tcl').read_text().splitlines()
 synth, = (i for i, s in enumerate(flow) if s.startswith('synth_design '))
-flow[synth] += ' -max_bram 1136'
+flow[synth] += ' -max_bram 1024'
 (work / 'replicas.tcl').write_text('\n'.join(flow) + '\n')
 PY
 vivado -mode batch -nojournal -source "$work/replicas.tcl"
@@ -51,7 +51,7 @@ foreach release [get_cells -quiet {domain_*_release_reg[2]}] {
 
 # Start above the expected operating frequency to keep routing pressure
 # on near-critical paths. This MMCM runs its VCO at 1 GHz.
-set_property CLKOUT0_DIVIDE_F 11.375 [get_cells clock_manager]
+set_property CLKOUT0_DIVIDE_F 11.000 [get_cells clock_manager]
 opt_design -directive Explore
 place_design -directive ExtraNetDelay_high
 phys_opt_design -directive AggressiveFanoutOpt

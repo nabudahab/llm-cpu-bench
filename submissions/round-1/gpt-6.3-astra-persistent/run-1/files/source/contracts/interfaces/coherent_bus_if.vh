@@ -9,8 +9,9 @@
 // Each rising clk edge samples the tile's lookahead_address for a private
 // synchronous RAM read. The next cycle's data includes all stores through
 // the sampling edge. Use it at the ordering edge, before this edge's store.
-// When an atomic operation stalls, the fabric repeats the held address in
-// place of lookahead_address until the operation gets its grant.
+// While valid && atomic && !grant, keep lookahead_address on the
+// same eight-byte beat as the request. On the grant edge the tile
+// can present a different lookahead_address for the following read.
 // Assert next_store to contend for a store or A instruction next cycle.
 // This hint may change each cycle, including while valid. Keep it high
 // for an ungranted request. Hold valid, address, operation, atomic, data

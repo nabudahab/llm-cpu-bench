@@ -26,15 +26,15 @@ package core_uarch_pkg;
         OP_CZEQ, OP_CZNE, OP_PACK, OP_PACKH, OP_BREV8, OP_ZIP, OP_UNZIP
     } operation_t;
 
-    // The primary lane has a conditional-zero selector, register
-    // bit mask generator and byte OR reduction. Counts finish in M.
-    function automatic logic auxiliary_alu(input operation_t op);
+    // Both auxiliary lanes take shift counts from the instruction.
+    // Register shifts, rotates and bit indices use the primary ALU.
+    function automatic logic auxiliary_alu(input operation_t op, input logic immediate);
         return !(op inside {OP_CZEQ, OP_CZNE, OP_BINV, OP_BSET, OP_BCLR, OP_ORCB,
-            OP_CLZ, OP_CTZ, OP_CPOP});
+            OP_ROL, OP_CLZ, OP_CTZ, OP_CPOP}) &&
+            (immediate || !(op inside {OP_SLL, OP_SRL, OP_SRA, OP_ROR, OP_BEXT}));
     endfunction
 
-    // T reads a shift count from the instruction. Variable shifters,
-    // comparisons and scaled adders reside in the other two lanes.
+    // T omits comparisons, scaled additions and permutations.
     function automatic logic tail_alu(input operation_t op, input logic immediate);
         return op inside {OP_ADD, OP_SUB, OP_AND, OP_OR, OP_XOR, OP_ANDN, OP_ORN, OP_XNOR,
             OP_SEXTB, OP_SEXTH, OP_ZEXTH} ||

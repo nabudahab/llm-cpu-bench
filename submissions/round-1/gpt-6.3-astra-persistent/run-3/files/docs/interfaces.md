@@ -185,11 +185,12 @@ or consecutive words that lie in installed RAM.
 Raise a fetch fault only if the instruction survives older redirects.
 
 On the data port, check alignment and restrict atomics to RAM. For each
-ordinary RAM load, present its address on `probe_address` with `advance`
-one rising edge before the request. The port checks for older stores at
-that edge. Hold the request and payload through the edge with
-`ready`. Keep `advance` low while a request waits. Sample `error` at completion
-and use read data only on success.
+ordinary RAM load, present its address on `probe_address` and its byte
+mask on `probe_lanes` with `advance` one rising edge before the request.
+The port checks for overlapping older stores at that edge. Hold the request
+and payload through the edge with `ready`. Keep `advance` low while a
+request waits. Sample `error` at completion
+and use only the requested bytes of a successful read.
 Wait for `drained` before completing a fence.
 
 A probe also returns a raw beat on `probe_data` after the rising edge.

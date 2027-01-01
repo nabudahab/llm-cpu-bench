@@ -129,10 +129,8 @@ module ram (
     assign addresses[1:0] = {BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)};
     assign {debug_beat, q} = replies[1:0];
     for (genvar port = 0; port < PARALLEL_READS; port++) begin : parallel_reads
-        // A speculative probe can miss the last partial bank. Only
-        // present installed indices to the storage on an enabled edge.
+        assign enables[port+2] = ramif.port_enable[port];
         assign addresses[port+2] = ramif.port_offset[port][3 +: BEAT_ADDR_W];
-        assign enables[port+2] = ramif.port_enable[port] && 32'(addresses[port+2]) < BEAT_DEPTH;
         assign ramif.port_data[port] = replies[port+2];
     end
 
@@ -165,59 +163,106 @@ module ram (
     end
 `endif
 
-    // The loader shares the bus write path. Read port 0 serves the bus. A reset
-    // glitch can spoil its read, but cannot change storage, and the requester
-    // samples data only at successful completion. Read port 1 serves the debug
-    // port, independently of the bus.
-    // Each instruction probe reads two adjacent beats, one per bank.
-    // Placing both banks in one row lets each instruction port address
-    // just its own bank. Data reads can select either half. Keep the
-    // single-beat geometry for a RAM with an odd number of beats.
-    localparam int BANKS = PARALLEL_READS != 0 && BEAT_DEPTH % 2 == 0 ? 2 : 1;
-    localparam int ROWS = BEAT_DEPTH / BANKS;
-    localparam int ROW_W = ROWS > 1 ? $clog2(ROWS) : 1;
-    localparam int BANK_BITS = $clog2(BANKS);
-    logic [READ_PORTS-1:0][ROW_W-1:0] read_rows;
-    beat_t [READ_PORTS-1:0][BANKS-1:0] data_rows;
-    byte_mask_t [BANKS-1:0] lane_masks;
-
-    for (genvar bank = 0; bank < BANKS; bank++) begin : write_bank
-        assign lane_masks[bank] = BANKS == 1 || storage_write_address[0] == 1'(bank) ?
-            storage_write_lanes : '0;
-    end
-
-    for (genvar port = 0; port < READ_PORTS; port++) begin : read_bank
-        assign read_rows[port] = ROW_W'(addresses[port] >> BANK_BITS);
-        if (BANKS == 1) begin : single
-            assign replies[port] = data_rows[port][0];
-        end
-        else begin : dual
-            logic upper;
-            always_ff @(posedge clk) begin
-                if (enables[port]) begin
-                    upper <= addresses[port][0];
-                end
-            end
-            assign replies[port] = data_rows[port][upper];
-        end
-    end
+    // Keep each load on a single beat all the way from storage to
+    // the forwarding paths. Ports 0 and 1 serve the bus and debug host.
+    // With one data and two fetch probes per hart, lay out instruction
+    // copies in pairs of beats so a constant bank index prunes each
+    // unused half. Every port can still read any installed beat.
+    localparam int STREAMS = BEAT_DEPTH % 2 == 0 && PARALLEL_READS % 3 == 0 ? PARALLEL_READS / 3 : 0;
+    localparam int LINEAR_READS = READ_PORTS - 2*STREAMS;
+    logic [LINEAR_READS-1:0] linear_enables;
+    logic [LINEAR_READS-1:0][BEAT_ADDR_W-1:0] linear_addresses;
+    beat_t [LINEAR_READS-1:0] linear_data;
 
     block_ram #(
-        .WIDTH(BANKS*8*BEAT_BYTES),
-        .WORDS(ROWS),
-        .READ_PORTS(READ_PORTS),
-        .WRITE_LANES(BANKS*BEAT_BYTES),
+        .WIDTH(8*BEAT_BYTES),
+        .WORDS(BEAT_DEPTH),
+        .READ_PORTS(LINEAR_READS),
+        .WRITE_LANES(BEAT_BYTES),
         .INIT_FILE(MEM_INIT_FILE),
         .INIT_WIDTH(32)
     ) memory (
         .clk(clk),
-        .write_enable(lane_masks),
-        .write_address(ROW_W'(storage_write_address >> BANK_BITS)),
-        .write_data({BANKS{storage_write_payload}}),
-        .read_enable(enables),
-        .read_address(read_rows),
-        .read_data(data_rows)
+        .write_enable(storage_write_lanes),
+        .write_address(storage_write_address),
+        .write_data(storage_write_payload),
+        .read_enable(linear_enables),
+        .read_address(linear_addresses),
+        .read_data(linear_data)
     );
+
+    if (STREAMS == 0) begin : layout
+        assign linear_enables = enables;
+        assign linear_addresses = addresses;
+        assign replies = linear_data;
+
+`ifndef SYNTHESIS
+        task automatic write_image_word(input int unsigned word_address, input word_t value);
+            memory.storage[word_address/2][word_address%2*32 +: 32] = value;
+        endtask
+`endif
+    end
+    else begin : layout
+        localparam int ROWS = BEAT_DEPTH / 2;
+        localparam int ROW_W = ROWS > 1 ? $clog2(ROWS) : 1;
+        logic [2*STREAMS-1:0] window_enables;
+        logic [2*STREAMS-1:0][ROW_W-1:0] read_rows;
+        beat_t [2*STREAMS-1:0][1:0] data_rows;
+        byte_mask_t [1:0] lane_masks;
+
+        assign linear_enables[1:0] = enables[1:0];
+        assign linear_addresses[1:0] = addresses[1:0];
+        assign replies[1:0] = linear_data[1:0];
+        for (genvar h = 0; h < STREAMS; h++) begin : data_port
+            // The first parallel ports alternate odd fetch and data.
+            localparam int PORT = 3 + 2*h;
+            assign linear_enables[h+2] = enables[PORT];
+            assign linear_addresses[h+2] = addresses[PORT];
+            assign replies[PORT] = linear_data[h+2];
+        end
+
+        for (genvar i = 0; i < 2*STREAMS; i++) begin : instruction_port
+            // The even fetch ports follow all the odd and data ports.
+            localparam int PORT = i < STREAMS ? 2 + 2*i : 2 + STREAMS + i;
+            logic upper;
+
+            assign window_enables[i] = enables[PORT];
+            assign read_rows[i] = ROW_W'(addresses[PORT] >> 1);
+            always_ff @(posedge clk) begin
+                if (enables[PORT]) begin
+                    upper <= addresses[PORT][0];
+                end
+            end
+            assign replies[PORT] = data_rows[i][upper];
+        end
+
+        // Store, bus and debug writes reach both layouts on the same edge.
+        assign lane_masks[0] = storage_write_address[0] ? '0 : storage_write_lanes;
+        assign lane_masks[1] = storage_write_address[0] ? storage_write_lanes : '0;
+        block_ram #(
+            .WIDTH(2*8*BEAT_BYTES),
+            .WORDS(ROWS),
+            .READ_PORTS(2*STREAMS),
+            .WRITE_LANES(2*BEAT_BYTES),
+            .INIT_FILE(MEM_INIT_FILE),
+            .INIT_WIDTH(32)
+        ) banked (
+            .clk(clk),
+            .write_enable(lane_masks),
+            .write_address(ROW_W'(storage_write_address >> 1)),
+            .write_data({2{storage_write_payload}}),
+            .read_enable(window_enables),
+            .read_address(read_rows),
+            .read_data(data_rows)
+        );
+
+`ifndef SYNTHESIS
+        task automatic write_image_word(input int unsigned word_address, input word_t value);
+            memory.storage[word_address/2][word_address%2*32 +: 32] = value;
+            layout.banked.storage[word_address/4][word_address%4*32 +: 32] = value;
+        endtask
+`endif
+    end
 
     always_ff @(posedge clk) begin
         debug_beat_valid <= debug_address_valid;
@@ -233,23 +278,12 @@ module ram (
 
 `ifndef SYNTHESIS
 
-    // Simulation helpers inspect or update the same physical storage.
     function automatic word_t inspect_word(input int unsigned word_address);
-        int unsigned row;
-        int unsigned position;
-
-        row = word_address / (2*BANKS);
-        position = word_address % (2*BANKS);
-        return memory.storage[row][position*32 +: 32];
+        return memory.storage[word_address/2][word_address%2*32 +: 32];
     endfunction
 
     task automatic poke_word(input int unsigned word_address, input word_t value);
-        int unsigned row;
-        int unsigned position;
-
-        row = word_address / (2*BANKS);
-        position = word_address % (2*BANKS);
-        memory.storage[row][position*32 +: 32] = value;
+        layout.write_image_word(word_address, value);
     endtask
 
     task automatic load_image(input string path);

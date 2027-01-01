@@ -29,4 +29,6 @@ Estimated geometric means are **6.697× single-threaded**, **4.488× multithread
 
 The full Prism SoC suite passed with no skips or coverage warnings. All 224 random cases (seeds 19300–19523) and 72 directed pressure tests matched Spike. Additional runs passed the tile, stream and fabric benches, a PlatformIO device and trap test, a memory-order stress test and 19 million floating-point comparisons with SoftFloat. Clean rebuild equivalence is pending for this revision.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

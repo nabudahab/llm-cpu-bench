@@ -29,4 +29,6 @@ Estimated geometric means are **8.894× single-threaded**, **4.803× multithread
 
 Prism’s SoC suite passed with no skips or coverage warnings. All eight practice results, 284 random programs and 108 pressure tests matched Spike. Separate retirement comparisons checked 6,915,355 instruction and trap records in 320 runs, including interrupt injection. The PlatformIO device and interrupt test, RAM sweep, atomic contention, memory ordering and instruction visibility tests passed. Synthesis initially counted unused RAM ports. The routed design fits and meets timing after clock adjustment. On a clean tree, `practice/check.py` passed all five stages and reproduced the bitstream.
 
+Xsim missed changes to signals read inside `select_slot` and `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

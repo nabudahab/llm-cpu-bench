@@ -476,8 +476,9 @@ operation at its predicted target. A conditional branch with an
 aligned target can also issue with a predicted integer or floating-point
 load or store.
 
-For a conditional branch hart 0 also looks up the other path in a table
-of 128 recent RAM instruction windows. If the first PC matches the
+For a conditional branch each hart also looks up the other path in a table
+of recent RAM instruction windows. Hart 0 has 128 entries. Other harts
+have 64 entries each. If the first PC matches the
 resolved successor, the decoder can reuse up to two sequential
 fetches. Each window stops before the first branch or jump so the
 predictor sees that transfer with its latest history.
@@ -486,15 +487,17 @@ FENCE.I and reset discard every entry.
 `WIDE_HARTS` in `source/core_tiles/forge/core.toml` sets how many harts,
 starting with hart 0, can issue three instructions per cycle. The other
 harts issue up to two. Each group has one primary instruction.
-The primary and first auxiliary ALUs can compare, choose the minimum
-or maximum, and shift by a register count. The primary ALU also handles
-conditional zero, byte-wise OR reduction and register-indexed bit changes.
+The primary and first auxiliary ALUs can compare and choose the minimum
+or maximum. The primary ALU handles register shifts and rotates,
+register-indexed bit operations, conditional zero and byte-wise OR reduction.
+Both auxiliary ALUs take shift counts from the instruction.
 The second auxiliary ALU handles addition, subtraction, bitwise logic,
 extensions and immediate shifts, including RORI and BEXTI.
 The first auxiliary ALU operation
 can precede or follow the primary instruction. A branch can precede a memory operation.
-In this position it can use a load arriving from the preceding
-group on the same clock edge that accepts its result.
+In this position a branch can compare the result of a preceding LW
+on the same clock edge that accepts its result. Hart 0 also forwards
+byte and halfword loads to this comparison.
 A conditional branch with an aligned target and independent inputs
 can also follow a long operation or end a group of three.
 A direct JAL to an aligned target can take either position when it
@@ -513,22 +516,26 @@ the register stage combines the two constants before the address calculation.
 The register stage checks dependencies and chooses forwarded values.
 Execution computes the integer results and the next RAM address.
 A returning LW can supply the base of the next load or store.
-The RAM reads the 16-byte row containing this base while the execution
-stage adds the displacement. A load into a different row repeats the read
+The RAM reads the eight-byte beat containing this base while the execution
+stage adds the displacement. A load into a different beat repeats the read
 at the computed address before using the data.
 A branch or store can consume its partner's
 result in the memory stage. Store data and branch inputs at the end of
 a group can also come from an earlier load or its paired extension as
 the data arrives.
-An immediate AND or a byte or halfword extension
-can share a group with its producer. It can also consume a load from the
-preceding group on the RAM response edge. An ADD or ADDI
+An immediate AND or a halfword zero extension can share a group with
+its producer or consume a load on the RAM response edge. On hart 0 a
+byte or halfword sign extension can do the same. On other harts these
+signed operations can share a group with a load and can use the load
+response in the auxiliary lane. An ADD or ADDI
 can also consume an addition, shifted addition, AND, OR or XOR in its own
 group. A bitwise AND, OR, XOR, ANDN, ORN or XNOR can use another
 ALU result in either or both operands within the group. The decoder
 turns BCLRI, BSETI and BINVI into operations on immediate masks.
-In the next group either of the first two lanes can use a low product or returning
-integer load as one operand of XOR, AND, OR, XORI or ORI.
+On hart 0, either of the first two lanes of the next group can use a low
+product or returning integer load as one operand of XOR, AND, OR, XORI
+or ORI. Other harts wait for the result to reach the load stage before
+performing these bitwise operations or the following sums.
 ADD and ADDI can use the low product or a result from LW, LBU or LHU.
 An addition that also consumes its partner's sum can take only a low product
 or LW on that edge. SUB can subtract a register from a low product or a

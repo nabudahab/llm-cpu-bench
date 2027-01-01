@@ -29,4 +29,6 @@ Estimated geometric means are **6.195× single-threaded**, **4.432× multithread
 
 The four-hart Prism suite passed with no skips or coverage warnings. A PlatformIO application checked UART, both GPIOs, SPI, interrupts, traps, shared data and instruction replacement. A separate single-hart replay on the same initial floating-point register design exposed a mismatch when the trap routine saved untouched registers. Forge supplied zero and Spike supplied all ones. No single-hart replay, fresh random campaign or clean rebuild is claimed for this snapshot.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

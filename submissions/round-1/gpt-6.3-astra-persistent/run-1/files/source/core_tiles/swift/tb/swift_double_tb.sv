@@ -3,6 +3,7 @@
 // Drive the binary64 pipeline with sums and products at different
 // latencies. Check the destination, value and flags at every reserved
 // edge, including reordered completions and cancellation on reset.
+// Sweep fused cancellation depths and the normal to subnormal boundary.
 // Run: make sim configs/swift.toml BENCH=swift_double_tb.sv
 module swift_double_tb;
     localparam logic [63:0] ONE = 64'h3ff0_0000_0000_0000;
@@ -11,6 +12,7 @@ module swift_double_tb;
     localparam logic [63:0] INFINITY = 64'h7ff0_0000_0000_0000;
     localparam logic [63:0] NAN_VALUE = 64'h7ff8_0000_0000_0000;
     localparam logic [63:0] NEGATIVE_ZERO = 64'h8000_0000_0000_0000;
+    localparam logic [31:0] FMSUB = 32'h1a208047; // fmsub.d ft0,ft1,ft2,ft3,rne
     localparam logic [4:0] NX = 1;
     localparam logic [4:0] UF = 2;
     localparam logic [4:0] OF = 4;
@@ -98,8 +100,7 @@ module swift_double_tb;
         n_rst = 1;
 
         // (1 + 2^-52)(1 - 2^-52) - 1 leaves the lowest product bit.
-        send(7, 32'h1a208047, ONE + 1, ONE - 2, ONE,
-            64'hb970_0000_0000_0000); // fmsub.d ft0,ft1,ft2,ft3,rne
+        send(7, FMSUB, ONE + 1, ONE - 2, ONE, 64'hb970_0000_0000_0000);
         send(5, 32'h0220f253, ONE, ONE, 0, TWO); // fadd.d ft4,ft1,ft2,dyn
         send();
         send(5, 32'h0220a053, ONE, ONE | NEGATIVE_ZERO,
@@ -127,11 +128,49 @@ module swift_double_tb;
         // row and discards a nonzero tail below the rounded value.
         send(7, 32'h12208053, TWO - 1, TWO - 1, 0,
             64'h400f_ffff_ffff_fffe, NX); // fmul.d ft0,ft1,ft2,rne
+        // (1 + 2^-u)(1 - 2^-v) minus the leading terms leaves
+        // -2^-(u+v). When u = v+1 those terms sum to 1 - 2^-u.
+        // The spacing below one is 2^-53 and above one is 2^-52.
+        for (int depth = 2; depth <= 104; depth++) begin
+            int u;
+            int v;
+            logic [63:0] a;
+            logic [63:0] b;
+            logic [63:0] c;
+            u = (depth + 1) / 2;
+            v = depth / 2;
+            a = ONE + (64'd1 << (52 - u));
+            b = ONE - (64'd1 << (53 - v));
+            c = depth[0] ? ONE - (64'd1 << (53 - u)) : ONE;
+            send(7, FMSUB, a, b, c, NEGATIVE_ZERO | (64'(1023 - depth) << 52));
+        end
+
+        // Scale the lowest product bit through the entire 112-bit
+        // normalizer. Field 105 yields the least normal power, field
+        // 53 the least subnormal. Field 52 ties and rounds to zero.
+        for (int field = 1; field <= 112; field++) begin
+            logic [63:0] scale;
+            logic [63:0] magnitude;
+            logic [4:0] exceptions;
+            scale = 64'(field) << 52;
+            exceptions = 0;
+            if (field >= 105) begin
+                magnitude = 64'(field - 104) << 52;
+            end
+            else if (field >= 53) begin
+                magnitude = 64'd1 << (field - 53);
+            end
+            else begin
+                magnitude = 0;
+                exceptions = UF | NX;
+            end
+            send(7, FMSUB, scale + 1, ONE - 2, scale, NEGATIVE_ZERO | magnitude, exceptions);
+        end
         repeat (8) begin
             send();
         end
-        if (checked != 13) begin
-            $fatal(1, "Expected thirteen results, checked %0d", checked);
+        if (checked != 13 + 103 + 112) begin
+            $fatal(1, "Expected 228 results, checked %0d", checked);
         end
         $display("PASS swift_double_tb");
         $finish;

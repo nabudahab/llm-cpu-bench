@@ -3,7 +3,8 @@
 
 // Memory stage adapter for the parallel RAM and blocking MMIO/ROM ports.
 // Present lookahead_address one clk edge before valid. Hold the request
-// through ready and repeat the read address while posted blocks a load.
+// through ready. Repeat the read address while a posted store blocks a
+// load or an atomic instruction waits for its grant.
 // A word or doubleword store can assert defer_data until its data
 // arrives. If accepted while deferred, put the value in the low bits
 // of response_data one cycle later. Otherwise drop defer_data when

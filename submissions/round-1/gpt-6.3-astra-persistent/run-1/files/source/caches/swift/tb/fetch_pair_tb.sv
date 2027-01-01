@@ -7,6 +7,7 @@
 // Swift instruction cache with an address-pattern target. A held beat,
 // an injected fill error and a changed memory pattern exercise backpressure,
 // per-line faults, aligned fetch, metadata order and invalidation.
+// Check the address preview and the spacing of back-to-back fills.
 // Run: make sim configs/swift.toml BENCH=fetch_pair_tb.sv
 module fetch_pair_tb;
     import riscv_pkg::*;
@@ -34,6 +35,7 @@ module fetch_pair_tb;
     word_t failure;
     word_t pattern = 32'h1357_9bdf; // Distinguish the two memory images at every address.
     int fills;
+    word_t preview;
 
     always #5 clk = !clk;
     fetch_pair dut (
@@ -59,7 +61,11 @@ module fetch_pair_tb;
     assign bus.instruction_data = {contents(bus.instruction_address + 4), contents(bus.instruction_address)};
 
     always @(posedge clk) begin
+        preview <= bus.instruction_address;
         if (bus.instruction_read) begin
+            if (bus.instruction_address !== preview) begin
+                $fatal(1, "Fill at %h followed preview %h", bus.instruction_address, preview);
+            end
             if (bus.instruction_address[2:0] != 0 ||
                     !(bus.instruction_address - RAM_BASE < RAM_BYTES ||
                       bus.instruction_address - BOOT_ROM_BASE < BOOT_ROM_BYTES)) begin
@@ -82,9 +88,18 @@ module fetch_pair_tb;
     endtask
 
     task automatic lookup(input word_t pc, input logic [1:0] errors);
+        int previous;
+        int elapsed;
+        previous = fills;
+        elapsed = 0;
         start(pc);
         while (!valid) begin
             @(negedge clk);
+            elapsed++;
+        end
+        // One lookup and two response/install pairs, with no retries.
+        if (fills == previous + 2 && elapsed != 5) begin
+            $fatal(1, "Two fills at %h took %0d cycles, expected 5", pc, elapsed);
         end
         // Keep consume low to exercise the response hold contract.
         repeat (3) begin
@@ -163,6 +178,23 @@ module fetch_pair_tb;
         pattern = ~pattern;
         lookup(RAM_BASE + 68, 0);
         lookup(RAM_BASE + 8, 0);
+
+        // Redirect after the low beat returns. Its installation must
+        // not launch the pending high beat from the discarded request.
+        before_hit = fills;
+        start(RAM_BASE + 144);
+        while (!bus.instruction_read) begin
+            @(negedge clk);
+        end
+        @(negedge clk);
+        redirect = 1;
+        @(negedge clk);
+        redirect = 0;
+        repeat (4) @(negedge clk);
+        if (bus.instruction_read || fills != before_hit + 1) begin
+            $fatal(1, "Discarded lookup launched a second fill");
+        end
+        lookup(RAM_BASE + 144, 0);
 
         // Invalidate on the installation edge, one cycle after the
         // response. Even the bypass must use the replacement image.

@@ -3,7 +3,7 @@
 // port uses instruction in memory. Assert request only for words outside the
 // add, subtract, multiply and fused pipelines. Hold instruction and
 // operands from request through the rising clk edge with ready.
-// Moves and sign injection can complete on the first edge.
+// Moves, comparisons and sign injection complete on the first edge.
 // An illegal request also completes. Discard its result and flags.
 // The integer result occupies result[31:0]. Single-precision results
 // are NaN-boxed. Flags accrue only when the caller commits the operation.
@@ -138,8 +138,8 @@ module swift_fp (
     assign bits_a = unbox(f1, single_source);
     assign bits_b = unbox(f2, !wide);
 
-    // Compare magnitudes from registers so NaN boxing and the
-    // register-file read finish before the wide comparator.
+    // MIN and MAX choose between the two unboxed words after CLASSIFY
+    // has both operands available in registers.
     always_ff @(posedge clk) begin
         raw_a <= bits_a;
         raw_b <= bits_b;
@@ -191,10 +191,7 @@ module swift_fp (
     logic [62:0] key_a;
     logic [62:0] key_b;
     logic less;
-    logic equal_value;
     logic choose_a;
-    logic unordered;
-    logic relation;
     logic first_sign;
     logic second_sign;
     logic selected_sign;
@@ -207,13 +204,49 @@ module swift_fp (
 
     assign key_a = wide ? raw_a[62:0] : {32'b0, raw_a[30:0]};
     assign key_b = wide ? raw_b[62:0] : {32'b0, raw_b[30:0]};
-    assign unordered = a.nan || b.nan;
-    assign equal_value = (a.zero && b.zero) || (a.sign == b.sign && key_a == key_b);
-    // A tie on equal signs has identical magnitudes. Comparisons
-    // check equality first and MIN/MAX may take either copy on a tie.
+    // Signed zero ties favor -0 for MIN and +0 for MAX. A tie
+    // between words of the same sign can take either copy.
     assign less = a.sign ^ ((a.sign == b.sign) && key_a < key_b);
     assign choose_a = b.nan || (!a.nan && (less ^ variant[0]));
-    assign relation = variant[1] ? equal_value : (equal_value ? !variant[0] : less);
+
+    // FEQ, FLT and FLE use the raw words. On an ordered pair of
+    // singles both upper halves are all ones. Equal signs therefore
+    // let both formats share the same unsigned magnitude comparison.
+    // An unboxed operand contributes a quiet NaN.
+    function automatic logic [1:0] nan_kind(input logic [63:0] bits);
+        logic boxed;
+        logic single_nan;
+        logic double_nan;
+        boxed = &bits[63:32];
+        single_nan = &bits[30:23] && |bits[22:0];
+        double_nan = &bits[62:52] && |bits[51:0];
+        if (wide) begin
+            return {double_nan && !bits[51], double_nan};
+        end
+        return {boxed && single_nan && !bits[22], !boxed || single_nan};
+    endfunction
+
+    logic signaling;
+    logic unordered;
+    logic high_less;
+    logic high_equal;
+    logic low_less;
+    logic same_sign;
+    logic left_negative;
+    logic both_zero;
+    logic equal_value;
+    logic ordered_less;
+    logic relation;
+    assign {signaling, unordered} = nan_kind(f1) | nan_kind(f2);
+    assign high_less = f1[63:32] < f2[63:32];
+    assign high_equal = f1[63:32] == f2[63:32];
+    assign low_less = f1[31:0] < f2[31:0];
+    assign same_sign = wide ? f1[63] == f2[63] : f1[31] == f2[31];
+    assign left_negative = wide ? f1[63] : f1[31];
+    assign both_zero = (f1[30:0] | f2[30:0]) == 0 && (!wide || (f1[62:31] | f2[62:31]) == 0);
+    assign equal_value = both_zero || f1 == f2;
+    assign ordered_less = left_negative ^ (same_sign && (high_less || (high_equal && low_less)));
+    assign relation = variant[1] ? equal_value : (equal_value ? !variant[0] : ordered_less);
     assign first_sign = wide ? bits_a[63] : bits_a[31];
     assign second_sign = wide ? bits_b[63] : bits_b[31];
     assign selected_sign = variant[1] ? first_sign ^ second_sign : second_sign ^ variant[0];
@@ -245,11 +278,6 @@ module swift_fp (
                 if (!(a.nan && b.nan)) begin
                     special_value = choose_a ? raw_a : raw_b;
                 end
-            end
-
-            COMPARE: begin
-                special_flags[4] = a.signaling || b.signaling || (!variant[1] && unordered);
-                special_value = {63'b0, !unordered && relation};
             end
 
             TO_INT: begin
@@ -484,7 +512,7 @@ module swift_fp (
         .rounds_zero(rounds_zero), .rounds_infinite(rounds_infinite), .implicit_bit(implicit_bit)
     );
 
-    // CLASSIFY handles comparisons and exceptional operands. NORMALIZE
+    // CLASSIFY handles MIN/MAX, FCLASS and exceptional operands. NORMALIZE
     // puts the leading bit of a nonzero integer or subnormal in place for
     // conversion. DIV and SQRT normalize subnormal inputs in SHIFT_INPUTS
     // and iterate to the round bit. PACK rounds once for all finite results.
@@ -493,25 +521,28 @@ module swift_fp (
     } state_t;
     state_t state;
     logic canceled;
-    logic move;
+    logic direct;
     logic classified;
     logic [63:0] exceptional_value;
     logic [4:0] exceptional_flags;
 
     // Finish at the edge where the value enters the core's response
     // stage. DONE returns a saved exceptional result or an illegal encoding.
-    assign move = operation == SIGN || operation == MOVE_IN ||
-        (operation == MOVE_OUT && variant == 0);
-    assign classified = operation inside {MINMAX, COMPARE, MOVE_OUT};
+    assign direct = operation inside {SIGN, MOVE_IN, COMPARE} || (operation == MOVE_OUT && variant == 0);
+    assign classified = operation inside {MINMAX, MOVE_OUT};
     assign ready = !canceled && (state inside {DONE, PACK, INTEGER} ||
-        (state == CLASSIFY && classified) || (state == IDLE && request && move));
+        (state == CLASSIFY && classified) || (state == IDLE && request && direct));
     always_comb begin
         result = exceptional_value;
         flags = exceptional_flags;
         case (state)
             IDLE: begin
                 flags = '0;
-                if (operation == SIGN) begin
+                if (operation == COMPARE) begin
+                    flags[4] = signaling || (!variant[1] && unordered);
+                    result = {63'b0, !unordered && relation};
+                end
+                else if (operation == SIGN) begin
                     result = wide ? {selected_sign, bits_a[62:0]} :
                         {32'hffff_ffff, selected_sign, bits_a[30:0]};
                 end
@@ -561,10 +592,10 @@ module swift_fp (
                 IDLE: begin
                     // Hold an invalid arithmetic request for one cycle
                     // so the format checks stay off the core stall path.
-                    if (request && !move && invalid_encoding(instruction)) begin
+                    if (request && !direct && invalid_encoding(instruction)) begin
                         state <= DONE;
                     end
-                    else if (request && !move) begin
+                    else if (request && !direct) begin
                         a <= operation == FROM_INT ? unpack_integer(integer_source, unsigned_int) :
                             unpack_fp(bits_a, !single_source);
                         b <= unpack_fp(bits_b, wide);

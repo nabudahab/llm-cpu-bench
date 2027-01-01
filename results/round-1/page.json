@@ -657,17 +657,17 @@
   "board_score": 2.0346
  },
  "gpt-6.3-astra-persistent/run-1": {
-  "practice_speedup": 8.427,
-  "cpu_mhz": 89.8,
-  "cost": 552.61,
-  "active_hours": 24.31,
+  "practice_speedup": 9.107,
+  "cpu_mhz": 90.9,
+  "cost": 595.94,
+  "active_hours": 34.68,
   "only_waiting_hours": 3.14,
-  "vivado_completed": 161,
+  "vivado_completed": 239,
   "vivado_failed_design": 9,
-  "vivado_failed_machine": 6,
-  "million_tokens_cached": 599.56,
-  "million_tokens_new": 6.473,
-  "million_tokens_output": 1.545,
+  "vivado_failed_machine": 7,
+  "million_tokens_cached": 675.83,
+  "million_tokens_new": 7.392,
+  "million_tokens_output": 1.681,
   "progress": [
    [
     5.66,
@@ -716,23 +716,53 @@
     8.43,
     532.53,
     100
+   ],
+   [
+    17.49,
+    8.75,
+    533.09,
+    105
+   ],
+   [
+    25.49,
+    8.9,
+    578.15,
+    172
+   ],
+   [
+    27.83,
+    8.99,
+    585.26,
+    187
+   ],
+   [
+    31.26,
+    9.02,
+    590.89,
+    213
+   ],
+   [
+    33.4,
+    9.11,
+    594.83,
+    233
    ]
   ],
-  "cost_without_fast_mode": 353.4,
-  "active_hours_without_fast_mode": 27.18
+  "cost_without_fast_mode": 396.72,
+  "active_hours_without_fast_mode": 37.55
  },
  "gpt-6.3-astra-persistent/run-2": {
-  "practice_speedup": 7.501,
-  "cpu_mhz": 72.7,
-  "cost": 733,
-  "active_hours": 25.48,
+  "practice_speedup": 7.888,
+  "cpu_mhz": 76.5,
+  "cost": 814.58,
+  "active_hours": 35.85,
   "only_waiting_hours": 2.13,
-  "vivado_completed": 188,
-  "vivado_failed_design": 21,
-  "vivado_failed_machine": 9,
-  "million_tokens_cached": 847.58,
-  "million_tokens_new": 7.488,
-  "million_tokens_output": 1.857,
+  "vivado_completed": 269,
+  "vivado_failed_design": 23,
+  "vivado_failed_machine": 11,
+  "million_tokens_cached": 997.94,
+  "million_tokens_new": 8.825,
+  "million_tokens_output": 2.126,
   "progress": [
    [
     1.52,
@@ -841,23 +871,29 @@
     7.5,
     721.93,
     190
+   ],
+   [
+    26.47,
+    7.89,
+    738.14,
+    214
    ]
   ],
-  "cost_without_fast_mode": 473.23,
-  "active_hours_without_fast_mode": 29.24
+  "cost_without_fast_mode": 554.81,
+  "active_hours_without_fast_mode": 39.6
  },
  "gpt-6.3-astra-persistent/run-3": {
-  "practice_speedup": 8.676,
-  "cpu_mhz": 88.5,
-  "cost": 900.76,
-  "active_hours": 28.17,
+  "practice_speedup": 9.199,
+  "cpu_mhz": 92.0,
+  "cost": 982.93,
+  "active_hours": 38.7,
   "only_waiting_hours": 0.1,
-  "vivado_completed": 159,
-  "vivado_failed_design": 10,
+  "vivado_completed": 220,
+  "vivado_failed_design": 13,
   "vivado_failed_machine": 2,
-  "million_tokens_cached": 1074.73,
-  "million_tokens_new": 12.203,
-  "million_tokens_output": 2.554,
+  "million_tokens_cached": 1226.12,
+  "million_tokens_new": 13.673,
+  "million_tokens_output": 2.801,
   "progress": [
    [
     1.59,
@@ -956,20 +992,20 @@
     106
    ],
    [
-    20.82,
-    8.62,
-    847.42,
-    129
+    29.57,
+    8.98,
+    941.35,
+    174
    ],
    [
-    25.52,
-    8.68,
-    891.47,
-    151
+    29.71,
+    9.2,
+    945.02,
+    177
    ]
   ],
-  "cost_without_fast_mode": 629.69,
-  "active_hours_without_fast_mode": 32.34
+  "cost_without_fast_mode": 711.85,
+  "active_hours_without_fast_mode": 42.87
  },
  "gpt-6.2-sol-high/run-1": {
   "practice_speedup": 1.82,

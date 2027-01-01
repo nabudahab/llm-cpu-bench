@@ -1,2 +1,2 @@
 extends = "memory.toml"
-ram_bytes = 147456
+ram_bytes = 131072

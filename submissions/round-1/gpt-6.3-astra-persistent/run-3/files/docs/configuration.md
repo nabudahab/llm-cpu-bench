@@ -706,7 +706,7 @@ See the [roadmap](roadmap.md#data-cache-coherence) for planned multi-hart work.
 ### Run four Forge harts
 
 Use `configs/forge.toml` for four [Forge](cores.md#how-forge-executes-an-instruction)
-harts with 144 KiB of [shared RAM](memory.md#shared-ram-on-forge).
+harts with 128 KiB of [shared RAM](memory.md#shared-ram-on-forge).
 It extends `configs/duo.toml` and adds GPIO B. Its system manifest
 `configs/forge_system.toml` connects GPIO B to Pmod JC. UART, GPIO A, SPI
 and PWM use the same pins as `configs/system.toml`.

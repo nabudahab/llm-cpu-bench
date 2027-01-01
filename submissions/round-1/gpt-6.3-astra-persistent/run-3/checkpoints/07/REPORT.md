@@ -29,4 +29,6 @@ Estimated geometric means are **7.157× single-threaded**, **4.844× multithread
 
 The full Prism SoC suite passed with no skips or coverage warnings. All 192 random cases (seeds 21500–21691) and 80 directed pressure tests matched Spike. A PlatformIO application exercised the peripherals and traps through the boot service. Instruction fetch can start at either half of a RAM beat and read two consecutive instructions. A clean bitstream rebuild is pending for this checkpoint.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

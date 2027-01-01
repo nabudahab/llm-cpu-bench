@@ -23,7 +23,7 @@ module core_tile #(
 );
     // A separate release flop per tile keeps reset distribution local.
     // The fabric can accept requests before any hart leaves reset.
-    (* DONT_TOUCH = "TRUE" *) logic core_n_rst;
+    (* DONT_TOUCH = "TRUE" *) logic core_n_rst = 1'b0;
 
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin

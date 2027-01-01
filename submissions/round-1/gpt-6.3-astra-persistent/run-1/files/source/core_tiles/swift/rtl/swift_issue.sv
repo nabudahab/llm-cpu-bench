@@ -47,6 +47,8 @@ module swift_issue (
     logic speculative_load;
     logic fold_base;
     logic extend_load;
+    logic mask_second;
+    logic mask_third;
     logic forward_store;
     logic forward_branch;
     logic third_link_first;
@@ -192,14 +194,15 @@ module swift_issue (
     assign pair = (head[0].first && head[1].second) || memory_pair || neighboring_words ||
         (head[0].control && (head[1].simple || speculative_load));
     assign forward_branch = head[0].simple && head[1].branch;
-    // A pair has one late ALU slot. An extension after a load
-    // instead uses the same returned beat as its producer. Both
-    // destinations then become available in response.
+    // A load can supply two differently extended results from
+    // the same beat. A late ALU can also supply two destinations
+    // when the dependent word applies a mask to its output.
     assign extend_load = head[0].ordinary_memory && head[0].load && head[1].extend_source;
     assign linked = uses_reg(head[1], head[0].rd);
     assign deferred[0] = head[0].needs_late_alu || (head[0].simple && pending[0]);
     assign deferred[1] = head[1].needs_late_alu || (head[1].simple && (pending[1] || linked));
-    assign dependency = (deferred[0] && (linked || deferred[1])) ||
+    assign mask_second = linked && head[0].simple && head[1].mask_source;
+    assign dependency = (deferred[0] && (linked || deferred[1]) && !mask_second) ||
         (linked && !fold_base && !forward_store && !forward_branch && !extend_load &&
             !(head[0].simple && head[1].simple));
     assign issue_first = available[0] && enable && !blocked[0];
@@ -207,15 +210,20 @@ module swift_issue (
     assign issue_second = issue_first && allow_second;
 
     // The third slot accepts an ALU operation or the only control
-    // transfer. It can consume either execute result, but a load,
-    // product or late operation would arrive a cycle too late.
+    // transfer. A mask can follow either late ALU producer. Admit
+    // just one mask per group and reject multiply written sources.
+    // A load extension uses the formatter and cannot feed this path.
     assign third_link_first = uses_reg(head[2], head[0].rd);
     assign third_link_second = uses_reg(head[2], head[1].rd);
     assign third_link = third_link_first || third_link_second;
     assign deferred[2] = head[2].needs_late_alu || (head[2].simple && (pending[2] || third_link));
-    assign third_collision = (deferred[2] && (deferred[0] || deferred[1])) ||
+    assign mask_third = head[2].mask_source &&
+        ((third_link_first && !third_link_second && head[0].simple && deferred[0] && !deferred[1]) ||
+        (third_link_second && !third_link_first && head[1].simple && deferred[1] && !deferred[0] &&
+            !(extend_load && linked)));
+    assign third_collision = !mask_third && ((deferred[2] && (deferred[0] || deferred[1])) ||
         (third_link_first && (!head[0].simple || deferred[0])) ||
-        (third_link_second && (!head[1].simple || deferred[1]));
+        (third_link_second && (!head[1].simple || deferred[1])));
     // A stale prediction in slot one also ends the group. Otherwise
     // execution could skip checking that prediction on retirement.
     assign third_slot = !(head[1].fetch.predicted && !head[1].control) &&

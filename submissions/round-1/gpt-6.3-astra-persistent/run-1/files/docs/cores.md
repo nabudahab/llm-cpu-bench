@@ -461,12 +461,22 @@ tracks predicted calls and returns so a short function can return before
 the call retires. A redirect restores the stack of committed links.
 Execution checks both the predicted direction and the full destination.
 
+Each hart fills its instruction cache from RAM through its own read
+port. Data accesses and retries take priority. ROM fills use the
+blocking bus.
+
 The cache stores decode bits beside each word on refill. On a hit,
 the core combines those bits with the register numbers and immediate
 from the word. It also checks the prediction and any fetch fault before
-putting the instructions in a nine-entry queue. Each cycle the queue
-offers its three oldest instructions and reconstructs the upper bits
-of their immediates from the sign or instruction word. The third slot accepts integer ALU
+putting the instructions in an eight-entry queue. If only part of
+a block fits, the cache holds the remaining words. Each cycle the
+queue offers its three oldest instructions and reconstructs the upper bits
+of their immediates from the sign or instruction word. One register
+tracks the PC at the head of the queue. Each entry stores the low
+bits of its predicted successor. Two bits above the window offset
+identify a crossing into the next window, even across three words.
+
+The third slot accepts integer ALU
 operations, branches and direct jumps. A group can use one data
 beat and include one control transfer.
 One ALU can run in the memory stage. It accepts either execute result
@@ -474,7 +484,10 @@ from earlier in the group or a preceding group's result, including a load.
 Minimum and maximum use this ALU. A shift, rotate or single-bit
 operation with a register distance uses it too. Both the data and
 the distance can come from forwarded results. All three execute lanes
-handle immediate distances. A branch can compare forwarded results.
+handle immediate distances. A later slot can apply an immediate
+AND, OR, XOR, bit set, bit clear, bit invert or byte or halfword
+extension to the same ALU output. Both instructions then write
+their own results. A branch can compare forwarded results.
 A branch with a target between words waits for both operands in
 execute. It traps only when taken.
 A store can take its data from the first ALU in its group. If an
@@ -492,8 +505,10 @@ when they have the same base register and their displacements differ
 only in bit 2. Issue uses the last written base alignment as a hint.
 The memory stage checks the effective address. If the words fall in
 different beats or target a device, only the first access proceeds.
-The second restarts at its own PC. Both stores in a combined beat become
-visible together, including to the reservation checks on other harts.
+The second restarts at its own PC. A prediction on that access or a
+younger word cannot train the predictor on the replay edge. Both stores
+in a combined beat become visible together, including to the reservation
+checks on other harts.
 
 The first lane has a pipelined integer multiplier. Its low word forwards in the same stage as a load.
 The high word uses an extra stage for the carry. Bit counts, minimum,
@@ -538,8 +553,10 @@ value by setting all 32 upper bits to one. A fused operation keeps the
 full product through addition and rounds once.
 
 The arithmetic pipelines accept one add, subtract, multiply or fused
-operation per cycle. Single precision takes four cycles. Double precision
-takes five cycles for a sum or difference and seven for a product or fused
+operation per cycle. Single precision takes four cycles. A sum or
+difference can skip the multiplier and finish in three cycles when
+the shared write port is free on that edge. Double precision takes
+five cycles for a sum or difference and seven for a product or fused
 operation. Each operation reserves a write cycle before it starts. A
 shorter operation waits if its result would arrive with an older one.
 An instruction that reads or overwrites a pending destination waits
@@ -551,10 +568,12 @@ the result to the fabric in the following cycle. When a single-precision
 result needs at most three shifts and has a normal exponent away from
 overflow, the core rounds it in parallel with normalization. A store
 or another single-precision arithmetic instruction can then use it
-after three cycles. Register writeback and flag updates still take four. A waiting load repeats
-its RAM lookup so it observes all stores ordered before it. A CSR access waits for all pending results so that it sees their flags.
-Register moves and sign injection complete in the memory stage. Divide
-and square root generate two result bits per iteration. A division by a
+one cycle before completion. The result and its flags become visible
+together on the reserved edge. A waiting load repeats its RAM lookup so
+it observes all stores ordered before it. A CSR access waits for all
+pending results so that it sees their flags.
+Register moves, comparisons and sign injection complete in the memory
+stage. Divide and square root generate two result bits per iteration. A division by a
 power of two skips the iterations and adjusts the exponent directly.
 The [trap frame](firmware.md#runtime-requirements) preserves the caller's
 floating-point state across interrupts.

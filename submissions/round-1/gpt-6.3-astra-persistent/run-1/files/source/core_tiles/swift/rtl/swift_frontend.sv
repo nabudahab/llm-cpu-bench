@@ -280,25 +280,47 @@ module swift_frontend #(
 
     // Save prediction metadata alongside the synchronous tag and data read.
     word_t lookup_pc;
+    word_t following_block;
     offset_t lookup_target;
     logic [3:0] lookup_exit;
     logic [2:0] lookup_size;
     prediction_state_t lookup_choice[4];
-    logic [2:0] packet_size;
+    logic [3:0] combined_size;
+    logic [3:0] count;
     fetch_t packet[4];
     // Bits 30 through 12 of an immediate are either copies of the
     // sign or part of the instruction already traveling with it. Carry
     // two format bits through the queue and expand at its three outputs.
+    // A slot carries its successor in place of both PCs. A prediction
+    // stays in the same window. Sequential fetch can cross at most
+    // one boundary per word. Keep two window bits so that a span of
+    // up to three words can wrap the stored part at most once.
+    typedef logic [WINDOW-1:0] successor_t;
     typedef struct packed {
         decoded_t word;
+        successor_t successor;
         logic upper;
         logic middle;
     } slot_t;
     slot_t decoded[4];
 
-    function automatic decoded_t expand(input slot_t slot);
+    word_t issue_pc;
+    word_t successor[3];
+
+    function automatic word_t complete_pc(input successor_t low);
+        word_t high;
+        high = issue_pc >> (WINDOW + 2);
+        if (low[WINDOW-1 -: 2] < 2'(issue_pc >> WINDOW)) begin
+            high = high + 1'b1;
+        end
+        return 32'({high, low, 2'b00});
+    endfunction
+
+    function automatic decoded_t expand(input slot_t slot, input word_t location, input word_t following);
         decoded_t insn;
         insn = slot.word;
+        insn.fetch.pc = location;
+        insn.fetch.target = following;
         insn.imm[30:20] = slot.upper ? insn.fetch.instruction[30:20] : {11{insn.imm[31]}};
         insn.imm[19:12] = slot.middle ? insn.fetch.instruction[19:12] : {8{insn.imm[31]}};
         return insn;
@@ -307,13 +329,19 @@ module swift_frontend #(
     always_ff @(posedge clk) begin
         if (ready) begin
             lookup_pc <= pc;
+            following_block <= next_block;
             lookup_exit <= first_exit;
             lookup_size <= {1'b0, final_word} - {1'b0, pc[3:2]} + 3'd1;
             lookup_target <= predicted_target;
             lookup_choice <= choice;
         end
+        else if (valid && !hold && !advance) begin
+            // Leave the suffix in the cache. The new start stays
+            // within this block. The prefix ends at queue slot seven.
+            lookup_pc[3:2] <= lookup_pc[3:2] - count[1:0];
+            lookup_size <= combined_size[2:0];
+        end
     end
-    assign packet_size = valid ? lookup_size : 0;
 
     for (genvar lane = 0; lane < 4; lane++) begin : decode
         assign packet[lane].pc = {lookup_pc[31:4], 2'(lane), 2'b00};
@@ -323,6 +351,11 @@ module swift_frontend #(
         assign packet[lane].target = {lookup_pc[31:WINDOW], lookup_target, 2'b00};
         assign packet[lane].prediction = lookup_choice[lane];
 
+        word_t fallthrough;
+        assign fallthrough = lane == 3 ? following_block : {lookup_pc[31:4], 2'(lane+1), 2'b00};
+        assign decoded[lane].successor = successor_t'(
+            (lookup_exit[lane] ? packet[lane].target : fallthrough) >> 2);
+
         assign decoded[lane].upper = stored[lane].format == UPPER;
         assign decoded[lane].middle = stored[lane].format inside {UPPER, OFFSET_J};
         swift_decode decoder (
@@ -331,26 +364,46 @@ module swift_frontend #(
         );
     end
 
-    // Reserve space for a full block independently of issue. Rotate
-    // the start word to the queue tail before advancing the head. The
-    // count discards words before the start and after the first exit.
-    slot_t queue[9];
-    slot_t appended[9];
-    logic [3:0] count;
+    // Fill up to eight slots before accounting for same-edge issue.
+    // Only the final word of the block releases the cache lookup.
+    slot_t queue[8];
+    slot_t appended[8];
     logic [3:0] including_packet;
+    logic [3:0] filled;
     logic [1:0] rotation;
-    assign advance = count <= 5;
-    assign including_packet = advance ? count + {1'b0, packet_size} : count;
+    assign combined_size = count + {1'b0, lookup_size};
+    assign advance = combined_size <= 8;
+    assign filled = advance ? combined_size : 4'd8;
+    assign including_packet = valid ? filled : count;
     assign consume = !hold && advance;
-    assign head[0] = expand(queue[0]);
-    assign head[1] = expand(queue[1]);
-    assign head[2] = expand(queue[2]);
+
+    // The first PC belongs to the next word to issue even when the
+    // queue empties. Redirect replaces it before a refill can arrive.
+    for (genvar lane = 0; lane < 3; lane++) begin : successors
+        assign successor[lane] = complete_pc(queue[lane].successor);
+    end
+    assign head[0] = expand(queue[0], issue_pc, successor[0]);
+    assign head[1] = expand(queue[1], successor[0], successor[1]);
+    assign head[2] = expand(queue[2], successor[1], successor[2]);
+
+    always_ff @(posedge clk or negedge n_rst) begin
+        if (!n_rst) begin
+            issue_pc <= {RESET_PC[31:2], 2'b00};
+        end
+        else if (redirect) begin
+            issue_pc <= {corrected_pc[31:2], 2'b00};
+        end
+        else if (!hold && take != 0) begin
+            issue_pc <= successor[take - 1'b1];
+        end
+    end
+
     assign available[0] = count != 0;
     assign available[1] = count >= 2;
     assign available[2] = count >= 3;
     assign rotation = lookup_pc[3:2] - count[1:0];
 
-    for (genvar i = 0; i < 9; i++) begin : append
+    for (genvar i = 0; i < 8; i++) begin : append
         logic [1:0] index;
         assign index = rotation + 2'(i);
         assign appended[i] = count <= i ? decoded[index] : queue[i];
@@ -359,7 +412,7 @@ module swift_frontend #(
     // Each output can draw from at most four consecutive inputs.
     // A shift past the tail leaves that slot outside count, so its
     // mux can ignore high shift bits instead of holding stale data.
-    for (genvar i = 0; i < 6; i++) begin : shift
+    for (genvar i = 0; i < 5; i++) begin : shift
         slot_t group[4];
         for (genvar j = 0; j < 4; j++) begin : candidates
             assign group[j] = appended[i+j];
@@ -374,19 +427,19 @@ module swift_frontend #(
         if (!hold) begin
             case (take)
                 0: begin
-                    queue[6] <= appended[6];
+                    queue[5] <= appended[5];
                 end
 
                 1: begin
-                    queue[6] <= appended[7];
+                    queue[5] <= appended[6];
                 end
 
                 default: begin
-                    queue[6] <= appended[8];
+                    queue[5] <= appended[7];
                 end
             endcase
-            queue[7] <= take[0] ? appended[8] : appended[7];
-            queue[8] <= appended[8];
+            queue[6] <= take[0] ? appended[7] : appended[6];
+            queue[7] <= appended[7];
         end
     end
 

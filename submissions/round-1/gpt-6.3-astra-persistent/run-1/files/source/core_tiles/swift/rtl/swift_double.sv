@@ -268,6 +268,7 @@ module swift_double (
     logic [111:0] total;
     logic negative;
     logic [11:0] sum_field;
+    logic [111:0] limit_bit;
     assign sum = {2'b0, main_term} + ({2'b0, shifted} ^ {113{control[4].opposite}}) +
         113'(control[4].opposite);
     assign reverse = {1'b0, shifted} - {1'b0, main_term};
@@ -275,6 +276,11 @@ module swift_double (
         total <= sum[112] ? reverse : sum[111:0];
         negative <= main_sign ^ sum[112];
         sum_field <= aligned_field;
+        // Bit 109 is the units place. Two carry positions permit a
+        // shift of at most aligned_field + 1 before reaching the
+        // minimum exponent. The marker falls off the right end if
+        // even the lowest product bit normalizes above that limit.
+        limit_bit <= {1'b1, 111'b0} >> (aligned_field + 1'b1);
     end
 
     // Select the first nonempty byte and count within it in parallel.
@@ -297,8 +303,6 @@ module swift_double (
     endfunction
 
     logic [6:0] zeros;
-    logic [11:0] allowance;
-    logic [4:0] coarse;
     logic [1:0] fine;
     logic [111:0] partial;
     logic [111:0] fraction;
@@ -306,18 +310,16 @@ module swift_double (
     logic sign;
     logic zero;
 
-    // Two carry positions above the binary point permit sum_field + 1
-    // shifts before the exponent reaches the minimum normal scale.
-    // Shift by whole nibbles here, leaving a four-way choice at rounding.
-    assign zeros = leading(total);
-    assign allowance = sum_field + 1'b1;
-    assign coarse = allowance[11:2] < 10'(zeros[6:2]) ? allowance[6:2] : zeros[6:2];
+    // Including the marker in the search caps the shift without a
+    // comparison after the count. Only the unmodified magnitude
+    // enters the shifter and zero test. Finish the low two bits of
+    // the shift during rounding.
+    assign zeros = leading(total | limit_bit);
     always_ff @(posedge clk) begin
-        partial <= total << {coarse, 2'b00};
-        fine <= allowance < 12'(zeros) ? allowance[1:0] : zeros[1:0];
+        partial <= total << {zeros[6:2], 2'b00};
+        fine <= zeros[1:0];
         // The two carry positions offset the exponent bias of 1023.
-        exponent <= allowance < 12'(zeros) ? -13'sd1022 :
-            13'(sum_field) - 13'(zeros) - 13'd1021;
+        exponent <= 13'(sum_field) - 13'(zeros) - 13'd1021;
         sign <= negative;
         zero <= total == 0;
     end

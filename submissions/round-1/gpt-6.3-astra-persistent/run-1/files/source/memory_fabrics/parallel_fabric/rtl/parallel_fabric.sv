@@ -110,10 +110,9 @@ module parallel_fabric #(
         assign slot = winner[hart] && ((state == SELECT && !multi_cycle) || state == REPLACE);
         assign granted[hart] = slot && active[hart];
         assign permitted[hart] = granted[hart] && !lr && (!sc || matched[hart]);
-        // A stalled LR or AMO samples the held address again so the
-        // grant edge consumes the word after every earlier write.
-        assign ramif.direct_address[hart] = (active[hart] && request[hart].atomic && !granted[hart] ?
-            request[hart].address : coherent[hart].lookahead_address) - RAM_BASE;
+        // The tile selects the held beat on a retry. Its read address
+        // reaches this replica independently of the shared store data.
+        assign ramif.direct_address[hart] = coherent[hart].lookahead_address - RAM_BASE;
         assign coherent[hart].parallel_reply.replacement = state == REPLACE ? new_word : selected_word;
         assign coherent[hart].parallel_reply.data = ramif.direct_data[hart];
         assign coherent[hart].parallel_reply.grant = slot;

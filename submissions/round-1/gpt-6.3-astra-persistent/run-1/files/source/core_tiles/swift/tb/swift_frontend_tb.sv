@@ -7,7 +7,8 @@
 // Train a taken exit on an odd word. Check the queued PC stream and
 // decoded operands across stalls, redirects during a miss and a hold,
 // nested calls ahead of retirement, return stack recovery, invalidation
-// and a stop between two beats of a block.
+// address wraparound, a partially queued block and a stop between
+// the two beats of a block.
 // Run: make sim configs/swift.toml BENCH=swift_frontend_tb.sv
 module swift_frontend_tb;
     import riscv_pkg::*;
@@ -145,6 +146,31 @@ module swift_frontend_tb;
         end
     endtask
 
+    // Start just before mapped memory. Even the two faulting words
+    // need their full PC for a precise trap. Accept three words at a
+    // time so that the transition also straddles an issue group.
+    task automatic cross_boundary(input word_t base);
+        word_t expected;
+        expected = base - 8;
+        restart(expected, 0);
+        repeat (2) begin
+            while (!available[2]) begin
+                @(negedge clk);
+            end
+            for (int lane = 0; lane < 3; lane++) begin
+                if (head[lane].fetch.pc !== expected ||
+                    head[lane].fetch.fault !== (expected - base >= 16)) begin
+                    $fatal(1, "Boundary %h lane %0d PC %h fault %b expected PC %h",
+                        base, lane, head[lane].fetch.pc, head[lane].fetch.fault, expected);
+                end
+                expected = expected + 4;
+            end
+            take = 3;
+            @(negedge clk);
+            take = 0;
+        end
+    endtask
+
     // Stand in for committed call and return instructions. The memory
     // supplies ordinary words so only training changes the fetch path.
     task automatic train(input word_t location, input word_t target_pc, input logic call);
@@ -185,6 +211,27 @@ module swift_frontend_tb;
         @(negedge clk);
         stop = 0;
         drain(BASE, 120);
+
+        // With two hot blocks queued, free just two slots. The
+        // following block splits at its midpoint. Hold the second
+        // half across stalls, then check the complete stream.
+        restart(TARGET, 0);
+        repeat (4) @(negedge clk);
+        take = 2;
+        @(negedge clk);
+        take = 0;
+        @(negedge clk);
+        hold = 1;
+        repeat (3) begin
+            if (dut.count !== 8 || dut.lookup_pc !== TARGET + 40 || dut.lookup_size !== 2) begin
+                $fatal(1, "Partial block at %h leaves %d words, count %d",
+                    dut.lookup_pc, dut.lookup_size, dut.count);
+            end
+            @(negedge clk);
+        end
+        hold = 0;
+        drain(TARGET + 8, 36);
+
         pause_fills = 1;
         restart(BASE + 32'h1800, 0);
         wait (cache_bus.instruction_read);
@@ -210,6 +257,9 @@ module swift_frontend_tb;
             restart(MIX + 4 * start, 0);
             drain(MIX + 4 * start, 12);
         end
+
+        cross_boundary(BASE);
+        cross_boundary(memory_map_pkg::BOOT_ROM_BASE);
 
         // Train two short calls. Both predictions must push the right
         // link before any of the predicted instructions retire.

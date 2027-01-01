@@ -6,7 +6,7 @@ Each hart has a 32 KiB instruction cache and a private data port to a replica of
 
 The lead hart can overlap a load with independent floating-point arithmetic. Its ten-entry input queue can keep filling during operand stalls. The workers use smaller predictors and radix-four dividers. This configuration trades some issue width for higher frequency. It performs especially well when the program repeats with warm caches.
 
-Both manifests passed configuration checks and lint. Differential simulation against Spike covered 997,997 retired instructions in 68 generated programs, including 20 on the worker design. The independent rebuild and pin-level checks are pending for this checkpoint.
+A clean rebuild reproduced the bitstream. Vivado, all eight practice programs and Prism’s SoC suite passed the submission checks. Separate simulation matched Spike on 30,930,150 retirements in 1,520 programs and passed 256 Snippy cases. Pin simulation at 115200 baud passed upload, both GPIOs, SPI and reset. Three optional system cases need different routes or clocks.
 
 Vivado 2025.2 closed timing at **83.810 MHz** with worst slacks of 0.000 ns for setup, 0.010 ns for hold and 3.000 ns for pulse width. Every clock is constrained and no internal endpoints are unconstrained. All 143,958 routable nets are routed. The design uses 105,660 LUTs, 49,312 registers, 204 block RAM tiles and 62 DSPs.
 

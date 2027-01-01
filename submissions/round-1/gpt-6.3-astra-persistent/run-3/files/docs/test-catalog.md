@@ -117,7 +117,7 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
 | Bench | Checks | Run with | Guide |
 | --- | --- | --- | --- |
 | `source/memory_primitives/lut_ram/tb/lut_ram_tb.sv` | Same-cycle reads, old word on the write edge, initial words, 1 to 4 read ports, widths and depths | `source/memory_primitives/lut_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
-| `source/memory_primitives/block_ram/tb/block_ram_tb.sv` | Clocked reads, held outputs, write lanes, old word on the write edge, image loading and partial banks | `source/memory_primitives/block_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
+| `source/memory_primitives/block_ram/tb/block_ram_tb.sv` | Clocked reads, held outputs, write lanes, old word on the write edge, image loading | `source/memory_primitives/block_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
 | `source/memory_primitives/block_rom/tb/block_rom_tb.sv` | Clocked reads, held output, image, fill and first word | `source/memory_primitives/block_rom/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
 | `source/soc/memory/tb/ram_tb.sv` | Storage, transactions, latency, full-range debug loading and parallel probes | `source/soc/memory/bram.toml` | [RAM and ROM](memory.md#ram-and-rom) |
 | `source/soc/memory/ddr/tb/ddr_ram_tb.sv` | Blocking RAM beats, errors and reset | `source/soc/memory/ddr/component.toml` | [External RAM controller](interfaces.md#external-ram-controller) |

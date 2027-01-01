@@ -29,4 +29,6 @@ Estimated geometric means are **4.847× single-threaded**, **3.886× multithread
 
 All 128 random programs (seeds 2500–2627) matched Spike. The preceding version passed the four-hart Prism suite and an SDK firmware check covering UART, GPIO, SPI, interrupts, traps, code replacement and shared memory. This route changes counter and prediction timing and reservation tracking. It still has a four-byte retirement memory observer, which limits single-hart replay of double-precision saves. Its delayed return-stack updates cost cycles on short calls. Full clean reproduction and the complete suite on this revision remain untested.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

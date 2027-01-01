@@ -29,4 +29,6 @@ Estimated geometric means are **7.568× single-threaded**, **4.943× multithread
 
 Prism’s full SoC suite, a PlatformIO boot and peripheral test, memory-order and physical RAM tests ran alongside implementation. All 240 random cases and 96 directed pressure tests matched Spike. Register selection for indexed addresses starts in the register-read stage. A clean bitstream rebuild is pending for this checkpoint.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

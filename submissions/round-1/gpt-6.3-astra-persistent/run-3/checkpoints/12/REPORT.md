@@ -29,6 +29,6 @@ Estimated geometric means are **8.461× single-threaded**, **5.173× multithread
 
 Prism’s SoC suite passed with no skips or coverage warnings. All 320 random programs and 216 pressure tests matched Spike. The integer divider passed 30 million operand checks. The RAM sweep, PlatformIO device and interrupt checks, atomic tests, four-hart memory ordering and code visibility tests passed. Synthesis reported a preliminary BRAM excess. The routed design uses 257 of 365 tiles. On a clean tree, `practice/check.py` passed all five stages and reproduced the bitstream.
 
-An extra `make gls` run for `multihart_memory` reached the five-million-cycle limit in the Xsim RTL reference before gate simulation started. I’m checking the RTL and the synthesized memory result separately.
+An extra `make gls` run for `multihart_memory` reached the five-million-cycle limit in the Xsim RTL reference before gate simulation started. Related Xsim runs missed changes to inputs read inside `select_slot` and `fp_operand` in `forge.sv`. This checkpoint uses both call patterns.
 
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

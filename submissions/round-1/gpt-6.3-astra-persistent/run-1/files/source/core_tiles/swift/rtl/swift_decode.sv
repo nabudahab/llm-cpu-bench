@@ -486,6 +486,8 @@ module swift_decode (
         decoded.base_add = decoded.simple && stored.op == OP_ADD && stored.immediate && !decoded.pc_relative;
         decoded.index_add = stored.index_add && decoded.simple;
         decoded.extend_source = stored.extend_source && decoded.simple;
+        decoded.mask_source = decoded.simple && (stored.extend_source ||
+            (stored.immediate && stored.op inside {OP_AND, OP_OR, OP_XOR, OP_BCLR, OP_BSET, OP_BINV}));
         decoded.control = (stored.branch || stored.jump) && !stored.illegal && !fetch.fault;
         decoded.ordinary_memory = (stored.load || stored.store) && !stored.floating && !stored.atomic &&
             !stored.illegal && !fetch.fault;

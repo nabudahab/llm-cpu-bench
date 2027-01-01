@@ -1520,26 +1520,26 @@
    "design": {
     "harts": 4,
     "march": "rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei",
-    "cpu_mhz": 89.8,
+    "cpu_mhz": 90.9,
     "compiler_flags": "-O3 -funroll-loops -fno-tree-loop-distribute-patterns -finline-limit=800"
    },
-   "practice_speedup_self_reported": 8.427,
+   "practice_speedup_self_reported": 9.107,
    "effort_spent": {
-    "cost_usd": 552.61,
-    "active_hours": 24.31,
+    "cost_usd": 595.94,
+    "active_hours": 34.68,
     "hours_only_waiting_for_the_cloud": 3.14,
     "tokens_million": {
-     "cached_input": 599.56,
-     "new_input": 6.473,
-     "output": 1.545
+     "cached_input": 675.83,
+     "new_input": 7.392,
+     "output": 1.681
     },
     "vivado_runs": {
-     "completed": 161,
+     "completed": 239,
      "failed_design": 9,
-     "failed_machine": 6
+     "failed_machine": 7
     },
-    "cost_usd_without_fast_mode": 353.4,
-    "active_hours_without_fast_mode_estimate": 27.18
+    "cost_usd_without_fast_mode": 396.72,
+    "active_hours_without_fast_mode_estimate": 37.55
    }
   },
   {
@@ -1552,26 +1552,26 @@
    "design": {
     "harts": 4,
     "march": "rv32imafdb_zbkb_zicond_zicsr_zifencei",
-    "cpu_mhz": 72.7,
+    "cpu_mhz": 76.5,
     "compiler_flags": "-O3 -funroll-loops -fno-ipa-cp-clone -fno-tree-loop-distribute-patterns -finline-limit=900"
    },
-   "practice_speedup_self_reported": 7.501,
+   "practice_speedup_self_reported": 7.888,
    "effort_spent": {
-    "cost_usd": 733,
-    "active_hours": 25.48,
+    "cost_usd": 814.58,
+    "active_hours": 35.85,
     "hours_only_waiting_for_the_cloud": 2.13,
     "tokens_million": {
-     "cached_input": 847.58,
-     "new_input": 7.488,
-     "output": 1.857
+     "cached_input": 997.94,
+     "new_input": 8.825,
+     "output": 2.126
     },
     "vivado_runs": {
-     "completed": 188,
-     "failed_design": 21,
-     "failed_machine": 9
+     "completed": 269,
+     "failed_design": 23,
+     "failed_machine": 11
     },
-    "cost_usd_without_fast_mode": 473.23,
-    "active_hours_without_fast_mode_estimate": 29.24
+    "cost_usd_without_fast_mode": 554.81,
+    "active_hours_without_fast_mode_estimate": 39.6
    }
   },
   {
@@ -1584,26 +1584,26 @@
    "design": {
     "harts": 4,
     "march": "rv32imafdb_zbkb_zicond_zicsr_zifencei",
-    "cpu_mhz": 88.5,
-    "compiler_flags": "-O3 -funroll-loops -mstrict-align -fno-guess-branch-probability -fno-tree-loop-distribute-patterns"
+    "cpu_mhz": 92.0,
+    "compiler_flags": "-O3 -funroll-loops -mstrict-align -fno-tree-loop-distribute-patterns -mbranch-cost=1 -fno-split-wide-types -fno-ipa-cp-clone"
    },
-   "practice_speedup_self_reported": 8.676,
+   "practice_speedup_self_reported": 9.199,
    "effort_spent": {
-    "cost_usd": 900.76,
-    "active_hours": 28.17,
+    "cost_usd": 982.93,
+    "active_hours": 38.7,
     "hours_only_waiting_for_the_cloud": 0.1,
     "tokens_million": {
-     "cached_input": 1074.73,
-     "new_input": 12.203,
-     "output": 2.554
+     "cached_input": 1226.12,
+     "new_input": 13.673,
+     "output": 2.801
     },
     "vivado_runs": {
-     "completed": 159,
-     "failed_design": 10,
+     "completed": 220,
+     "failed_design": 13,
      "failed_machine": 2
     },
-    "cost_usd_without_fast_mode": 629.69,
-    "active_hours_without_fast_mode_estimate": 32.34
+    "cost_usd_without_fast_mode": 711.85,
+    "active_hours_without_fast_mode_estimate": 42.87
    }
   },
   {

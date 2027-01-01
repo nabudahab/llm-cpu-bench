@@ -388,7 +388,12 @@ module system #(
     );
 
     // Internal devices and the optional external MMIO port share one router.
-    `PRISM_SYSTEM_BUS_MODULE #(.ENABLE_MMIO(ENABLE_MMIO || `PRISM_INTERNAL_MMIO_ENABLED)) bus (
+    `PRISM_SYSTEM_BUS_MODULE #(
+`ifdef PRISM_PARALLEL_RAM
+        .DIRECT_RAM_ONLY(1'b1),
+`endif
+        .ENABLE_MMIO(ENABLE_MMIO || `PRISM_INTERNAL_MMIO_ENABLED)
+    ) bus (
         .clk(clk), .n_rst(bus_n_rst), .fabric(ramif),
         .physical_ramif(physical_ramif), .romif(romif), .test_port(test_port), .mmio(cpu_mmio)
     );

@@ -43,9 +43,18 @@
             probes.data.operation = MEMORY_READ;
             probes.data.store_mask = 0;
             probes.data.port_enable = 0;
-            probes.data.port_offset = {32'(RAM_BYTES - 8), 32'd8, 32'd0};
             debug_address = 3;
-            repeat (3) @(negedge clk);
+            repeat (2) @(negedge clk);
+            // Exercise both halves of an image loaded before reset release.
+            probes.storage.poke_word(2, 32'hb183210f);
+            probes.storage.poke_word(3, 32'h53793628);
+            probes.data.port_offset = {3{32'd8}};
+            probes.data.port_enable = '1;
+            @(negedge clk);
+            assert (probes.data.port_data === {3{64'h53793628b183210f}});
+            assert (debug_data === 32'h53793628);
+            probes.data.port_enable = '0;
+            probes.data.port_offset = {32'(RAM_BYTES - 8), 32'd8, 32'd0};
             n_rst = 1;
             repeat (2) @(negedge clk);
             write_beat(0, 64'hff00ff0055555555, '1);

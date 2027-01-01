@@ -5,9 +5,9 @@
 
 // One in-order memory operation per rising clk edge. Hold request and
 // payload through ready. Hold advance low while waiting. For each ordinary
-// RAM load, present its address on probe_address with advance one cycle
-// before request. Sample error and read_data with ready. The caller
-// checks alignment and atomic range.
+// RAM load, present its probe_address and probe_lanes with advance one
+// cycle before request. Sample error and the requested read_data bytes
+// with ready. The caller checks alignment and atomic range.
 // probe_data is the raw beat after the probe edge. To consume it without
 // a request, check RAM range and order it after all older loads and writes.
 // blocking_data gives the registered response separately for MMIO,
@@ -19,6 +19,7 @@ module stream_data (
     input logic n_rst,
     input logic advance,
     input riscv_pkg::word_t probe_address,
+    input memory_bus_pkg::byte_mask_t probe_lanes,
     output memory_bus_pkg::beat_t probe_data,
     input logic request,
     input logic ram,
@@ -41,7 +42,7 @@ module stream_data (
     import memory_map_pkg::*;
 
     // Every reader sees each broadcast at the same edge. A load can pass
-    // older stores to other beats. Retry held loads every edge.
+    // stores to disjoint bytes. Retry held loads every edge.
     localparam int ADDRESS_BITS = $clog2(soc_config_pkg::RAM_BYTES);
     typedef logic [ADDRESS_BITS-1:3] tag_t;
     typedef struct packed {
@@ -67,6 +68,8 @@ module stream_data (
     logic pop;
     logic broadcast;
     tag_t broadcast_tag;
+    byte_mask_t broadcast_lanes;
+    byte_mask_t requested;
     logic conflict;
     logic incoming_hit;
     logic write_hit;
@@ -129,6 +132,7 @@ module stream_data (
     // the queue on this edge, the departing head writes one edge
     // later, and a probe coincident with a write sees the old bytes.
     // Capture each match separately so queue motion cannot hide one.
+    assign requested = advance ? probe_lanes : lanes;
     assign probe_tag = advance ? probe_address[ADDRESS_BITS-1:3] : address[ADDRESS_BITS-1:3];
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
@@ -137,10 +141,12 @@ module stream_data (
             queued_hits <= '0;
         end
         else begin
-            incoming_hit <= accept_store && probe_tag == address[ADDRESS_BITS-1:3];
-            write_hit <= broadcast && probe_tag == broadcast_tag;
+            incoming_hit <= accept_store && probe_tag == address[ADDRESS_BITS-1:3] &&
+                |(requested & lanes);
+            write_hit <= broadcast && probe_tag == broadcast_tag && |(requested & broadcast_lanes);
             for (int i = 0; i < 4; i++) begin
-                queued_hits[i] <= occupied[i] && probe_tag == queue[i].address[ADDRESS_BITS-1:3];
+                queued_hits[i] <= occupied[i] && probe_tag == queue[i].address[ADDRESS_BITS-1:3] &&
+                    |(requested & queue[i].lanes);
             end
         end
     end
@@ -151,22 +157,34 @@ module stream_data (
     logic written;
     tag_t written_tag;
     tag_t read_tag;
+    byte_mask_t written_lanes;
+    byte_mask_t read_lanes;
     logic pending_write;
-    assign pending_write = |alias_hits || (broadcast && broadcast_tag == address[ADDRESS_BITS-1:3]) ||
-        (written && written_tag == address[ADDRESS_BITS-1:3]);
+    always_comb begin
+        pending_write = (broadcast && broadcast_tag == address[ADDRESS_BITS-1:3] && |(broadcast_lanes & lanes)) ||
+            (written && written_tag == address[ADDRESS_BITS-1:3] && |(written_lanes & lanes));
+        for (int i = 0; i < 4; i++) begin
+            pending_write |= alias_hits[i] && |(queue[i].lanes & lanes);
+        end
+    end
 
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
             written <= 1'b0;
             written_tag <= '0;
+            written_lanes <= '0;
+            read_lanes <= '0;
             read_tag <= '0;
         end
         else begin
             written <= broadcast;
             written_tag <= broadcast_tag;
+            written_lanes <= broadcast_lanes;
+            read_lanes <= requested;
             read_tag <= probe_tag;
             if (request && fast && !store) begin
                 assert (read_tag == address[ADDRESS_BITS-1:3]);
+                assert (read_lanes == lanes);
                 assert (conflict == pending_write);
             end
         end
@@ -258,6 +276,7 @@ module stream_data (
 
     always_ff @(posedge clk) begin
         broadcast_tag <= queue[HEAD].address[ADDRESS_BITS-1:3];
+        broadcast_lanes <= queue[HEAD].lanes;
         if (launch) begin
             writing <= store;
             locked <= atomic_access;

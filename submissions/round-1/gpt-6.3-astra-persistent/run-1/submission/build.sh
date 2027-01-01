@@ -17,7 +17,7 @@ cat > "$out/initial_clock.tcl" <<'TCL'
 # Place and route with an initial fractional CPU divider. The
 # generated CPU clock tracks CLKOUT0 through the output buffer.
 open_checkpoint [lindex $argv 0]
-set_property CLKOUT0_DIVIDE_F 10.375 [get_cells clock_manager]
+set_property CLKOUT0_DIVIDE_F 9.750 [get_cells clock_manager]
 write_checkpoint -force [lindex $argv 1]
 TCL
 vivado -mode batch -nojournal -source "$out/initial_clock.tcl" -tclargs "$checkpoint" "$out/initial_clock.dcp"

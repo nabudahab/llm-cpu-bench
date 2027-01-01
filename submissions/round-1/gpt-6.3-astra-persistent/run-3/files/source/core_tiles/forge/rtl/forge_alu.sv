@@ -2,9 +2,11 @@
 
 // Combinational integer lane for decode_t.simple. The caller substitutes
 // PC and immediate operands. With PRIMARY clear, the caller selects
-// operations from auxiliary_alu(). TAIL uses the subset in tail_alu()
-// and takes the shift count directly from the instruction. Bit counts
-// use a separate path through M.
+// operations from auxiliary_alu() and supplies an immediate shift count.
+// TAIL uses the subset in tail_alu(). Bit counts use a separate path through M.
+// The primary lane returns two mutually exclusive words. Capture both
+// and OR them in the next stage to keep the scaled adder and comparison
+// off the shifter's output path. Each other lane returns one word.
 module forge_alu #(
     parameter bit PRIMARY = 1'b1,
     parameter bit TAIL = 1'b0
@@ -13,7 +15,7 @@ module forge_alu #(
     input riscv_pkg::word_t a,
     input riscv_pkg::word_t b,
     input logic [4:0] shift_count,
-    output riscv_pkg::word_t value
+    output riscv_pkg::word_t [PRIMARY:0] value
 );
     import riscv_pkg::*;
     import core_uarch_pkg::*;
@@ -76,7 +78,7 @@ module forge_alu #(
 
     // Left by k is right by 32-k. Complementing the five count bits
     // gives 31-k, so take bits 32..1 of the shifted pair on that path.
-    assign left = op == OP_SLL || (!TAIL && op == OP_ROL);
+    assign left = op == OP_SLL || (PRIMARY && !TAIL && op == OP_ROL);
     assign distance = shift_count ^ {5{left}};
     assign shifted = 33'({a, a} >> distance);
 
@@ -88,7 +90,7 @@ module forge_alu #(
     end
     for (genvar i = 0; i < 32; i++) begin : wrap_mask
         assign sign_fill[i] = op == OP_SRA && a[31] && wrap_right[i];
-        assign left_mask[i] = (!TAIL && op == OP_ROL) || (op == OP_SLL && !wrap_right[31-i]);
+        assign left_mask[i] = (PRIMARY && !TAIL && op == OP_ROL) || (op == OP_SLL && !wrap_right[31-i]);
         assign shift_mask[i] = op == OP_ROR ||
             (op inside {OP_SRL, OP_SRA} && !wrap_right[i]) ||
             (op == OP_BEXT && i == 0);
@@ -159,7 +161,13 @@ module forge_alu #(
         ({32{op == OP_SUB}} & difference[31:0]) | logic_result | special;
 
     assign shift_result = (shifted[31:0] & shift_mask) | (shifted[32:1] & left_mask) | sign_fill;
-    assign value = ordinary | shift_result | (TAIL ? '0 : indexed) |
-        (TAIL ? '0 : (less ? on_less : on_greater_equal)) |
-        (PRIMARY && !TAIL ? conditional : '0);
+    word_t compared;
+    assign compared = TAIL ? '0 : (indexed | (less ? on_less : on_greater_equal));
+    if (PRIMARY) begin : split_result
+        assign value[0] = ordinary | shift_result;
+        assign value[1] = compared | (TAIL ? '0 : conditional);
+    end
+    else begin : single_result
+        assign value[0] = ordinary | shift_result | compared;
+    end
 endmodule

@@ -157,7 +157,21 @@ module swift_issue_tb;
         check(3, 3'b010);
         head[2].rs1 = 6;
         check(2, 3'b010);
+        // Lane two can mask lane one's late result. A second mask
+        // after a masked producer instead starts another group.
+        head[2].mask_source = 1;
+        check(3, 3'b110);
+        head[0].needs_late_alu = 1;
+        head[1].mask_source = 1;
+        check(2, 3'b011);
+        head[1].mask_source = 0;
         head[1].rs1 = 0;
+        head[2].rs1 = 3;
+        check(3, 3'b101);
+        head[2].rs1 = 6;
+        check(2, 3'b001);
+        head[0].needs_late_alu = 0;
+        head[2].mask_source = 0;
         head[2].rs2 = 3;
         check(3, 3'b100);
         head[2].needs_late_alu = 1;

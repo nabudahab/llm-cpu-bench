@@ -756,14 +756,16 @@ not snooped; each hart that executes modified code must run FENCE.I before fetch
 
 The [Forge configuration](configuration.md#run-four-forge-harts) gives each hart
 three consecutive instruction words and one data beat per clock. The even
-and odd instruction beats have independent addresses. Stores update every
+and odd instruction beats have independent addresses. Each data port
+reads the addressed eight-byte beat directly. Stores update every
 copy of a byte. Changing capacity changes the size of every copy.
 See [parallel RAM ports](interfaces.md#parallel-ram-ports) for timing.
 
 Each hart queues up to four ordinary RAM beats for writing. Adjacent stores
 to disjoint bytes in one beat can share a queue entry. A load can pass older
-stores to other beats. A load of the same eight-byte beat waits for the write
-and a fresh read. FENCE waits for queued writes to reach RAM. FENCE.I also discards
+stores to disjoint bytes, even in the same beat. When a load needs a queued
+byte, it waits for the write and a fresh read. FENCE waits for queued writes
+to reach RAM. FENCE.I also discards
 prefetched instructions and saved branch recovery windows. To share code,
 finish writes before signaling the
 other harts and execute FENCE.I on each receiving hart.

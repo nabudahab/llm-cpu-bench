@@ -29,4 +29,6 @@ Estimated geometric means are **7.510× single-threaded**, **4.964× multithread
 
 The full Prism SoC suite passed with no skips or coverage warnings. All 156 random cases (seeds 35000–35155) and 48 directed pressure tests matched Spike. Four-hart memory ordering tests reported zero forbidden outcomes. This variant uses the execution stage for all RAM loads. A clean bitstream rebuild is pending for this checkpoint.
 
+Xsim missed changes to signals read inside `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.

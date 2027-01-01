@@ -776,6 +776,7 @@ module forge_tb;
 
     // Each CSR holds the following pair together. Exercise both source
     // orders, tied operands and a consumer overwriting the producer.
+    // RORI feeds AND in the same group. ROR needs a separate group.
     task automatic check_logic;
         word_t registers[32];
         int paired;
@@ -801,7 +802,10 @@ module forge_tb;
         image[17] = 32'hb0002073; // csrr x0,mcycle
         image[18] = 32'h005303b3; // add x7,x6,x5
         image[19] = 32'hfff3c393; // xori x7,x7,-1
-        image[20] = 32'h00000073; // ecall
+        image[20] = 32'hb0002073; // csrr x0,mcycle
+        image[21] = 32'h6032d713; // rori x14,x5,3
+        image[22] = 32'h006776b3; // and x13,x14,x6
+        image[23] = 32'h00000073; // ecall
         expected_pc = RAM_BASE;
         paired = 0;
         repeat (3) @(negedge clk);
@@ -820,6 +824,7 @@ module forge_tb;
                         assert (item.cause == ENVIRONMENT_CALL && paired == 6);
                         assert (registers[8] == 784 && registers[9] == 33 && registers[10] == -1);
                         assert (registers[11] == -2 && registers[12] == -19 && registers[7] == -113);
+                        assert (registers[13] == 12);
                         n_rst = 0;
                         return;
                     end
@@ -885,11 +890,11 @@ module forge_tb;
     endtask
 
     // The first two dependent loads stay in the base pointer's
-    // row. The next two cross a row boundary in either direction.
+    // beat. The next two cross a beat boundary in either direction.
     // The final halfword traps before issuing a retry.
     task automatic check_pointers;
         word_t values[7];
-        int same_row;
+        int same_beat;
         int retries;
         int index;
 
@@ -904,7 +909,7 @@ module forge_tb;
         image[8] = 32'h00100073; // ebreak
         values = '{RAM_BASE, RAM_BASE + 148, RAM_BASE + 136, RAM_BASE + 148,
             RAM_BASE + 124, 32'h1234828b, RAM_BASE + 148};
-        same_row = 0;
+        same_beat = 0;
         retries = 0;
         index = 0;
         repeat (3) @(negedge clk);
@@ -914,8 +919,8 @@ module forge_tb;
             if (dut.m_valid && dut.retry_probe && !dut.advance) begin
                 retries++;
             end
-            if (dut.x_valid && dut.forwarded_base && dut.advance && !dut.redirect && !dut.row_changed) begin
-                same_row++;
+            if (dut.x_valid && dut.forwarded_base && dut.advance && !dut.redirect && !dut.beat_changed) begin
+                same_beat++;
             end
             for (int lane = 0; lane < 3; lane++) begin
                 retirement_t item;
@@ -923,7 +928,7 @@ module forge_tb;
                 if (item.valid) begin
                     assert (item.pc == RAM_BASE + 4 * index && item.order == 64'(index));
                     if (index == 7) begin
-                        assert (same_row >= 1 && retries >= 1);
+                        assert (same_beat >= 1 && retries >= 1);
                         assert (item.trap && item.cause == LOAD_MISALIGNED);
                         assert (!item.rd_write && !item.memory_completed);
                         n_rst = 0;
@@ -1573,7 +1578,7 @@ module forge_tb;
         shifted = op.op inside {OP_SH1ADD, OP_SH2ADD, OP_SH3ADD};
         bitwise_op = op.op inside {OP_XOR, OP_OR, OP_AND};
         if (!op.solo) begin
-            assert (flags.simple == (op.simple && auxiliary_alu(op.op)))
+            assert (flags.simple == (op.simple && auxiliary_alu(op.op, op.use_imm)))
             else begin
                 $fatal(1, "Auxiliary eligibility disagrees with decode for %h", bits);
             end

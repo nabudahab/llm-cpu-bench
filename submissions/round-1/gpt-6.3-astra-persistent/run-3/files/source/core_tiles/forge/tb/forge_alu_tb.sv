@@ -13,9 +13,12 @@ module forge_alu_tb;
     word_t a;
     word_t b;
     word_t value;
+    word_t [1:0] primary;
     word_t auxiliary;
     word_t tail_value;
-    forge_alu dut (.op, .a, .b, .shift_count(b[4:0]), .value);
+
+    assign value = primary[0] | primary[1];
+    forge_alu dut (.op, .a, .b, .shift_count(b[4:0]), .value(primary));
     forge_alu #(.PRIMARY(1'b0)) small_lane (.op, .a, .b, .shift_count(b[4:0]), .value(auxiliary));
     forge_alu #(.PRIMARY(1'b0), .TAIL(1'b1)) tail_lane (
         .op, .a, .b, .shift_count(b[4:0]), .value(tail_value)
@@ -24,11 +27,15 @@ module forge_alu_tb;
     task automatic check(input operation_t kind, input word_t expected);
         op = kind;
         #1;
+        assert (primary[0] == 0 || primary[1] == 0)
+        else begin
+            $fatal(1, "%s drives both result words, %h and %h", kind.name(), primary[0], primary[1]);
+        end
         assert (value === expected)
         else begin
             $fatal(1, "%s(%h,%h) expected %h, got %h", kind.name(), a, b, expected, value);
         end
-        if (auxiliary_alu(kind)) begin
+        if (auxiliary_alu(kind, 1'b1)) begin
             assert (auxiliary === expected)
             else begin
                 $fatal(1, "Auxiliary %s(%h,%h) expected %h, got %h", kind.name(), a, b, expected, auxiliary);

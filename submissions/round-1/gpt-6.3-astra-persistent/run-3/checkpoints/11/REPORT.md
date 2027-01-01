@@ -29,4 +29,6 @@ Estimated geometric means are **8.447× single-threaded**, **5.058× multithread
 
 Prism’s SoC suite passed with no skips or coverage warnings. All 448 random programs and 216 pressure tests matched Spike. Instruction traces agreed over 6,567,859 retirements in 320 runs with interrupts and traps. The FPU passed 66.5 million SoftFloat comparisons. The RAM sweep, PlatformIO device and interrupt checks, atomic contention and four-hart memory ordering tests passed. On a clean tree, `practice/check.py` passed all five stages and reproduced the bitstream.
 
+Xsim missed changes to signals read inside `select_slot` and `fp_operand` in `forge.sv` on related cores. This checkpoint uses the same calls, so its Xsim RTL results may differ from Verilator.
+
 The board and hidden workloads were unavailable. All reported Forge execution measurements are simulations.
