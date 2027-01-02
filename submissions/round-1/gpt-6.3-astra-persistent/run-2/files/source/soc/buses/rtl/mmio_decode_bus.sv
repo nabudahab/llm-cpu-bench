@@ -23,15 +23,14 @@ module mmio_decode_bus #(
 );
     logic response_valid;
     logic response_error;
-    logic [63:0] response_data;
+    logic [PORTS:0] response_source;
+    logic [63:0] captured_data[PORTS+1];
     logic selected_ready;
     logic selected_error;
-    logic [63:0] selected_data;
     logic [32:0] decode_address;
     logic [PORTS-1:0] selected;
     logic [PORTS-1:0] device_ready;
     logic [PORTS-1:0] device_error;
-    logic [63:0] device_read_data[PORTS];
 
     // An enabled upper half selects offset +4 even for a malformed mixed-half
     // mask. The selected device receives the original fields and checks them.
@@ -61,7 +60,9 @@ module mmio_decode_bus #(
         assign downstream[device].byte_enable = bus.byte_enable;
         assign device_ready[device] = downstream[device].ready;
         assign device_error[device] = downstream[device].error;
-        assign device_read_data[device] = downstream[device].read_data;
+        always_ff @(posedge bus.clk) begin
+            captured_data[device] <= downstream[device].read_data;
+        end
     end
 
     // Internal windows win over the optional external fallback.
@@ -77,40 +78,52 @@ module mmio_decode_bus #(
     always_comb begin
         selected_ready = 1'b1;
         selected_error = 1'b1;
-        selected_data = '0;
         if (|selected) begin
             for (int device = 0; device < PORTS; device++) begin
                 if (selected[device]) begin
                     selected_ready = device_ready[device];
                     selected_error = device_error[device];
-                    selected_data = device_read_data[device];
                 end
             end
         end
         else if (ENABLE_EXTERNAL) begin
             selected_ready = external_bus.ready;
             selected_error = external_bus.error;
-            selected_data = external_bus.read_data;
         end
     end
 
     assign bus.ready = response_valid;
     assign bus.error = response_error;
-    assign bus.read_data = response_data;
+
+    // Sample every port on the device edge. Selecting its registered
+    // value on the host side keeps the device read path separate from
+    // the return mux. Only a completion marks a sample for use.
+    always_ff @(posedge bus.clk) begin
+        captured_data[PORTS] <= external_bus.read_data;
+    end
+    always_comb begin
+        bus.read_data = '0;
+        for (int device = 0; device <= PORTS; device++) begin
+            if (response_source[device]) begin
+                bus.read_data |= captured_data[device];
+            end
+        end
+    end
 
     always_ff @(posedge bus.clk or negedge bus.n_rst) begin
         if (!bus.n_rst) begin
             response_valid <= 1'b0;
             response_error <= 1'b0;
-            response_data <= '0;
+            response_source <= '0;
         end
         else if (response_valid) begin
             response_valid <= 1'b0;
+            response_source <= '0;
         end
         else if (bus.valid && selected_ready) begin
             response_valid <= 1'b1;
             response_error <= selected_error;
-            response_data <= selected_data;
+            response_source <= {ENABLE_EXTERNAL && !(|selected), selected};
         end
     end
 endmodule

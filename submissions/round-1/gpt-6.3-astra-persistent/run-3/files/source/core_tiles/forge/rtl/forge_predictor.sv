@@ -85,7 +85,12 @@ module forge_predictor #(
     // A branch selects its own counter or the counter shared by matching
     // path hashes. Train both and move the selector on disagreements.
     history_t committed;
-    history_t after_commit;
+    history_t prior_commits;
+    history_t predicted_history;
+    logic restore_history;
+    logic update_valid;
+    logic update_taken;
+    site_t update_site;
     history_t speculative;
     hash_t train_hash;
     hash_t lookup_hash;
@@ -121,7 +126,11 @@ module forge_predictor #(
 
     word_t window_pc;
     assign window_pc = origin - {28'b0, position, 2'b0};
-    assign after_commit = train ? follow(committed, origin[9:2], taken) : committed;
+    // Include the latest resolution in each lookup. A redirect selects
+    // this same history for the next fetch. Both choices depend only
+    // on registered state, so the path bits need no enable from M.
+    assign committed = update_valid ? follow(prior_commits, update_site, update_taken) : prior_commits;
+    assign speculative = restore_history ? committed : predicted_history;
     assign lookup_hash = hash(speculative, pc);
     assign path_lookup = path_counts[lookup_hash];
     assign path_train = path_counts[train_hash];
@@ -129,28 +138,27 @@ module forge_predictor #(
 
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
-            committed <= '0;
-            speculative <= '0;
+            prior_commits <= '0;
+            predicted_history <= '0;
+            restore_history <= 1'b0;
         end
         else begin
-            committed <= after_commit;
-            if (redirect) begin
-                speculative <= after_commit;
+            prior_commits <= committed;
+            restore_history <= redirect;
+            if (fetch && hit) begin
+                predicted_history <= follow(speculative, lookup.site, predict);
             end
-            else if (fetch && hit) begin
-                speculative <= follow(speculative, lookup.site, predict);
+            else begin
+                predicted_history <= speculative;
             end
         end
     end
 
     // Keep the table write enables off the retirement path. The stack
     // sees the call immediately so short callees can use its return PC.
-    logic update_valid;
     word_t update_pc;
     word_t update_target;
-    logic update_taken;
     logic [1:0] update_slot;
-    site_t update_site;
     logic update_jump;
     logic update_call;
     logic update_return;

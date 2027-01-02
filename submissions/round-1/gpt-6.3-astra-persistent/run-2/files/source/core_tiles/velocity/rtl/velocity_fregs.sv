@@ -11,11 +11,15 @@
 // completions with the same destination belong to older instructions.
 // execute qualifies a legal instruction after IRQ arbitration. Hold it while
 // stall is high. retire commits fast operations and successful loads.
-// When pair_ready permits it, paired selects the independent arithmetic
-// instruction in companion behind a load in d. Supply its instruction
-// at the read edge. Qualify execute only at successful load completion.
-// A consumer that issues just after release reads the arithmetic result
-// on its write edge. Forward both write ports on a matching read.
+// With pair_ready, paired selects arithmetic in companion alongside
+// an independent load or before a RAM store of its result. Supply the
+// arithmetic instruction on the read edge. Use probe_store and probe_tag
+// on that edge for the store. On memory completion, assert execute
+// if the arithmetic commits and retire if the access succeeds.
+// Alternatively, extra_write commits an older load in companion with
+// its boxed value in extra_loaded, even if the younger access traps.
+// A consumer issuing just after release reads the arithmetic result
+// on its write edge. Forward every write port on a matching read.
 // A consumer using short_slot must check pending again in X. The
 // three-cycle path can reject operands after the issue decision.
 // Asynchronous low n_rst on clk invalidates outstanding arithmetic.
@@ -31,7 +35,11 @@ module velocity_fregs #(
     input core_uarch_pkg::decoded_t d,
     input logic paired,
     input core_uarch_pkg::decoded_t companion,
+    input logic extra_write,
+    input logic [63:0] extra_loaded,
     output logic pair_ready,
+    input logic probe_store,
+    input logic [4:0] probe_tag,
     input logic [31:0] operand,
     input logic [2:0] rm,
     input logic execute,
@@ -52,15 +60,25 @@ module velocity_fregs #(
     import velocity_float_pkg::*;
     typedef logic [4:0] index_t;
 
-    // Independent banks allow a short operation and an older arithmetic
-    // result to write on the same edge. latest selects the live copy.
+    // Two loads and an older arithmetic operation can all write on
+    // the same edge. extra_owner selects the older load's bank.
+    // For other registers latest selects between slow and fast.
     (* ram_style = "distributed" *) float_t fast[32];
     (* ram_style = "distributed" *) float_t slow[32];
+    (* ram_style = "distributed" *) float_t extra[32];
+    logic [31:0] extra_owner;
     logic [31:0] latest;
+    logic publish_extra;
+    index_t extra_index;
+    float_t extra_value;
     logic [31:0] live; // from arithmetic acceptance through writeback
     index_t rd;
     index_t math_rd;
     logic [31:0] math_insn;
+    logic short_capacity;
+    logic unreserved;
+    logic iterative_candidate;
+    logic short_candidate;
     float_t a;
     float_t b;
     float_t c;
@@ -88,6 +106,7 @@ module velocity_fregs #(
     index_t due_rd[2];
     logic [1:0] due;
     logic [2:0] use_fast;
+    logic [2:0] use_extra;
     logic [2:0] use_slow;
     float_t input_a;
     float_t input_b;
@@ -100,11 +119,17 @@ module velocity_fregs #(
         if (publish && index == write_index) begin
             return write_value;
         end
+        if (publish_extra && index == extra_index) begin
+            return extra_value;
+        end
+        if (extra_owner[index]) begin
+            return extra[index];
+        end
         return latest[index] ? slow[index] : fast[index];
     endfunction
 
-    // The immediate port takes the load, including its bypass to the
-    // following instruction. Only the arithmetic port can outlive H.
+    // Load bypasses follow their retirement edge. Only arithmetic
+    // results can remain outstanding after H.
     assign rd = d.insn[11:7];
     assign math_rd = math_insn[11:7];
     // The release arrives three edges ahead of the write. At the
@@ -129,6 +154,9 @@ module velocity_fregs #(
         if (use_fast[source]) begin
             return write_value;
         end
+        if (use_extra[source]) begin
+            return extra_value;
+        end
         return saved;
     endfunction
 
@@ -140,10 +168,13 @@ module velocity_fregs #(
         due_rd[1] <= due_rd[0];
         use_slow <= (!hold && due[1]) ? matches_source(due_rd[1]) : '0;
         use_fast <= (!hold && fast_write) ? matches_source(rd) : '0;
+        use_extra <= (!hold && extra_write) ? matches_source(companion.insn[11:7]) : '0;
         if (!hold) begin
-            // Resolve pairing before H so the reservation check starts
-            // directly from the operation bits on the next cycle.
+            // Classify the paired instruction on the read edge. Only
+            // the arithmetic slot reservation remains to be tested in H.
             math_insn <= read_insn;
+            short_candidate <= short_arithmetic(read_insn);
+            iterative_candidate <= iterative_arithmetic(read_insn);
             a <= read_reg(read_insn[19:15]);
             b <= read_reg(read_insn[24:20]);
             c <= read_reg(read_insn[31:27]);
@@ -151,7 +182,7 @@ module velocity_fregs #(
         else if (d.fp || paired) begin
             // A divide or memory stall can outlast the bypass cycle.
             a <= input_a;
-            if (d.store && slow_write && d.insn[24:20] == destination) begin
+            if (d.store && !paired && slow_write && d.insn[24:20] == destination) begin
                 b <= result;
             end
             else begin
@@ -161,7 +192,16 @@ module velocity_fregs #(
         end
     end
     assign store_value = input_b;
-    assign store_pending = d.fp && d.store && live[d.insn[24:20]] && !use_slow[1];
+    assign store_pending = d.fp && d.store && (paired || (live[d.insn[24:20]] && !use_slow[1]));
+
+    // The FIFO sees writeback one edge late. A result due on the
+    // store's insertion edge would match the incoming tag one cycle
+    // after insertion. Split that pair to avoid taking the older value.
+    // An iterative launch in H can reserve a future rounder slot.
+    // Otherwise an open schedule stays open across a paired memory
+    // stall because no younger instruction can launch during the wait.
+    assign pair_ready = unreserved && !iterative_candidate &&
+        !(probe_store && due[1] && due_rd[1] == probe_tag);
 
     // Register the result bus to the store queue. Queue entries start
     // listening on the edge after insertion, so back-to-back producers
@@ -179,10 +219,11 @@ module velocity_fregs #(
 
     assign request = execute && (d.arithmetic || paired) && !int_pending;
     assign accepted = request && ready;
+    assign short_slot = short_capacity && short_candidate;
     velocity_float #(.LOW_LATENCY(LOW_LATENCY)) arithmetic (
         .clk(clk), .n_rst(n_rst), .valid(request), .ready(ready),
-        .insn(math_insn), .pair_ready(pair_ready), .operand(operand), .rm(rm), .a(input_a), .b(input_b), .c(input_c),
-        .short_slot(short_slot), .launch_release(launch_release),
+        .insn(math_insn), .unreserved(unreserved), .operand(operand), .rm(rm), .a(input_a), .b(input_b), .c(input_c),
+        .short_slot(short_capacity), .launch_release(launch_release),
         .release_fp(release_fp), .release_rd(release_rd), .release_mask(releasing),
         .complete(complete), .destination(destination), .to_int(to_int),
         .result(result), .flags(flags)
@@ -208,6 +249,11 @@ module velocity_fregs #(
     always_ff @(posedge clk) begin
         write_index <= rd;
         write_value <= immediate;
+        extra_index <= companion.insn[11:7];
+        extra_value <= extra_loaded;
+        if (publish_extra) begin
+            extra[extra_index] <= extra_value;
+        end
         if (publish) begin
             fast[write_index] <= write_value;
         end
@@ -223,9 +269,12 @@ module velocity_fregs #(
             live <= '0;
             latest <= '0;
             publish <= 1'b0;
+            publish_extra <= 1'b0;
+            extra_owner <= '0;
         end
         else begin
             publish <= fast_write;
+            publish_extra <= extra_write;
             if (complete && to_int) begin
                 int_pending <= 1'b0;
             end
@@ -234,6 +283,7 @@ module velocity_fregs #(
             end
             if (slow_write) begin
                 latest[destination] <= 1'b1;
+                extra_owner[destination] <= 1'b0;
                 live[destination] <= 1'b0;
             end
             if (accepted && d.fp_integer) begin
@@ -247,6 +297,10 @@ module velocity_fregs #(
             end
             if (publish) begin
                 latest[write_index] <= 1'b0;
+                extra_owner[write_index] <= 1'b0;
+            end
+            if (publish_extra) begin
+                extra_owner[extra_index] <= 1'b1;
             end
         end
     end
@@ -265,17 +319,34 @@ module velocity_fregs #(
             if (slow_write) begin
                 assert (live[destination]);
             end
+            if (extra_write) begin
+                assert (companion.fp && companion.memory && !companion.store && !paired);
+                assert (!fast_write || rd != companion.insn[11:7]);
+                assert (!live[companion.insn[11:7]] || (slow_write && destination == companion.insn[11:7]));
+            end
             if (execute) begin
                 assert (math_insn == (paired ? companion.insn : d.insn));
+                assert (short_candidate == short_arithmetic(math_insn));
+                assert (iterative_candidate == iterative_arithmetic(math_insn));
             end
-            if (execute && !store_pending) begin
-                if (paired) begin
-                    assert (accepted && retire && d.memory && !d.store);
-                    assert (companion.arithmetic && !companion.fp_integer);
+            if (execute && paired) begin
+                assert (accepted && d.memory);
+                assert (retire || !d.store);
+                assert (companion.arithmetic && !companion.fp_integer);
+                if (d.store) begin
+                    assert (store_pending && d.insn[24:20] == math_rd);
+                    assert (!slow_write || destination != math_rd);
+                end
+                else begin
                     assert (!(|(core_uarch_pkg::fp_access(d) & core_uarch_pkg::fp_access(companion))));
                 end
+            end
+            if (execute && (!store_pending || paired)) begin
                 if (|use_slow) begin
                     assert (slow_write && use_slow == matches_current(destination));
+                end
+                if (|use_extra) begin
+                    assert (publish_extra && use_extra == matches_current(extra_index));
                 end
                 if (|use_fast) begin
                     assert (publish && use_fast == matches_current(write_index));

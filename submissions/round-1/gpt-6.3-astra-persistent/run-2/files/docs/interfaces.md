@@ -151,14 +151,14 @@ to clear their validity state before expecting responses.
   clear `defer_write` and supply the value directly on the following cycle.
   Device writes wait for the value. Check `error`
   before using the response. [The data cache](../source/caches/velocity/replica/rtl/velocity_dcache.sv)
-  returns the containing word for a byte or halfword. Use the speculative
-  port when `early_ready` is high on that read's request edge. An incoming
-  update can take this port while a load uses the main port. With
+  returns the containing word for a byte or halfword. An incoming
+  update can take the speculative port while a load uses the main port. With
   `DEDICATED`, X can request a separate lookup on `x_address` two
   edges before `valid`. Sample `x_data` on the next edge when
   `x_ready` was high at the request. Otherwise X shares the early
   address and data port. Capture `early_data` on the edge following
-  its request. If `early_verified` is high one edge later,
+  its request if `early_sampled` is high at capture. If `early_verified`
+  is high one edge later,
   that data can complete an aligned RAM load as of the capture edge.
   Check the address and interlock older stores to that row through the
   preceding request. Assert `check_early` on the first `valid`

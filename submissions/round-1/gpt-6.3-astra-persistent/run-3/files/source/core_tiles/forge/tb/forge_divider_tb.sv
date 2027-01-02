@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 `include "riscv_pkg.vh"
 
-// Exercise radix eight (trial 0) and radix four (trial 1). Prepare a divide
+// Exercise radix sixteen (trial 0) and radix four (trial 1). Prepare a divide
 // on the preceding response and compare all four RV32M operations with
 // integer arithmetic. Check reuse after a canceled request,
 // division by zero and signed overflow. Reset abandons a partial quotient.
@@ -88,7 +88,7 @@ module forge_divider_tb;
                 $fatal(1, "missed bypass kind=%0d %h/%h", operation, a, b);
             end
         end
-        for (int step = 0; !done && step < (compact ? 17 : 12); step++) begin
+        for (int step = 0; !done && step < (compact ? 17 : 9); step++) begin
             @(negedge clk);
         end
         assert (done && result === answer)
@@ -139,6 +139,16 @@ module forge_divider_tb;
         check(3, '1, 32'h80000000, 1);
         check(0, 7, 21, 1);
         check(0, 21, 11, 1);
+
+        // Cover both signs of A - 3D, including a triple above 2^32.
+        check(1, '1, 32'h7fffffff, 1);
+        check(3, '1, 32'h7fffffff, 1);
+        check(0, 62, 21, 1);
+        check(2, 62, 21, 1);
+        check(0, 63, 21, 1);
+        check(2, 63, 21, 1);
+        check(1, '1, 32'h40000000, 1);
+        check(3, '1, 32'h40000000, 1);
         check(1, '1, 3, 1);
 
         for (int pair = 0; pair < 8192; pair++) begin

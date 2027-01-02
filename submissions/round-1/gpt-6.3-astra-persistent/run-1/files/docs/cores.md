@@ -505,10 +505,8 @@ when they have the same base register and their displacements differ
 only in bit 2. Issue uses the last written base alignment as a hint.
 The memory stage checks the effective address. If the words fall in
 different beats or target a device, only the first access proceeds.
-The second restarts at its own PC. A prediction on that access or a
-younger word cannot train the predictor on the replay edge. Both stores
-in a combined beat become visible together, including to the reservation
-checks on other harts.
+The second restarts at its own PC. Both stores in a combined beat become
+visible together, including to the reservation checks on other harts.
 
 The first lane has a pipelined integer multiplier. Its low word forwards in the same stage as a load.
 The high word uses an extra stage for the carry. Bit counts, minimum,

@@ -1,7 +1,7 @@
 `include "riscv_pkg.vh"
 
-// RV32M divider. COMPACT uses two bits per step and a fixed alignment.
-// The full divider skips leading zero digits in radix eight.
+// RV32M divider. Each operation skips leading zero nibbles.
+// STEP consumes four bits per clk edge or two with COMPACT.
 // Prepare captures both operands at the rising clk edge. In the next
 // cycle assert request and hold it through done, or discard the operation.
 // Sample done and result only with request. Prepare can coincide
@@ -27,10 +27,10 @@ module forge_divider #(
     // magnitudes so a following operation can use either of them.
     typedef enum logic [1:0] {IDLE, STEP, FINISH} state_t;
     state_t state;
-    localparam int BITS = COMPACT ? 2 : 3;
+    localparam int BITS = COMPACT ? 2 : 4;
     localparam int RADIX = 1 << BITS;
-    localparam int DIGITS = (32 + BITS - 1) / BITS;
-    localparam int WIDTH = BITS * DIGITS;
+    localparam int NIBBLES = 32 / 4;
+    localparam int PARTIAL_BITS = 32 + BITS;
     word_t prior_a;
     word_t prior_b;
     logic prior_unsigned;
@@ -48,14 +48,16 @@ module forge_divider #(
     logic unit_magnitude;
     logic negative_unit;
     logic small_unsigned;
-    logic quotient_one;
+    logic at_least_one;
+    logic at_least_two;
+    word_t minus_three;
     logic reuse;
     logic is_unit;
-    logic below_two;
+    logic below_four;
     word_t numerator;
     word_t denominator;
     word_t residual;
-    logic [WIDTH-1:0] quotient;
+    word_t quotient;
     logic [3:0] remaining; // digits after the current one
     word_t magnitude;
 
@@ -64,7 +66,7 @@ module forge_divider #(
     // For nonnegative inputs the comparisons can use the X operands
     // directly. Recognize both signed unit divisors before alignment.
     assign is_unit = divisor == 1 || (!kind[0] && divisor == '1);
-    assign below_two = !negative_a && !negative_b && (dividend >> 1) < divisor;
+    assign below_four = !negative_a && !negative_b && (dividend >> 2) < divisor;
     assign reuse = prior_valid && kind[0] == prior_unsigned &&
         dividend == prior_a && divisor == prior_b;
     always_ff @(posedge clk) begin
@@ -76,12 +78,13 @@ module forge_divider #(
             numerator <= negative_a ? -dividend : dividend;
             denominator <= negative_b ? -divisor : divisor;
             negate <= kind[1] ? negative_a : negative_a ^ negative_b;
-            quick <= divisor == '0 || is_unit || below_two || reuse;
+            quick <= divisor == '0 || is_unit || below_four || reuse;
             zero <= divisor == '0;
             unit_magnitude <= is_unit;
             negative_unit <= negative_b;
-            small_unsigned <= below_two;
-            quotient_one <= dividend >= divisor;
+            small_unsigned <= below_four;
+            at_least_one <= dividend >= divisor;
+            at_least_two <= (dividend >> 1) >= divisor;
         end
     end
 
@@ -90,6 +93,11 @@ module forge_divider #(
     // Announce a bypass from the captured operands independently of
     // request. A trap can discard it without delaying M's stall decision.
     assign done = state == FINISH || (prepared && quick);
+
+    // For 2D <= A < 4D the divisor is at most 2^31 - 1. The
+    // difference A - 3D lies in [-D,D), so its sign fits in bit 31
+    // even when 3D alone exceeds a word.
+    assign minus_three = raw_a - raw_b - (raw_b << 1);
     always_comb begin
         if (zero) begin
             result = remainder_op ? raw_a : '1;
@@ -98,7 +106,15 @@ module forge_divider #(
             result = remainder_op ? '0 : (negative_unit ? -raw_a : raw_a);
         end
         else if (small_unsigned) begin
-            result = remainder_op ? (quotient_one ? raw_a - raw_b : raw_a) : {31'b0, quotient_one};
+            if (!at_least_two) begin
+                result = remainder_op ? (at_least_one ? raw_a - raw_b : raw_a) : {31'b0, at_least_one};
+            end
+            else if (minus_three[31]) begin
+                result = remainder_op ? raw_a - (raw_b << 1) : 32'd2;
+            end
+            else begin
+                result = remainder_op ? minus_three : 32'd3;
+            end
         end
         else begin
             result = negate ? -magnitude : magnitude;
@@ -107,64 +123,50 @@ module forge_divider #(
 
     logic small_result;
     word_t prefix;
-    logic [WIDTH-1:0] tail;
+    word_t tail;
     logic [3:0] count;
+    logic [NIBBLES:0] fits;
 
-    if (COMPACT) begin : fixed_alignment
-        // Feed all digits through STEP to save the prefix shifter.
-        assign small_result = 1'b0;
-        assign prefix = '0;
-        assign tail = numerator;
-        assign count = 4'(DIGITS-1);
+    // Keep the largest prefix below D. All skipped quotient nibbles
+    // are zero. Each remaining nibble takes one or two steps.
+    assign small_result = (numerator >> 1) < denominator;
+    assign fits[0] = 1'b0;
+    for (genvar i = 1; i <= NIBBLES; i++) begin : initial_fit
+        assign fits[i] = (numerator >> (4*i)) < denominator;
     end
-    else begin : align
-        // Choose the shortest tail leaving a residual below D. The omitted
-        // digits are zero. A magnitude of zero or one can skip STEP.
-        logic [DIGITS:0] fits;
-        assign small_result = (numerator >> 1) < denominator;
-        assign fits[0] = 1'b0;
-        for (genvar i = 1; i <= DIGITS; i++) begin : initial_fit
-            assign fits[i] = (numerator >> (BITS*i)) < denominator;
-        end
 
-        always_comb begin
-            prefix = '0;
-            tail = '0;
-            count = '0;
-            for (int i = 1; i <= DIGITS; i++) begin
-                if (fits[i] && !fits[i-1]) begin
-                    prefix |= numerator >> (BITS*i);
-                    tail |= WIDTH'(numerator) << (WIDTH-BITS*i);
-                    count |= 4'(i-1);
-                end
+    always_comb begin
+        prefix = '0;
+        tail = '0;
+        count = '0;
+        for (int i = 1; i <= NIBBLES; i++) begin
+            if (fits[i] && !fits[i-1]) begin
+                prefix |= numerator >> (4*i);
+                tail |= numerator << (32-4*i);
+                count |= 4'((4*i)/BITS-1);
             end
         end
     end
 
-    // The partial dividend stays below RADIX times the divisor.
-    // At the largest radix that product fits 35 bits. Bit 35 indicates
-    // borrow. Adjacent borrows select exactly one digit and residual.
-    logic [34:0] triple;
-    logic [34:0] five;
-    logic [34:0] seven;
-    logic [35:0] partial;
-    logic [35:0] difference[8];
+    // The partial dividend and every multiple fit PARTIAL_BITS
+    // since the old residual is below D. The extra subtraction bit
+    // indicates borrow. Adjacent borrows select one digit and residual.
+    logic [PARTIAL_BITS-1:0] multiple[1:RADIX-1];
+    logic [PARTIAL_BITS-1:0] partial;
+    logic [PARTIAL_BITS:0] difference[RADIX];
     logic [RADIX:0] borrow;
     word_t next_residual;
     logic [BITS-1:0] digit;
-    assign partial = 36'({residual, quotient[WIDTH-1 -: BITS]});
-    assign difference[0] = partial;
-    assign difference[1] = partial - {4'b0, denominator};
-    assign difference[2] = partial - {3'b0, denominator, 1'b0};
-    assign difference[3] = partial - {1'b0, triple};
-    assign difference[4] = partial - {2'b0, denominator, 2'b0};
-    assign difference[5] = partial - {1'b0, five};
-    assign difference[6] = partial - {triple, 1'b0};
-    assign difference[7] = partial - {1'b0, seven};
+
+    assign partial = {residual, quotient[31 -: BITS]};
+    assign difference[0] = {1'b0, partial};
+    assign borrow[0] = 1'b0;
     assign borrow[RADIX] = 1'b1;
-    for (genvar i = 0; i < RADIX; i++) begin : subtractions
-        assign borrow[i] = difference[i][35];
+    for (genvar i = 1; i < RADIX; i++) begin : subtractions
+        assign difference[i] = {1'b0, partial} - {1'b0, multiple[i]};
+        assign borrow[i] = difference[i][PARTIAL_BITS];
     end
+
     always_comb begin
         digit = '0;
         next_residual = '0;
@@ -212,12 +214,14 @@ module forge_divider #(
             prior_a <= raw_a;
             prior_b <= raw_b;
             prior_unsigned <= unsigned_op;
-            triple <= {3'b0, denominator} + {2'b0, denominator, 1'b0};
-            five <= {3'b0, denominator} + {1'b0, denominator, 2'b0};
-            seven <= {denominator, 3'b0} - {3'b0, denominator};
+            // Form all thresholds during alignment to leave just one
+            // subtraction and the residual selector on the feedback path.
+            for (int i = 1; i < RADIX; i++) begin
+                multiple[i] <= PARTIAL_BITS'(i) * PARTIAL_BITS'(denominator);
+            end
             remaining <= count;
             if (small_result) begin
-                quotient <= WIDTH'(numerator >= denominator);
+                quotient <= 32'(numerator >= denominator);
                 residual <= numerator < denominator ? numerator : numerator - denominator;
             end
             else begin
@@ -226,7 +230,7 @@ module forge_divider #(
             end
         end
         else if (state == STEP) begin
-            quotient <= {quotient[WIDTH-BITS-1:0], digit};
+            quotient <= {quotient[31-BITS:0], digit};
             residual <= next_residual;
             remaining <= remaining - 1'b1;
         end

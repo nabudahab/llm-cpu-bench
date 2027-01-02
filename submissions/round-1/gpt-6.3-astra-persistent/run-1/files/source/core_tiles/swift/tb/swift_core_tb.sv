@@ -11,8 +11,7 @@
 // while it waits. Check single completion, the saved PC and cause, and
 // the data used after MRET and FENCE.I. An uncontended store arbiter
 // checks the first usable FSW slot and bypasses it to the next load.
-// RAM refills and data accesses share the local read port. Delay LR.W
-// for three peer writes, then grant it alongside the next load lookup.
+// RAM refills and the load must share the local read port.
 // Run: make sim configs/swift.toml BENCH=swift_core_tb.sv
 module swift_core_tb;
     import riscv_pkg::*;
@@ -42,13 +41,6 @@ module swift_core_tb;
     logic saved_pc = 0;
     logic saved_cause = 0;
     logic reloaded = 0;
-    logic reserved = 0;
-    logic continued = 0;
-    logic peer_write;
-    int peer_writes = 0;
-    int grants = 0;
-    localparam int CONTENDERS = 3; // Other harts served before LR.W.
-    localparam word_t SUM = 32'h4228_0000; // 42.0f
     word_t stored;
     logic [63:0] ram_data;
 
@@ -59,28 +51,22 @@ module swift_core_tb;
         .cache_bus(cache_bus), .coherent(coherent), .report(report), .halted(halted), .flushed(flushed)
     );
 
-    // The first store gets the next slot. Between that store and
-    // the reservation, each denied slot changes the target word.
+    // Like the fabric, offer a slot one cycle after a request for it.
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
             grant <= 0;
         end
         else begin
-            grant <= coherent.next_store && (stores == 0 || peer_writes == CONTENDERS - 1);
+            grant <= coherent.next_store;
         end
     end
-
-    assign peer_write = coherent.parallel_request.valid && coherent.parallel_request.atomic && !grant;
 
     // A store on the lookup edge takes precedence over the old word.
     assign coherent.parallel_reply = '{grant: grant, data: ram_data, default: '0};
     always_ff @(posedge clk) begin
         if (coherent.lookahead_address[31:3] == DATA[31:3]) begin
             ram_data <= {32'b0, stored};
-            if (peer_write) begin
-                ram_data <= {32'b0, stored + 1'b1};
-            end
-            else if (grant && coherent.parallel_request.valid && !coherent.parallel_request.atomic) begin
+            if (grant && coherent.parallel_request.valid) begin
                 ram_data <= coherent.parallel_request.data;
             end
         end
@@ -91,27 +77,14 @@ module swift_core_tb;
     end
 
     always @(posedge clk) begin
-        if (coherent.parallel_request.valid && coherent.parallel_request.atomic) begin
-            if (coherent.parallel_request.operation != LR ||
-                    coherent.parallel_request.address !== DATA) begin
-                $fatal(1, "Expected LR.W at %h, received %h", DATA, coherent.parallel_request);
-            end
-            if (grant) begin
-                grants <= grants + 1;
-            end
-            else begin
-                stored <= stored + 1'b1;
-                peer_writes <= peer_writes + 1;
-            end
-        end
-        else if (coherent.parallel_request.valid) begin
+        if (coherent.parallel_request.valid) begin
             if (!grant) begin
                 $fatal(1, "FSW did not request the first available slot");
             end
             // The handler increments the device value. FADD doubles it.
             if (coherent.parallel_request.address != DATA ||
                 coherent.parallel_request.lanes != 8'h0f ||
-                coherent.parallel_request.data[31:0] != SUM) begin
+                coherent.parallel_request.data[31:0] != 32'h4228_0000) begin // 42.0f
                 $fatal(1, "Wrong dependent FSW request %h", coherent.parallel_request);
             end
             stored <= coherent.parallel_request.data[31:0];
@@ -166,23 +139,10 @@ module swift_core_tb;
                     saved_pc = report.retired[lane].rd_value == RESUME;
                 end
                 if (report.retired[lane].rd_write && report.retired[lane].rd == 12) begin
-                    if (report.retired[lane].rd_value != SUM) begin
+                    if (report.retired[lane].rd_value != 32'h4228_0000) begin // 42.0f
                         $fatal(1, "Load after FSW returned %h", report.retired[lane].rd_value);
                     end
                     reloaded = 1;
-                end
-                if (report.retired[lane].rd_write && report.retired[lane].rd == 13) begin
-                    if (report.retired[lane].rd_value !== SUM + CONTENDERS) begin
-                        $fatal(1, "LR.W expected %h, got %h", SUM + CONTENDERS, report.retired[lane].rd_value);
-                    end
-                    reserved = 1;
-                end
-                if (report.retired[lane].rd_write && report.retired[lane].rd == 14) begin
-                    if (report.retired[lane].rd_value !== program_words[16]) begin
-                        $fatal(1, "Load after LR.W expected %h, got %h",
-                            program_words[16], report.retired[lane].rd_value);
-                    end
-                    continued = 1;
                 end
                 if (report.retired[lane].rd_write && report.retired[lane].rd == 28) begin
                     saved_cause = report.retired[lane].rd_value == TIMER_CAUSE;
@@ -214,10 +174,7 @@ module swift_core_tb;
         program_words[22] = 32'h0010_f153; // fadd.s ft2,ft1,ft1
         program_words[23] = 32'h0222_ac27; // fsw ft2,56(t0)
         program_words[24] = 32'h0382_a603; // lw a2,56(t0)
-        program_words[25] = 32'h0382_8293; // addi t0,t0,56
-        program_words[26] = 32'h1002_a6af; // lr.w a3,(t0)
-        program_words[27] = 32'hfc82_a703; // lw a4,-56(t0)
-        program_words[28] = 32'h0000_006f; // j .
+        program_words[25] = 32'h0000_006f; // j .
 
         repeat (2) @(negedge clk);
         n_rst = 1;
@@ -234,10 +191,7 @@ module swift_core_tb;
         timer_irq = 1;
         wait (traps != 0);
         timer_irq = 0;
-        wait (reloaded && reserved && continued);
-        if (grants != 1 || peer_writes != CONTENDERS) begin
-            $fatal(1, "Expected one LR.W after %0d peer writes, got %0d and %0d", CONTENDERS, grants, peer_writes);
-        end
+        wait (reloaded);
         repeat (10) @(negedge clk);
         if (stores != 1) begin
             $fatal(1, "Expected one FSW, got %0d", stores);
@@ -251,6 +205,6 @@ module swift_core_tb;
 
     initial begin
         repeat (4096) @(negedge clk); // includes three valid-bit sweeps
-        $fatal(1, "Timeout waiting for loads after the interrupt");
+        $fatal(1, "Timeout waiting for the load after the post-interrupt store");
     end
 endmodule

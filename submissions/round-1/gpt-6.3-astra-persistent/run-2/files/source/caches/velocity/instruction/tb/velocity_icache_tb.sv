@@ -5,6 +5,7 @@
 // One Velocity instruction cache with a scripted blocking fabric. Stall the
 // request and the consumer independently. Check both banks and the PC after
 // replacement, redirects, refill faults and invalidation during a refill.
+// Fill every addressable bit in a validity word and revisit the pairs.
 // Invert the fabric beat to check that both banks store the caller's
 // payload while branch classification still uses the original words.
 // Run: make sim source/caches/velocity/instruction/component.toml
@@ -125,6 +126,45 @@ module velocity_icache_tb;
         fetch(RAM_BASE + 8);
         refill(RAM_BASE + 8, PAIR_B, 0, 0, 0);
         consume(RAM_BASE + 8, PAIR_B, 0);
+        fetch(RAM_BASE);
+        assert (extra_valid && ~extra == PAIR_B);
+        consume(RAM_BASE, PAIR_A, 0);
+        // An odd pair can reach the next even row, including
+        // when the fetch starts at the second word.
+        fetch(RAM_BASE + 16);
+        refill(RAM_BASE + 16, PAIR_A, 0, 0, 0);
+        consume(RAM_BASE + 16, PAIR_A, 0);
+        fetch(RAM_BASE + 12);
+        assert (extra_valid && ~extra == PAIR_A);
+        consume(RAM_BASE + 12, PAIR_B, 0);
+        // The last pair in a 128-byte region must not wrap to its first.
+        fetch(RAM_BASE + 120);
+        refill(RAM_BASE + 120, PAIR_A, 0, 0, 0);
+        consume(RAM_BASE + 120, PAIR_A, 0);
+        fetch(RAM_BASE + 124);
+        assert (!extra_valid);
+        consume(RAM_BASE + 124, PAIR_A, 0);
+        // A refill uses the bitmap captured at its probe. The other
+        // bits in the same word must survive an intervening discard.
+        // Eight bytes form a pair. The low index bits select a word.
+        for (int bank = 0; bank < 2; bank++) begin
+            for (int slot = 1; slot < dut.GROUP; slot++) begin
+                logic [31:0] offset;
+                offset = (slot << (3 + dut.COLD_BITS)) + 8 * bank;
+                if (offset < soc_config_pkg::RAM_BYTES) begin
+                    fetch(RAM_BASE + offset);
+                    refill(RAM_BASE + offset, slot[0] ? PAIR_A : PAIR_B, 0, 1, 0);
+                end
+            end
+            for (int slot = 1; slot < dut.GROUP; slot++) begin
+                logic [31:0] offset;
+                offset = (slot << (3 + dut.COLD_BITS)) + 8 * bank;
+                if (offset < soc_config_pkg::RAM_BYTES) begin
+                    fetch(RAM_BASE + offset);
+                    consume(RAM_BASE + offset, slot[0] ? PAIR_A : PAIR_B, 0);
+                end
+            end
+        end
         fetch(RAM_BASE);
         assert (extra_valid && ~extra == PAIR_B);
         consume(RAM_BASE, PAIR_A, 0);

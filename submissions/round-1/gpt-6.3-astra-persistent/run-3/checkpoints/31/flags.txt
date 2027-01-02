@@ -1,0 +1,1 @@
+-O3 -funroll-loops -mstrict-align -fno-tree-loop-distribute-patterns -mbranch-cost=1 -fno-split-wide-types -fno-ipa-cp-clone -finline-limit=448 -fno-tree-forwprop

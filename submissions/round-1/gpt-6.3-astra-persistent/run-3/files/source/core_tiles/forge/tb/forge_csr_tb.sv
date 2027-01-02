@@ -1,10 +1,12 @@
 `timescale 1ns/1ps
 `include "riscv_pkg.vh"
 `include "trap_causes_pkg.vh"
+`include "core_uarch_pkg.vh"
 
 // Drive CSR transactions, commit counts and interrupt levels directly.
 // Check split counter rollover, interrupt priority, locally enabled wake,
-// trap and MRET status changes, FP gating and sticky flags.
+// trap and MRET status changes, FP gating, sticky flags and read legality
+// across the 12-bit CSR address space.
 // Run: make sim configs/forge.toml BENCH=forge_csr_tb
 module forge_csr_tb;
     import riscv_pkg::*;
@@ -36,6 +38,8 @@ module forge_csr_tb;
     logic irq;
     word_t irq_cause;
     logic masked;
+    core_uarch_pkg::csr_read_t reads;
+    assign reads = core_uarch_pkg::decode_csr(instruction[31:20]);
     forge_csr #(.HART_ID(3)) dut (.*);
     always #5 clk = !clk;
 
@@ -138,9 +142,37 @@ module forge_csr_tb;
         @(negedge clk);
         accrued = 0;
         check_csr(FCSR, 32'h51);
+        check_csr(12'h001, 1 | 16); // fflags NX and NV
+        check_csr(12'h002, 2); // frm RDN
         assert (fp_enabled && frm == 2);
         write_csr(FCSR, 0);
         check_csr(FCSR, 0);
+        // With FS enabled every implemented address can be read.
+        // A write to a read-only alias still traps, even with rs1 zero.
+        for (int i = 0; i < 4096; i++) begin
+            csridx_t idx;
+            logic implemented;
+            idx = csridx_t'(i);
+            implemented = idx inside {
+                12'h001, 12'h002, 12'h003, // fflags, frm, fcsr
+                CSR_MSTATUS, CSR_MISA, CSR_MIE, CSR_MTVEC, CSR_MSTATUSH,
+                CSR_MSCRATCH, CSR_MEPC, CSR_MCAUSE, CSR_MTVAL, CSR_MIP,
+                CSR_MCYCLE, CSR_MCYCLEH, CSR_MINSTRET, CSR_MINSTRETH,
+                CSR_MHARTID, CSR_MWBERR,
+                12'h306, 12'h30a, 12'h31a, 12'h320, // counter and environment controls
+                12'hc00, 12'hc80, 12'hc02, 12'hc82, // cycle and instret aliases
+                12'hf11, 12'hf12, 12'hf13, 12'hf15 // machine IDs and mconfigptr
+            };
+            instruction = {idx, 5'd0, 3'd2, 5'd1, SYSTEM}; // csrrs x1,idx,zero
+            #1;
+            assert (illegal == !implemented && $onehot0(reads))
+            else begin
+                $fatal(1, "CSR %h implemented=%b illegal=%b reads=%h", idx, implemented, illegal, reads);
+            end
+            instruction = {idx, 5'd0, 3'd1, 5'd1, SYSTEM}; // csrrw x1,idx,zero
+            #1;
+            assert (illegal == (!implemented || &idx[11:10]));
+        end
         $display("PASS forge_csr");
         $finish;
     end

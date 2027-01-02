@@ -195,10 +195,8 @@ every earlier store, even if that store updates only one byte. All loads
 on an edge precede the store on that edge. The fabric broadcasts each
 accepted store to every replica. Swift uses idle read slots to fill its
 instruction cache from RAM. ROM reads and device accesses use the separate
-blocking port. With `DIRECT_RAM_ONLY` set, the system bus rejects a
-blocking RAM command from the fabric. The test port
-can still issue blocking RAM commands. A blocking data request joins
-arbitration on the cycle after assertion. Hold both channels through their own
+blocking port. A blocking data request joins arbitration on the cycle
+after assertion. Hold both channels through their own
 [completion edges](../source/contracts/interfaces/cache_fabric_if.vh).
 
 At the core port, `ready` can accept an ordinary RAM store into a buffer.
@@ -217,9 +215,8 @@ Device requests and atomics wait for the buffer to drain. Wait for
 Assert `next_store` to request a slot for a store or atomic instruction on
 the next cycle. Keep the hint asserted until service. Hold the request
 stable from `valid` through the edge with `valid && grant`. A grant alone
-has no effect. While an atomic request waits for a grant, the tile
-keeps `lookahead_address` on that request's eight-byte beat. On the grant
-edge it can start another read. LR.W reserves one aligned word. A peer's store to any byte of the
+has no effect. A waiting atomic operation repeats its read at the held
+address. LR.W reserves one aligned word. A peer's store to any byte of the
 word breaks that reservation. Every SC.W consumes its hart's reservation.
 AMOSWAP.W exchanges the word on one edge. Other AMOs sample the word and
 keep the store port until replacement on the next edge. Concurrent loads

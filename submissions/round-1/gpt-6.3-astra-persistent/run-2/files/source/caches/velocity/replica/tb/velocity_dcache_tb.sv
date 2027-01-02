@@ -54,7 +54,7 @@ module velocity_dcache_trial #(
     logic amo;
     logic [63:0] read_value;
     logic ready;
-    logic early_ready;
+    logic early_sampled;
     logic early_verified;
     logic check_early = 0;
     logic recent_hit;
@@ -79,12 +79,12 @@ module velocity_dcache_trial #(
     logic [7:0] peer_mask = 0;
     logic [63:0] peer_value;
     logic [63:0] replacement;
-    update_t accepted;
-    update_t pipeline[2];
+    coherent_update_t accepted;
+    coherent_update_t pipeline[2];
 
     velocity_dcache #(.DEDICATED(DEDICATED)) dut (
         .clk(clk), .n_rst(n_rst), .early_address(probe_address),
-        .early_data(early_data), .early_ready(early_ready), .early_verified(early_verified),
+        .early_data(early_data), .early_sampled(early_sampled), .early_verified(early_verified),
         .x_address(A), .x_data(x_data), .x_ready(x_ready),
         .probe_address(probe_address),
         .recent_hit(recent_hit), .recent_data(recent_data), .check_recent(check_recent),
@@ -231,10 +231,8 @@ module velocity_dcache_trial #(
         peer_mask = 8'h01;
         @(negedge clk);
         peer_mask = 0;
-        @(posedge clk);
-        assert (early_ready);
         @(negedge clk);
-        assert (early_data == {32'd100, 32'd52});
+        assert (early_sampled && early_data == {32'd100, 32'd52});
         @(negedge clk);
         assert (!early_verified);
         address = A;
@@ -245,6 +243,8 @@ module velocity_dcache_trial #(
         @(posedge clk);
         assert (!ready);
         @(negedge clk);
+        // The write reached the array together with the repeated read.
+        assert (!early_sampled);
         check_early = 0;
         do begin
             @(posedge clk);

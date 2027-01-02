@@ -16,6 +16,6 @@ Each submission and saved design also has a bitstream and a Vivado checkpoint. T
 
 **The three `gpt-6.3-astra-persistent` runs are not finished.** Their `submission/` is a copy of the best design that each had saved when these files were last updated, not a final design.
 
-Four of the 144 saved designs have no source, because the model did not save it: all three of `gemini-helium-high/run-1` and the first of `run-2`. Their bitstreams still have checksums.
+Four of the 157 saved designs have no source, because the model did not save it: all three of `gemini-helium-high/run-1` and the first of `run-2`. Their bitstreams still have checksums.
 
 `claude-opus-5-6-high/run-2` has no report, because I stopped that run and used its only complete checkpoint.

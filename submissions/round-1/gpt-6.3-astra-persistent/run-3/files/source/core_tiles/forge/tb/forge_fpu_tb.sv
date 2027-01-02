@@ -134,17 +134,19 @@ module forge_fpu_tb;
             // complement represents an exact carry into the fraction.
             send(32'h1a208147, D_ONE, D_ONE, D_TWO,
                 64'hbff0000000000000, 0); // fmsub.d f2,f1,f2,f3,rne
-            repeat (3) @(negedge clk);
+            repeat (2) @(negedge clk);
             if (mode == 1) begin
                 assert (complete);
             end
+            @(negedge clk);
             // FMUL.D ignores the third input and its exponent.
             send(32'h12208153, D_TWO, D_TWO, 64'hfff0000000000000,
                 64'h4010000000000000, 0); // fmul.d f2,f1,f2,rne
-            repeat (3) @(negedge clk);
+            repeat (2) @(negedge clk);
             if (mode == 1) begin
                 assert (complete);
             end
+            @(negedge clk);
             // Pairs of half ulps on either side of an odd low bit.
             send(32'h1a208147, D_ONE+1, 64'h3fe0000000000000, D_TWO,
                 64'hbff8000000000000, NX); // fmsub.d f2,f1,f2,f3,rne
@@ -193,8 +195,8 @@ module forge_fpu_tb;
                 64'h3ff6a09e667f3bcd, NX); // fsqrt.d f12,f1,rne
             repeat (21) @(negedge clk);
             assert (complete);
-            // A directed sum occupies the rounding pipeline when
-            // the following single quotient finishes its recurrence.
+            // The preceding directed sum must enter normalization
+            // before the quotient uses the same port.
             send(32'h0220b153, D_ONE, D_ONE, 0, D_TWO, 0); // fadd.d f2,f1,f2,rup
             send(32'h182085d3, S_ONE, 64'hffffffff40400000, 0,
                 64'hffffffff3eaaaaab, NX); // fdiv.s f11,f1,f2,rne, 1/3

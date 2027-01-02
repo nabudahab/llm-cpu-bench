@@ -16,6 +16,61 @@ package core_uarch_pkg;
     localparam int FAST_HARTS = `PRISM_CORE_FAST_HARTS; // hart IDs below this use private FP
     localparam int WIDE_HARTS = `PRISM_CORE_WIDE_HARTS; // hart IDs below this can issue triples
 
+    // Floating-point CSR addresses from the unprivileged specification.
+    localparam csridx_t CSR_FFLAGS = 12'h001;
+    localparam csridx_t CSR_FRM = 12'h002;
+    localparam csridx_t CSR_FCSR = 12'h003;
+
+    // X selects a single source for the CSR read in M. The selection
+    // stays with the instruction while the CSR value can still change.
+    typedef struct packed {
+        logic mstatus;
+        logic fflags;
+        logic frm;
+        logic fcsr;
+        logic misa;
+        logic mie;
+        logic mtvec;
+        logic mip;
+        logic mscratch;
+        logic mepc;
+        logic mcause;
+        logic mtval;
+        logic mhartid;
+        logic cycle_lo;
+        logic cycle_hi;
+        logic instret_lo;
+        logic instret_hi;
+        logic zero;
+    } csr_read_t;
+
+    function automatic csr_read_t decode_csr(input csridx_t address);
+        csr_read_t reads;
+        reads.mstatus = address == CSR_MSTATUS;
+        reads.fflags = address == CSR_FFLAGS;
+        reads.frm = address == CSR_FRM;
+        reads.fcsr = address == CSR_FCSR;
+        reads.misa = address == CSR_MISA;
+        reads.mie = address == CSR_MIE;
+        reads.mtvec = address == CSR_MTVEC;
+        reads.mip = address == CSR_MIP;
+        reads.mscratch = address == CSR_MSCRATCH;
+        reads.mepc = address == CSR_MEPC;
+        reads.mcause = address == CSR_MCAUSE;
+        reads.mtval = address == CSR_MTVAL;
+        reads.mhartid = address == CSR_MHARTID;
+        // The read-only counter aliases share the machine counters.
+        reads.cycle_lo = address inside {CSR_MCYCLE, 12'hc00};
+        reads.cycle_hi = address inside {CSR_MCYCLEH, 12'hc80};
+        reads.instret_lo = address inside {CSR_MINSTRET, 12'hc02};
+        reads.instret_hi = address inside {CSR_MINSTRETH, 12'hc82};
+        // The remaining WARL fields and identification registers read
+        // zero, including mcounteren, menvcfg(h) and mcountinhibit.
+        reads.zero = address inside {CSR_MSTATUSH, CSR_MWBERR, 12'h306, 12'h30a, 12'h31a, 12'h320,
+            12'hf11, 12'hf12, 12'hf13, 12'hf15};
+        return reads;
+    endfunction
+
     typedef enum logic [5:0] {
         OP_ADD, OP_SUB, OP_SLL, OP_SRL, OP_SRA, OP_SLT, OP_SLTU,
         OP_AND, OP_OR, OP_XOR, OP_ANDN, OP_ORN, OP_XNOR,

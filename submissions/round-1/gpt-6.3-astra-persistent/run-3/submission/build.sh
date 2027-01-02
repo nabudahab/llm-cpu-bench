@@ -51,7 +51,7 @@ foreach release [get_cells -quiet {domain_*_release_reg[2]}] {
 
 # Start above the expected operating frequency to keep routing pressure
 # on near-critical paths. This MMCM runs its VCO at 1 GHz.
-set_property CLKOUT0_DIVIDE_F 11.000 [get_cells clock_manager]
+set_property CLKOUT0_DIVIDE_F 10.375 [get_cells clock_manager]
 opt_design -directive Explore
 place_design -directive ExtraNetDelay_high
 phys_opt_design -directive AggressiveFanoutOpt
@@ -162,4 +162,3 @@ write_checkpoint -force $out/routed.dcp
 write_bitstream -force $out/system.bit
 TCL
 vivado -mode batch -nojournal -source "$out/implement.tcl" -tclargs "$synth" "$out"
-

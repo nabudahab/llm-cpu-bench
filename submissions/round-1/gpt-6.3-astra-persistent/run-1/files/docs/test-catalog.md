@@ -73,7 +73,7 @@ these cases too. The `assembly`, `lrsc`, `amo` and `stress` names end with a pro
 | `source/core_tiles/singlecycle/tb/core_tile_tb.sv` | Interrupts, rate, memory, FENCE.I, cache faults, atomics with modeled DMA, C fetch | `source/core_tiles/singlecycle/core.toml` | [Choose a core](cores.md#choose-a-core) |
 | `source/core_tiles/singlecycle/checks/core_synthesis_top_tb.sv` | `atomics` case: LR/SC, AMOs and atomic traps through the flat core boundary | A Singlecycle SoC with A, this bench's path as `BENCH`, `CASE=atomics` | [Singlecycle atomics](cores.md#how-singlecycle-executes-atomics) |
 | `source/core_tiles/swift/tb/swift_frontend_tb.sv` | Partial blocks, queue order, PC wraparound, prediction, miss stalls and redirects | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
-| `source/core_tiles/swift/tb/swift_core_tb.sv` | Local fills, reset and IRQ on a blocked read, FENCE.I, FSW forwarding and a contended LR.W | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
+| `source/core_tiles/swift/tb/swift_core_tb.sv` | Local RAM refills, reset and interrupt during a blocking read, FENCE.I and a load after FSW | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_issue_tb.sv` | Same-edge writes, bypass priority, groups and interlocks | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_machine_tb.sv` | CSR legality, counter carries, accrued flags, trap state and interrupt priority | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
 | `source/core_tiles/swift/tb/swift_decode_tb.sv` | Refill metadata, source indices, offsets and reserved words | `source/core_tiles/swift/core.toml` | [Swift](cores.md#how-swift-executes-a-group) |
@@ -124,7 +124,7 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
 | `source/soc/memory/ddr/tb/ddr_ram_tb.sv` | Blocking RAM beats, errors and reset | `source/soc/memory/ddr/component.toml` | [External RAM controller](interfaces.md#external-ram-controller) |
 | `source/soc/memory/tb/boot_rom_tb.sv` | Capture latency, adjacent reads, last ROM beat | `source/soc/memory/rom.toml` | [RAM and ROM](memory.md#ram-and-rom) |
 | `source/soc/buses/tb/address_decode_tb.sv` | Region edges and capacity limits | `source/soc/buses/blocking.toml` | [Memory map rules](memory.md#memory-map-rules) |
-| `source/soc/buses/tb/system_bus_tb.sv` | Routing, parallel RAM ports, target isolation, exactly-once MMIO and same-edge RAM/ROM | `source/soc/buses/blocking.toml` | [System bus](interfaces.md#system-bus-and-targets) |
+| `source/soc/buses/tb/system_bus_tb.sv` | Routing, target isolation, exactly-once MMIO and same-edge RAM/ROM | `source/soc/buses/blocking.toml` | [System bus](interfaces.md#system-bus-and-targets) |
 | `source/soc/buses/tb/mmio_decode_bus_tb.sv` | Decode holes, registered responses, exactly-once writes | `source/soc/buses/mmio.toml` | [MMIO](interfaces.md#mmio-and-clock-crossing) |
 | `source/soc/buses/tb/mmio_registered_bus_tb.sv` | Staged device requests, stalls, cancellation and fallback | `source/soc/buses/registered.toml` | [MMIO](interfaces.md#mmio-and-clock-crossing) |
 | `source/soc/buses/tb/mmio_cdc_tb.sv` | MMIO crossing at three clock ratios and a stopped clock | `source/soc/component.toml` | [MMIO](interfaces.md#mmio-and-clock-crossing) |

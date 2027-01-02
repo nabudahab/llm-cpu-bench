@@ -430,21 +430,22 @@ module swift_core #(
 
     logic x_second_memory;
     logic combined;
-    logic next_second_memory;
     logic second_base;
-    logic first_base;
+    logic first_memory;
+    word_t base_saved;
+    select_t base_select;
+    word_t base;
+    word_t base_address;
+    word_t indexed_address;
     logic x_scale_index;
     word_t scaled_index;
     logic x_use_index;
-    logic x_first_base;
-    logic x_second_base;
     word_t x_offset;
     logic second_memory;
     logic speculative_read;
     logic replay_read;
     logic two_words;
     logic combined_beat;
-    logic replay_pair;
     logic replay_second;
     logic [5:0] other_select;
     word_t other_source;
@@ -514,29 +515,33 @@ module swift_core #(
     // the first instruction so faults and device requests occur in order.
     assign x_second_memory = x_valid[1] && x[1].insn.ordinary_memory && !x[0].insn.ordinary_memory;
 
-    // Register a one-hot choice of address adders before execute.
-    // An older write in this group overrides a matching result from
-    // the preceding group. A constant displacement combines at issue.
+    // Select the register and its bypass controls at issue, before
+    // the RAM address adder. A first-lane access owns the address even
+    // if its neighbor is a second word on the same beat. Otherwise an
+    // ADDI or LUI feeding the second address folds into its offset.
+    assign first_memory = head[0].load || head[0].store;
     assign combined = head[0].rd != 0 && head[0].rd == head[1].rs1;
-    assign next_second_memory = issue[1] && head[1].ordinary_memory && !head[0].ordinary_memory;
-    assign second_base = next_second_memory && !combined;
-    assign first_base = !second_base;
+    assign second_base = !first_memory && !combined;
     always_ff @(posedge clk) begin
         if (advance) begin
-            x_offset <= head[0].imm + (head[0].base_add ? head[1].imm : 32'b0);
-            x_first_base <= first_base && !packet[0].use_index;
-            x_second_base <= second_base && !packet[1].use_index;
+            base_saved <= second_base ? packet[1].a : packet[0].a;
+            base_select <= second_base ? packet[1].select_a : packet[0].select_a;
+            x_use_index <= second_base ? packet[1].use_index : packet[0].use_index;
             x_scale_index <= x[late_lane].insn.op == OP_SH2ADD;
-            x_use_index <= (first_base && packet[0].use_index) || (second_base && packet[1].use_index);
+            x_offset <= (second_base ? 32'b0 : head[0].imm) + (first_memory ? 32'b0 : head[1].imm);
+        end
+        else begin
+            // Forwarding sources in response and writeback drain even
+            // when an older access holds execute.
+            base_saved <= base;
+            base_select <= '{saved: 1'b1, default: '0};
         end
     end
-
-    // The late adder can supply the entire address for a byte or
-    // word index. Choose the scale while its operands are in execute.
+    assign base = bypass(base_select, base_saved);
+    assign base_address = base + x_offset;
     assign scaled_index = x_scale_index ? late_a << 2 : late_a;
-    assign lookahead = ({32{x_first_base}} & (a[0] + x_offset)) |
-        ({32{x_second_base}} & executed[1].address) |
-        ({32{x_use_index}} & (scaled_index + late_b));
+    assign indexed_address = scaled_index + late_b;
+    assign lookahead = x_use_index ? indexed_address : base_address;
 
     always_ff @(posedge clk) begin
         if (advance) begin
@@ -808,8 +813,7 @@ module swift_core #(
     // the first word and restart at the second PC. The same rule
     // serializes device accesses, including reads with side effects.
     assign combined_beat = two_words && in_ram && address[2] == m[0].imm[2];
-    assign replay_pair = two_words && !combined_beat;
-    assign replay_second = replay_read || replay_pair;
+    assign replay_second = replay_read || (two_words && !combined_beat);
     assign other_word = address[2] ? read_data[31:0] : read_data[63:32];
 
     // Byte strobes select a subword of a 64-bit beat. Replication keeps
@@ -875,19 +879,16 @@ module swift_core #(
     // Resample the held address to see every intervening store.
     word_t next_read;
     logic repeat_read;
-    logic atomic_wait;
-    // A grant that drains an older store cannot also finish an atomic
-    // operation. Keep sampling its beat until its own grant, when the
-    // next instruction can send a different address.
-    assign atomic_wait = m_valid[0] && m[0].atomic && (posted || !coherent.parallel_reply.grant);
-    assign repeat_read = arithmetic_wait || wait_for_store || atomic_wait;
-    // Data has priority, including speculative reads and retries.
-    // A cache miss eventually drains the finite issue queue.
+    assign repeat_read = arithmetic_wait || wait_for_store;
+    // Data has priority, including speculative reads and retries. An
+    // atomic request in memory may commandeer the port for another
+    // sample. A cache miss eventually drains the finite issue queue.
     assign fill_window = !(x_valid[0] && (x[0].insn.load || x[0].insn.store)) &&
         !x_second_memory && !(m_valid[0] && (memory_load || m[0].atomic));
     assign next_read = ({32{fill_window}} & fetch_bus.instruction_address) |
         ({32{!fill_window && repeat_read}} & address) |
-        ({32{!fill_window && !repeat_read}} & lookahead);
+        ({32{!fill_window && !repeat_read && x_use_index}} & indexed_address) |
+        ({32{!fill_window && !repeat_read && !x_use_index}} & base_address);
 
     `PRISM_DCACHE_MODULE data_port (
         .clk(clk), .n_rst(n_rst), .lookahead_address(next_read),
@@ -961,31 +962,22 @@ module swift_core #(
     execution_t resolved;
     logic [1:0] resolve_lane;
     logic returning;
-    logic taken_branch;
-    logic taken_transfer;
 
-    // Select the transfer or final ordinary word before the memory
-    // edge. A stale taken prediction can occur on that final word.
-    // The RAM address check can run in parallel with target matching.
-    always_ff @(posedge clk) begin
-        if (advance) begin
-            if (x_valid[1] && !x[0].insn.control) begin
-                resolve_lane <= x_valid[2] && !x[1].insn.control ? 2 : 1;
-            end
-            else begin
-                resolve_lane <= 0;
-            end
+    // Check the group's control transfer or the final ordinary word,
+    // whose prediction could come from a stale target entry.
+    always_comb begin
+        resolve_lane = 0;
+        if (m_valid[1] && !m[0].control && !replay_second) begin
+            resolve_lane = m_valid[2] && !m[1].control ? 2 : 1;
         end
     end
     assign last = m[resolve_lane];
-    assign resolved = calculated[resolve_lane];
-    assign taken_branch = last.branch && branch_taken;
-    assign taken_transfer = resolved.taken || taken_branch;
+    assign resolved = result[resolve_lane];
     assign returning = m[0].system_op && mret;
     // Compare the target in parallel with the branch operands.
     logic target_matches;
     assign target_matches = last.fetch.predicted && resolved.target == last.fetch.target;
-    assign correction = taken_transfer ? !target_matches : last.fetch.predicted;
+    assign correction = resolved.taken ? !target_matches : last.fetch.predicted;
     always_comb begin
         destination = resolved.next_pc;
         if (enter) begin
@@ -994,20 +986,12 @@ module swift_core #(
         else if (returning) begin
             destination = mepc;
         end
-        else if (replay_pair) begin
-            // A split pair retires only its first access. Ignore
-            // any prediction or transfer in the discarded suffix.
-            destination = calculated[0].next_pc;
-        end
-        else if (taken_branch) begin
-            destination = resolved.target;
-        end
     end
 
-    assign feedback.valid = commit && !replay_pair && (last.branch || last.jump || last.fetch.predicted);
+    assign feedback.valid = commit && (last.branch || last.jump || last.fetch.predicted);
     assign feedback.pc = last.fetch.pc;
     assign feedback.target = resolved.target;
-    assign feedback.taken = taken_transfer;
+    assign feedback.taken = resolved.taken;
     assign feedback.conditional = last.branch;
     assign feedback.prediction = last.fetch.prediction;
     assign feedback.call = last.jump && (last.rd inside {5'd1, 5'd5});

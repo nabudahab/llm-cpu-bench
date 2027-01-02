@@ -1,7 +1,8 @@
 `include "core_uarch_pkg.vh"
 `include "trap_causes_pkg.vh"
 
-// Machine-mode state for HART_ID. Read the old CSR value combinationally,
+// Machine-mode state for HART_ID. Supply reads from decode_csr on the
+// same instruction. Read the old CSR value combinationally and
 // commit each CSR, MRET or trap once at the rising clk edge. Count excludes
 // trap entries. Asynchronous low n_rst masks interrupts and clears counters.
 // WFI uses wake independently of mstatus.MIE.
@@ -19,6 +20,7 @@ module forge_csr #(
     output logic [2:0] frm,
     output logic fp_enabled,
     input logic csr_commit,
+    input core_uarch_pkg::csr_read_t reads,
     input riscv_pkg::word_t instruction,
     input riscv_pkg::word_t a,
     input logic mret,
@@ -38,10 +40,7 @@ module forge_csr #(
     import riscv_pkg::*;
     import trap_causes_pkg::*;
 
-    // Floating-point CSR addresses from the unprivileged specification.
-    localparam csridx_t FFLAGS = 12'h001;
-    localparam csridx_t FRM = 12'h002;
-    localparam csridx_t FCSR = 12'h003;
+    word_t mstatus;
     logic [4:0] fflags;
     logic [1:0] fs;
     logic mie_global;
@@ -93,96 +92,36 @@ module forge_csr #(
         end
     end
 
+    // Use the current flags, counters and interrupt levels even if
+    // this instruction had to wait for a previous floating-point write.
+    assign present = |reads && (fp_enabled || !(reads.fflags || reads.frm || reads.fcsr));
     always_comb begin
-        result = '0;
-        present = 1'b1;
-        case (address)
-            CSR_MSTATUS: begin
-                result = MSTATUS_MPP_MASK;
-                result[MSTATUS_MIE_BIT] = mie_global;
-                result[MSTATUS_MPIE_BIT] = mpie;
-                result[MSTATUS_FS_MSB:MSTATUS_FS_LSB] = fs;
-                result[MSTATUS_SD_BIT] = fs == 2'b11;
-            end
+        mstatus = MSTATUS_MPP_MASK;
+        mstatus[MSTATUS_MIE_BIT] = mie_global;
+        mstatus[MSTATUS_MPIE_BIT] = mpie;
+        mstatus[MSTATUS_FS_MSB:MSTATUS_FS_LSB] = fs;
+        mstatus[MSTATUS_SD_BIT] = fs == 2'b11;
+    end
 
-            FFLAGS: begin
-                present = fp_enabled;
-                result[4:0] = fflags;
-            end
+    assign result = ({32{reads.mstatus}} & mstatus) |
+        ({32{reads.fflags}} & {27'b0, fflags}) |
+        ({32{reads.frm}} & {29'b0, frm}) |
+        ({32{reads.fcsr}} & {24'b0, frm, fflags}) |
+        ({32{reads.misa}} & {2'b01, 4'b0, core_uarch_pkg::ISA_EXTENSIONS}) |
+        ({32{reads.mie}} & mie) |
+        ({32{reads.mtvec}} & mtvec) |
+        ({32{reads.mip}} & mip) |
+        ({32{reads.mscratch}} & mscratch) |
+        ({32{reads.mepc}} & mepc) |
+        ({32{reads.mcause}} & mcause) |
+        ({32{reads.mtval}} & mtval) |
+        ({32{reads.mhartid}} & HART_ID) |
+        ({32{reads.cycle_lo}} & cycles[31:0]) |
+        ({32{reads.cycle_hi}} & cycles[63:32]) |
+        ({32{reads.instret_lo}} & instret[31:0]) |
+        ({32{reads.instret_hi}} & instret[63:32]);
 
-            FRM: begin
-                present = fp_enabled;
-                result[2:0] = frm;
-            end
-
-            FCSR: begin
-                present = fp_enabled;
-                result[7:0] = {frm, fflags};
-            end
-
-            CSR_MISA: begin
-                result = {2'b01, 4'b0, core_uarch_pkg::ISA_EXTENSIONS};
-            end
-
-            CSR_MIE: begin
-                result = mie;
-            end
-
-            CSR_MTVEC: begin
-                result = mtvec;
-            end
-
-            CSR_MIP: begin
-                result = mip;
-            end
-
-            CSR_MSCRATCH: begin
-                result = mscratch;
-            end
-
-            CSR_MEPC: begin
-                result = mepc;
-            end
-
-            CSR_MCAUSE: begin
-                result = mcause;
-            end
-
-            CSR_MTVAL: begin
-                result = mtval;
-            end
-
-            CSR_MHARTID: begin
-                result = HART_ID;
-            end
-
-            CSR_MCYCLE, 12'hc00: begin // cycle
-                result = cycles[31:0];
-            end
-
-            CSR_MCYCLEH, 12'hc80: begin // cycleh
-                result = cycles[63:32];
-            end
-
-            CSR_MINSTRET, 12'hc02: begin // instret
-                result = instret[31:0];
-            end
-
-            CSR_MINSTRETH, 12'hc82: begin // instreth
-                result = instret[63:32];
-            end
-
-            // mcounteren, menvcfg(h), mcountinhibit and implementation IDs.
-            CSR_MSTATUSH, CSR_MWBERR, 12'h306, 12'h30a, 12'h31a, 12'h320,
-            12'hf11, 12'hf12, 12'hf13, 12'hf15: begin
-                result = '0;
-            end
-
-            default: begin
-                present = 1'b0;
-            end
-        endcase
-
+    always_comb begin
         case (action)
             2'd2: begin
                 replacement = result | operand;
@@ -217,17 +156,17 @@ module forge_csr #(
                         fs <= replacement[MSTATUS_FS_MSB:MSTATUS_FS_LSB];
                     end
 
-                    FFLAGS: begin
+                    core_uarch_pkg::CSR_FFLAGS: begin
                         fflags <= replacement[4:0];
                         fs <= 2'b11;
                     end
 
-                    FRM: begin
+                    core_uarch_pkg::CSR_FRM: begin
                         frm <= replacement[2:0];
                         fs <= 2'b11;
                     end
 
-                    FCSR: begin
+                    core_uarch_pkg::CSR_FCSR: begin
                         fflags <= replacement[4:0];
                         frm <= replacement[7:5];
                         fs <= 2'b11;

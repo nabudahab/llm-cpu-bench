@@ -16,20 +16,20 @@ GCC 15.2 uses one line in `flags.txt`. A three-cycle path for common double-prec
 
 ## Practice results
 
-`practice/bench.py sim` ran one repeat per application on `configs/forge.toml`. All eight CRCs matched Spike. Both time columns use 100 MHz timer ticks. The reference column comes from the four-hart board measurements in `practice/README.md`. The RTL simulation used a 100 MHz CPU. Speedups scale the RTL ticks to the routed clock, so interrupt timing and thread scheduling on hardware can differ.
+`practice/bench.py sim` ran 5 repeats per application from a clean patched tree. I set `target_clock_mhz` to 89.719626 in a manifest extending `configs/forge.toml` to simulate the routed clock. All eight CRCs matched Spike. Times are average 100 MHz timer ticks per repeat. The reference times come from the four-hart board measurements in `practice/README.md`.
 
 | Program | RTL ticks | Reference ticks | Estimated speedup |
 | --- | ---: | ---: | ---: |
-| coremark | 1,146,436 | 5,628,101 | 4.40× |
-| crc32 | 1,416,533 | 12,204,037 | 7.73× |
-| g723_enc | 105,075 | 845,742 | 7.22× |
-| nettle-sha256 | 1,275,048 | 13,533,585 | 9.52× |
-| pm | 2,409,308 | 357,961,908 | 133.30× |
-| xgboost | 1,808,893 | 7,878,241 | 3.91× |
-| cilksort | 224,520 | 979,744 | 3.92× |
-| nw | 79,559 | 782,212 | 8.82× |
+| coremark | 1,277,253 | 5,628,101 | 4.41× |
+| crc32 | 1,578,687 | 12,204,037 | 7.73× |
+| g723_enc | 116,439 | 845,742 | 7.26× |
+| nettle-sha256 | 1,420,933 | 13,533,585 | 9.52× |
+| pm | 2,687,751 | 357,961,908 | 133.18× |
+| xgboost | 2,014,746 | 7,878,241 | 3.91× |
+| cilksort | 246,626 | 979,744 | 3.97× |
+| nw | 88,127 | 782,212 | 8.88× |
 
-Estimated geometric means are **10.336× single-threaded**, **5.877× multithreaded** and **8.975× over eight programs**.
+Estimated geometric means are **10.347× single-threaded**, **5.938× multithreaded** and **9.006× over eight programs**.
 
 ## Verification and limits
 

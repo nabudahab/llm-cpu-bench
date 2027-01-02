@@ -3,6 +3,25 @@
 
 package velocity_float_pkg;
     typedef logic [63:0] float_t;
+    localparam logic [4:0] FADD = 0;
+    localparam logic [4:0] FSUB = 1;
+    localparam logic [4:0] FMUL = 2;
+    localparam logic [4:0] FDIV = 3;
+    localparam logic [4:0] FSQRT = 11;
+
+    // The OP-FP opcode has bit 4 set. Fused operations use this
+    // function field for rs3 and always leave bit 4 clear.
+    function automatic logic iterative_arithmetic(input logic [31:0] insn);
+        return insn[4] && (insn[31:27] inside {FDIV, FSQRT});
+    endfunction
+
+    // Only fused instructions and the first three OP-FP functions
+    // have a three-cycle single-precision path. The register file
+    // tests the format before the arithmetic unit sees its operands.
+    function automatic logic short_arithmetic(input logic [31:0] insn);
+        return !insn[25] && (!insn[4] || insn[31:27] inside {FADD, FSUB, FMUL});
+    endfunction
+
     typedef logic [52:0] significand_t;
     // Covers products of two smallest subnormals through twice the largest
     // finite exponent. A normalized significand has its units bit at 52.

@@ -67,8 +67,12 @@ module core_tile #(
     logic fp_illegal;
     logic fp_valid;
     logic combine_math;
-    logic m_load_math;
-    logic h_load_math;
+    logic math_first;
+    logic store_result;
+    logic load_after;
+    logic retry_math;
+    logic m_paired_math;
+    logic h_paired_math;
     logic claim_second;
     logic fp_pair_ready;
     logic m_launch_math;
@@ -107,6 +111,7 @@ module core_tile #(
     logic can_triple;
     logic can_quad;
     localparam int PACKET_BITS = $bits(decoded_t);
+    logic [3:0] group_size; // one-hot candidate for one to four lanes
     logic move_one;
     logic move_two;
     logic move_three;
@@ -173,6 +178,9 @@ module core_tile #(
     logic dual_access;
     logic x_dual;
     logic m_dual;
+    logic [63:0] m_speculative_fp;
+    logic [63:0] h_speculative_fp;
+    logic write_speculative_fp;
     logic early_verified;
     logic first_legal;
     logic retry_access;
@@ -239,11 +247,19 @@ module core_tile #(
     logic beyond;
     logic stop_at_third;
     logic split_first;
+    logic first_transfers;
+    logic extra_transfers;
+    (* keep = "true" *) value_t sequential_pc;
     logic split_extra;
     logic omit_last;
     logic decode_fault;
     training_t train;
     training_t feedback;
+    training_t earlier;
+    training_t later;
+    training_t earlier_record;
+    training_t later_record;
+    logic choose_earlier;
     logic update;
     logic resolve;
     logic execute_head;
@@ -303,20 +319,22 @@ module core_tile #(
     assign advance_pc = probe && fetch_ready;
     assign cancel_fetch = discard && !advance_pc;
 
+    // Compute the fall-through PC in parallel with the tagged predictor.
+    // A taken prediction overrides either split as well as a whole block.
     always_comb begin
-        next_fetch_pc = {fetch_pc[31:3] + 1'b1, 3'b000};
+        sequential_pc = {fetch_pc[31:3] + 1'b1, 3'b000};
         if (expand_group) begin
-            next_fetch_pc = {fetch_pc[31:4] + 1'b1, 4'b0000};
+            sequential_pc = {fetch_pc[31:3] + 29'd2, 3'b000};
         end
-        if (split_first) begin
-            next_fetch_pc = {fetch_pc[31:3], 3'b100};
+        if (first_transfers) begin
+            sequential_pc = {fetch_pc[31:3], 3'b100};
         end
-        else if (split_extra) begin
-            next_fetch_pc = {fetch_pc[31:4], 4'b1100};
+        else if (extra_transfers) begin
+            sequential_pc = {fetch_pc[31:3] + 1'b1, 3'b100};
         end
-        if (predict) begin
-            next_fetch_pc = prediction;
-        end
+    end
+    always_comb begin
+        next_fetch_pc = predict ? prediction : sequential_pc;
         if (redirect) begin
             next_fetch_pc = resume_pc;
         end
@@ -360,24 +378,28 @@ module core_tile #(
     decoded_t upper;
     decoded_t next_lower;
     decoded_t next_upper;
+    logic [3:0] following_pair;
+    assign following_pair = decode_pc[6:3] + 1'b1;
     assign lower = expand_word(line[0], {decode_pc[31:3], 3'b000}, decode_history,
         predicted && !predicted_position, guess, decode_fault);
     assign upper = expand_word(line[1], {decode_pc[31:3], 3'b100}, decode_history,
         predicted && predicted_position, guess, decode_fault);
-    assign next_lower = expand_word(extra[0], {decode_pc[31:4], 4'b1000}, decode_history,
+    assign next_lower = expand_word(extra[0], {decode_pc[31:7], following_pair, 3'b000}, decode_history,
         stop_at_third, guess, decode_fault);
-    assign next_upper = expand_word(extra[1], {decode_pc[31:4], 4'b1100}, decode_history,
+    assign next_upper = expand_word(extra[1], {decode_pc[31:7], following_pair, 3'b100}, decode_history,
         beyond && position, guess, decode_fault);
 
     // A second transfer in the same pair needs its own prediction.
     // After a not-taken first branch, fetch the second word alone.
     // A predicted target always controls the end of the group.
-    assign split_first = !line_pc[2] && !predict && control_flow(lower) && control_flow(upper);
-    assign split_extra = expand_group && !predict && control_flow(next_lower) && control_flow(next_upper);
+    assign first_transfers = !line_pc[2] && control_flow(lower) && control_flow(upper);
+    assign extra_transfers = expand_group && control_flow(next_lower) && control_flow(next_upper);
+    assign split_first = !predict && first_transfers;
+    assign split_extra = !predict && extra_transfers;
     assign omit_last = stop_at_third || split_extra;
 
     logic [63:0] early_data;
-    logic early_ready;
+    logic early_sampled;
     value_t x_address;
     logic [63:0] x_data;
     logic x_ready;
@@ -400,7 +422,8 @@ module core_tile #(
     logic x_factor_left;
     value_t low_product;
     value_t addend;
-    logic m_safe;
+    logic quick_available;
+    logic sampled_load;
     logic early_load;
     logic h_early;
     logic recent_hit;
@@ -409,7 +432,8 @@ module core_tile #(
     logic m_delayed;
     logic h_recent;
     value_t recent_word;
-    logic x_quick; // R has looked up this integer load
+    logic x_requested; // R issued a speculative read
+    logic x_quick; // the port accepted that read
     logic m_quick;
     logic x_reads;
     logic r_reads;
@@ -450,10 +474,16 @@ module core_tile #(
     end
 
     // The store in M has yet to enter the tag array.
+    assign x_quick = x_requested && early_sampled;
     assign x_safe = x_quick && !matches_store(quick_row) &&
         !(m_valid && m0.d.store && m0.address[14:3] == quick_row);
-    assign m_safe = m_quick ? forwarded_safely : !matches_store(m0.address[14:3]);
-    assign early_load = m0.d.memory && !m0.d.store && !m0.d.fp && m_safe && m_sample;
+
+    // Preserve a value already forwarded in X. A later sample has
+    // no consumers yet, so prefer a recent update on the same row.
+    // Both sources need the cache's byte and store checks in H.
+    assign sampled_load = m0.d.memory && !m0.d.store && !m0.d.fp && m_sample;
+    assign quick_available = sampled_load && m_quick && forwarded_safely;
+    assign early_load = quick_available || (sampled_load && !m_quick && !recent_hit);
     assign early_word = m0.address[2] ? x_data[63:32] : x_data[31:0];
 
     // If the speculative port lost a race with a store, the multicast
@@ -464,7 +494,7 @@ module core_tile #(
     // Either successful sample makes the load available. Bypass
     // source priority matters only when capturing its value in H.
     assign m_delayed = m0.d.fp_integer || (m0.d.memory &&
-        (m0.d.store || m0.d.fp || (!(m_safe && m_sample) && !recent_hit)));
+        (m0.d.store || m0.d.fp || ((!m_sample || (m_quick && !forwarded_safely)) && !recent_hit)));
 
     // Counts and products forward from H. Only an immediate hit keeps
     // load consumers in the pipeline. A miss refetches them while H waits.
@@ -521,7 +551,7 @@ module core_tile #(
     logic [31:0] h_fp_claim;
     // Capture the possible claims before selecting the issuing lanes.
     // Only the arithmetic claim can block the next FP operation.
-    assign claim_second = x_reverse || (x_pair && x1.d.arithmetic);
+    assign claim_second = !x0.d.arithmetic && (x_reverse || (x_pair && x1.d.arithmetic));
     assign x_fp_claim = claim_second ? second_claim : first_claim;
     assign x_arithmetic_fp = claim_second ? x1.d.arithmetic : x0.d.arithmetic;
     always_ff @(posedge clk) begin
@@ -580,7 +610,7 @@ module core_tile #(
     logic third_ready;
     logic byte_shift;
     assign byte_shift = r2.insn[6:0] == riscv_pkg::ITYPE && r2.insn[22:20] == 0 &&
-        (r2.op inside {SLL, SRL, SRA, ROR});
+        (r2.op inside {SLL, SRL, ROR});
     assign third_first = depends(r2, r0.rd);
     assign third_second = depends(r2, r1.rd);
     // A load that feeds lane two can replay all younger lanes.
@@ -593,11 +623,40 @@ module core_tile #(
         (!third_first && third_second && (foldable(r1, r2) || byte_shift) && !late(r1) &&
         !depends(r1, r0.rd) && !accumulate);
 
+    // Defer a dependent branch to M when all producers can forward
+    // by then. A load in the first slot either passes validation or
+    // replays its consumers. In a double access it replays both slots.
+    function automatic logic delay_branch(input decoded_t branch);
+        logic need_first;
+        logic need_second;
+        logic load_ready;
+        logic reversed_load;
+        need_first = depends(branch, r0.rd);
+        need_second = depends(branch, r1.rd);
+        load_ready = r0.memory && !r0.store && !r0.lr && !r0.fp && available && !combine_math;
+        // The primary port can also sample a second-slot load if
+        // the preceding instruction leaves the address port free.
+        reversed_load = !r0.memory && !r0.fp && r1.memory && !r1.store &&
+            !r1.lr && !r1.fp && available;
+        return branch.branch && (!need_first || !late(r0) || load_ready) &&
+            (!need_second || !late(r1) || reversed_load);
+    endfunction
+
+    logic defer_third;
+    logic defer_fourth;
+    logic x_defer_third;
+    logic x_defer_fourth;
+    logic m_defer_third;
+    logic m_defer_fourth;
+    assign defer_third = (third_first || third_second) && delay_branch(r2);
+    assign defer_fourth = (depends(r3, r0.rd) || depends(r3, r1.rd) || depends(r3, r2.rd)) &&
+        delay_branch(r3);
+
     // Lanes two and three take ALU instructions and aligned transfers.
-    // A deferred compare and its branch keep both retirement slots
-    // free because the direction is still unknown entering H.
+    // A deferred branch must end the packet. Its direction is still
+    // unknown on the edge that admits the packet to M.
     assign can_triple = WIDE && occupied[2] && simple(r2) && !serial(r2) && !r2.barrier &&
-        !blocked(r2, 1'b0) && third_ready &&
+        !blocked(r2, 1'b0) && (third_ready || defer_third) &&
         (r2.rd == 0 || (r2.rd != r0.rd && r2.rd != r1.rd)) && !compare_branch(r0, r1);
     // The last two lanes can form a second dependent ALU pair.
     // Only a standalone third instruction can supply that result in X.
@@ -605,7 +664,8 @@ module core_tile #(
     assign fourth_ready = !depends(r3, r2.rd) || (!third_first && !third_second &&
         (chain_add(r2, r3) || foldable(r2, r3)));
     assign can_quad = LANES == 4 && occupied[3] && simple(r3) && !serial(r3) && !r3.barrier &&
-        !blocked(r3, 1'b0) && !depends(r3, r0.rd) && !depends(r3, r1.rd) && fourth_ready &&
+        !blocked(r3, 1'b0) && !defer_third &&
+        (defer_fourth || (!depends(r3, r0.rd) && !depends(r3, r1.rd) && fourth_ready)) &&
         (r3.rd == 0 || (r3.rd != r0.rd && r3.rd != r1.rd && r3.rd != r2.rd));
     assign issue_pair = issue && can_pair;
     assign issue_triple = issue_pair && can_triple;
@@ -626,22 +686,38 @@ module core_tile #(
     assign combine_math = WIDE && !serial(r0) && r0.memory && !r0.store && !r0.lr &&
         !serial(r1) && r1.arithmetic && !r1.fp_integer &&
         (!r1.insn[4] || r1.insn[31:27] <= 2) && !pair_overlap;
+
+    // Arithmetic can share H with a following RAM load or a store
+    // of the result. M checks the address and result schedule before
+    // committing to the pair. Keep both write ports on distinct registers.
+    assign store_result = r1.fp && r1.store && r0.insn[11:7] == r1.insn[24:20];
+    assign load_after = r1.memory && !r1.store && !r1.lr && !pair_overlap;
+    assign math_first = WIDE && !split_access && !serial(r0) && !serial(r1) &&
+        r0.arithmetic && !r0.fp_integer && (!r0.insn[4] || r0.insn[31:27] <= 2) &&
+        (store_result || load_after) && !r0.predicted && !r1.predicted;
+
+    function automatic logic pair_load(input decoded_t d);
+        return d.memory && !d.store && (WIDE || !d.fp);
+    endfunction
+
     // R supplies the older load. The younger load or store owns the
     // primary port from M. A store can take its data from the load,
     // but its address must be independent. A failed validation cancels
     // the whole group before any access reaches H.
-    assign dual_access = !split_access && available && load_candidate(r0) &&
-        (load_candidate(r1) || r1.insn[6:0] == riscv_pkg::STYPE) &&
+    assign dual_access = !split_access && available && pair_load(r0) &&
+        (pair_load(r1) || r1.insn[6:0] == riscv_pkg::STYPE) &&
+        (!WIDE || !pair_overlap) &&
         !r0.lr && !r1.lr && !r0.barrier && !r1.barrier &&
         !serial(r0) && !serial(r1) && !r0.predicted && !r1.predicted &&
         (r0.rd == 0 || (r0.rd != r1.rd && r0.rd != r1.rs1));
-    assign r_pair = LANES >= 2 && r_second && (dual_access || combine_math || pairable(r0, r1) ||
+    assign r_pair = LANES >= 2 && r_second && (dual_access || combine_math ||
+        math_first || pairable(r0, r1) ||
         (store_pair(r0, r1) && !upper_base[r0.rs1]));
     // Reserve the rest of the first pair before accepting the response.
     // If the next pair does not fit as well, probe that pair separately.
     // The starting PC and the queue occupancy are both registered.
     assign r_ready = !occupied[SLOTS-1] && (line_pc[2] || !occupied[SLOTS-2]);
-    assign expand_group = WIDE && extra_valid && !occupied[SLOTS-3] &&
+    assign expand_group = WIDE && extra_valid && !(&line_pc[6:3]) && !occupied[SLOTS-3] &&
         (line_pc[2] || !occupied[SLOTS-4]);
     always_comb begin
         extended_valid = occupied;
@@ -674,18 +750,18 @@ module core_tile #(
         end
     end
 
-    // A fetch shares its 16-byte PC region and prediction across the
+    // A fetch shares its 128-byte PC region and prediction across the
     // queue. The history index advances once per accepted response.
     // A full queue stops fetch, so the 32-entry table cannot wrap past
     // the oldest of at most SLOTS live responses.
     typedef struct packed {
-        logic [31:4] region;
+        logic [31:7] region;
         value_t target;
     } fetch_record_t;
     (* ram_style = "distributed" *) logic [$bits(fetch_record_t)-1:0] records[1 << $bits(history_t)];
     always_ff @(posedge clk) begin
         if (decode_valid && r_ready) begin
-            records[decode_history] <= {decode_pc[31:4], guess};
+            records[decode_history] <= {decode_pc[31:7], guess};
         end
     end
 
@@ -693,9 +769,17 @@ module core_tile #(
     // the surviving words in parallel with issue. Only the issue
     // controls and the first two displacements need to shift on that
     // edge. This keeps the shift count off the RAM address path.
-    assign move_one = issue && !can_pair;
-    assign move_two = issue_pair && !can_triple;
-    assign move_three = issue_triple && !can_quad;
+
+    // Prepare the shifted controls without waiting for the head's
+    // interlocks. A stall selects the unshifted window on the next
+    // cycle. Only issued words leave the queue.
+    assign group_size[0] = !can_pair;
+    assign group_size[1] = can_pair && !can_triple;
+    assign group_size[2] = can_pair && can_triple && !can_quad;
+    assign group_size[3] = can_pair && can_triple && can_quad;
+    assign move_one = issue && group_size[0];
+    assign move_two = issue && group_size[1];
+    assign move_three = issue && group_size[2];
     always_ff @(posedge clk) begin
         skip_none <= !issue;
         skip_one <= move_one;
@@ -732,19 +816,20 @@ module core_tile #(
             ({PACKET_BITS{skip_four}} & window[i+4]);
 
         if (i < LANES) begin : head
+            decoded_t candidate;
             decoded_t selected;
             fetch_record_t record;
+            assign selected = skip_none ? window[i] : candidate;
             assign record = records[selected.history];
             always_ff @(posedge clk) begin
-                selected <= ({PACKET_BITS{!issue}} & extended[i]) |
-                    ({PACKET_BITS{move_one}} & extended[i+1]) |
-                    ({PACKET_BITS{move_two}} & extended[i+2]) |
-                    ({PACKET_BITS{move_three}} & extended[i+3]) |
-                    ({PACKET_BITS{issue_quad}} & extended[i+4]);
+                candidate <= ({PACKET_BITS{group_size[0]}} & extended[i+1]) |
+                    ({PACKET_BITS{group_size[1]}} & extended[i+2]) |
+                    ({PACKET_BITS{group_size[2]}} & extended[i+3]) |
+                    ({PACKET_BITS{group_size[3]}} & extended[i+4]);
             end
             always_comb begin
                 packet[i] = selected;
-                packet[i].pc = {record.region, shifted.pc[3:0]};
+                packet[i].pc = {record.region, shifted.pc[6:0]};
                 packet[i].insn = shifted.insn;
                 packet[i].guess = record.target;
                 packet[i].reads_frs1 = shifted.reads_frs1;
@@ -963,9 +1048,10 @@ module core_tile #(
         return d.memory && !d.store && !d.fp;
     endfunction
 
-    function automatic logic indexed_add(input decoded_t d);
-        return (d.op inside {ADD, SH1ADD, SH2ADD, SH3ADD}) && !late(d) &&
-            !d.divide && !d.csr;
+    function automatic logic indexed_add(input decoded_t d, input logic allow_scaled);
+        logic add_base;
+        add_base = d.op == ADD || (allow_scaled && d.op inside {SH1ADD, SH2ADD, SH3ADD});
+        return add_base && !late(d) && !d.divide && !d.csr;
     endfunction
 
     result_t executed0;
@@ -993,8 +1079,9 @@ module core_tile #(
     value_t producer;
     logic x_transform;
     logic x_permute;
-    logic [3:0] x_bytes;
-    logic [1:0] x_rotation;
+    logic [3:0] x_route[4];
+    logic [1:0] rotate_bytes;
+    logic [3:0] byte_enabled;
     value_t permuted;
     logic x_use_second;
     logic [3:0] x_third_table;
@@ -1046,19 +1133,14 @@ module core_tile #(
         x_factor_left <= r1.rs1 == product_rd;
         x_depends_left <= r0.rd == r1.rs1;
         x_table <= transformation(r1, r0.rd);
-        x_transform <= third_first || third_second;
-        // Express a byte shift as a rotate and a mask. Only the
-        // rotation mux and sign fill need the late producer bits.
+        x_defer_third <= issue_triple && defer_third;
+        x_defer_fourth <= issue_quad && defer_fourth;
+        m_defer_third <= x_defer_third;
+        m_defer_fourth <= x_defer_fourth;
+        x_transform <= (third_first || third_second) && !defer_third;
         x_permute <= byte_shift;
-        x_rotation <= r2.op == SLL ? -r2.insn[24:23] : r2.insn[24:23];
-        if (r2.op == SLL) begin
-            x_bytes <= 4'hf << r2.insn[24:23];
-        end
-        else if (r2.op == ROR) begin
-            x_bytes <= 4'hf;
-        end
-        else begin
-            x_bytes <= 4'hf >> r2.insn[24:23];
+        for (int b = 0; b < 4; b++) begin
+            x_route[b] <= byte_enabled[b] ? (4'b1 << (2'(b) + rotate_bytes)) : 0;
         end
         x_use_second <= third_second;
         x_third_left <= (third_second ? r1.rd : r0.rd) == r2.rs1;
@@ -1071,12 +1153,27 @@ module core_tile #(
     end
     assign other_input = x_depends_left ? executed1.b : executed1.a;
     assign third_input = x_use_second ? executed1.result : producer;
-    for (genvar b = 0; b < 4; b++) begin : byte_permutation
-        logic [1:0] source_byte;
-        logic sign_fill;
-        assign source_byte = 2'(b) + x_rotation;
-        assign sign_fill = x2.d.op == SRA && third_input[31];
-        assign permuted[8*b +: 8] = x_bytes[b] ? third_input[8*source_byte +: 8] : {8{sign_fill}};
+    // Predecode a one-hot source for each output byte. A logical
+    // shift fills a vacated byte by disabling all four sources.
+    assign rotate_bytes = r2.op == SLL ? -r2.insn[24:23] : r2.insn[24:23];
+    always_comb begin
+        if (r2.op == SLL) begin
+            byte_enabled = 4'hf << r2.insn[24:23];
+        end
+        else if (r2.op == ROR) begin
+            byte_enabled = 4'hf;
+        end
+        else begin
+            byte_enabled = 4'hf >> r2.insn[24:23];
+        end
+    end
+    always_comb begin
+        permuted = 0;
+        for (int b = 0; b < 4; b++) begin
+            for (int i = 0; i < 4; i++) begin
+                permuted[8*b +: 8] |= {8{x_route[b][i]}} & third_input[8*i +: 8];
+            end
+        end
     end
     assign third_other = x_third_left ? executed2.b : executed2.a;
     assign fourth_other = x_fourth_left ? executed3.b : executed3.a;
@@ -1155,6 +1252,8 @@ module core_tile #(
     logic h_available;
     value_t displacement;
     logic base_ready;
+    logic older_ready;
+    logic forward_m;
     logic computed_base;
 
     logic base_x2;
@@ -1166,8 +1265,8 @@ module core_tile #(
     logic select_first;
     logic select_second;
     logic pointer;
-    logic [36:0] select_address;
-    value_t address_choice[37];
+    logic [26:0] select_address;
+    value_t address_choice[27];
 
     assign r_reverse = issue_pair && (dual_access || (!r0.memory && (late(r1) || r1.fp)));
     // The leader uses both lookups on the same edge. Workers
@@ -1211,10 +1310,10 @@ module core_tile #(
     assign base_x2 = x_valid && x_triple && base_match(x2.d.rd);
     assign base_x3 = x_valid && x_quad && base_match(x3.d.rd);
     assign newer_base = base_x0 || base_x1 || base_x2 || base_x3;
-    assign base_m0 = m_valid && !m_shadow && !newer_base && base_match(m0.d.rd);
-    assign base_m1 = m_valid && m_pair && !newer_base && base_match(m1.d.rd);
-    assign base_m2 = m_valid && m_triple && !newer_base && base_match(m2.d.rd);
-    assign base_m3 = m_valid && m_quad && !newer_base && base_match(m3.d.rd);
+    assign base_m0 = m_valid && !m_shadow && base_match(m0.d.rd);
+    assign base_m1 = m_valid && m_pair && base_match(m1.d.rd);
+    assign base_m2 = m_valid && m_triple && base_match(m2.d.rd);
+    assign base_m3 = m_valid && m_quad && base_match(m3.d.rd);
     // Compare all tags in parallel. A primary load in M must already
     // hold its result, including the store interlock. H can also
     // supply a product or an operand from the multicast bypass.
@@ -1229,23 +1328,28 @@ module core_tile #(
     assign base_w2 = base_match(w2_rd);
     assign base_w3 = base_match(w3_rd);
     assign from_bank = skip_h && !base_w0 && !base_w1 && !base_w2 && !base_w3;
-    assign m_available = (!late(m0.d) && !m0.d.divide && !m0.d.csr) || (m_quick && early_load);
+    assign m_available = (!late(m0.d) && !m0.d.divide && !m0.d.csr) || quick_available;
     assign h_available = !h0.d.fp_integer && !h0.d.divide && !h0.d.csr &&
         (!h0.d.memory || h_early || h_recent);
-    assign computed_base = (base_x0 && indexed_add(x0.d)) ||
-        (base_x1 && !x_accumulate && indexed_add(x1.d)) ||
-        (base_x2 && !x_transform && indexed_add(x2.d)) ||
-        (base_x3 && !x_fourth_chain && indexed_add(x3.d));
+    assign computed_base = (base_x0 && indexed_add(x0.d, 1'b1)) ||
+        (base_x1 && (!x_chain || x_arithmetic) && !x_accumulate && indexed_add(x1.d, 1'b0)) ||
+        (base_x2 && !x_transform && indexed_add(x2.d, 1'b0)) ||
+        (base_x3 && !x_fourth_chain && indexed_add(x3.d, 1'b0));
     // A word loaded through R can be the base of the next load.
-    // blocked() interlocks the consumer on a store conflict. A
-    // cache retry discards that consumer before it can retire.
-    assign pointer = WIDE && x_quick && quick_kind == 2 &&
+    // Select its word in parallel with the port collision check.
+    // blocked() holds a dependent instruction if the check fails,
+    // so a speculative address using that word cannot issue.
+    assign pointer = WIDE && x_requested && quick_kind == 2 &&
         (x_reverse && !x_dual ? base_x1 : base_x0);
+    // Compute M and H eligibility in parallel with the X tag match.
+    // Only the primary lane in either stage can have a delayed value.
+    assign older_ready = base_m1 || base_m2 || base_m3 ||
+        (base_m0 ? m_available : !base_h0 || h_available);
     assign base_ready = literal_base || pointer || (zero_offset && computed_base) ||
-        (base_m0 && m_available) || base_m1 || base_m2 || base_m3 ||
-        (skip_m && (!base_h0 || h_available));
+        (!newer_base && older_ready);
     assign available = !x_reads && base_ready;
-    assign r_reads = available && (load_candidate(r0) || (r_reverse && load_candidate(r1)));
+    assign r_reads = available && (load_candidate(r0) ||
+        (r_reverse && (r0.memory || load_candidate(r1))));
     assign take_forward = !x_reads && !literal_base;
     assign take_bank = take_forward && from_bank;
 
@@ -1263,10 +1367,11 @@ module core_tile #(
     assign address_choice[3] = regs3[base_reg] + displacement;
     assign address_choice[4] = r0.imm + displacement;
 
-    assign select_address[5] = take_forward && base_m0;
-    assign select_address[6] = take_forward && base_m1;
-    assign select_address[7] = take_forward && base_m2;
-    assign select_address[8] = take_forward && base_m3;
+    assign forward_m = take_forward && !newer_base;
+    assign select_address[5] = forward_m && base_m0;
+    assign select_address[6] = forward_m && base_m1;
+    assign select_address[7] = forward_m && base_m2;
+    assign select_address[8] = forward_m && base_m3;
     assign address_choice[5] = m0.result + displacement;
     assign address_choice[6] = m1.result + displacement;
     assign address_choice[7] = m2.result + displacement;
@@ -1298,27 +1403,29 @@ module core_tile #(
 
     // A chained addition substitutes the first lane's result for
     // one source. The second lane's own adder sees the stale source.
+    // Only the three-operand sum forwards in X. A sum following
+    // a Boolean operation can feed an address from M.
     assign select_address[19] = take_forward && base_x1 && x_chain && x_arithmetic;
-    assign select_address[20] = take_forward && base_x1 && x_chain && !x_arithmetic;
     assign address_choice[19] = chain_sum;
-    assign address_choice[20] = chain_logic;
 
     // X supplies an indexed address for a zero-offset load in R.
     // X loads put their displacement on operand B, so both kinds of
     // address can use the same adders. A legal LR has rs2 = x0.
-    // Add each scale in parallel to keep the shift off the carry path.
+    // The first lane also bypasses scaled adds. Compute the four sums
+    // in parallel to keep the scale selector off the carry path.
+    // The other lanes forward a scaled result from M.
     assign select_first = (take_forward && base_x0 && !pointer) || (x_reads && !x_reverse);
     assign select_second = (take_forward && base_x1 && !pointer && !x_chain) || (x_reads && x_reverse);
     for (genvar i = 0; i < 4; i++) begin : scale_options
-        assign select_address[21+i] = select_first && x0.mode.scale == 2'(i);
-        assign select_address[25+i] = select_second && x1.mode.scale == 2'(i);
-        assign select_address[29+i] = take_forward && base_x2 && x2.mode.scale == 2'(i);
-        assign select_address[33+i] = take_forward && base_x3 && x3.mode.scale == 2'(i);
-        assign address_choice[21+i] = (executed0.a << i) + executed0.b;
-        assign address_choice[25+i] = (executed1.a << i) + executed1.b;
-        assign address_choice[29+i] = (executed2.a << i) + executed2.b;
-        assign address_choice[33+i] = (executed3.a << i) + executed3.b;
+        assign select_address[20+i] = select_first && x0.mode.scale == 2'(i);
+        assign address_choice[20+i] = (executed0.a << i) + executed0.b;
     end
+    assign select_address[24] = select_second;
+    assign select_address[25] = take_forward && base_x2;
+    assign select_address[26] = take_forward && base_x3;
+    assign address_choice[24] = executed1.a + executed1.b;
+    assign address_choice[25] = executed2.a + executed2.b;
+    assign address_choice[26] = executed3.a + executed3.b;
     always_comb begin
         early_address = 0;
         for (int i = 0; i < $size(address_choice); i++) begin
@@ -1374,35 +1481,30 @@ module core_tile #(
         x1.relative <= r1.pc + r1.imm;
         x1.even_base <= r1.guess - r1.imm;
         x1.odd_base <= {r1.guess[31:1], 1'b1} - r1.imm;
-        x2.d <= r2;
-        x2.mode <= lane_mode(r2.op);
-        x2.a <= read_source(r2, 1'b0, 1'b0);
-        x2.b <= read_source(r2, 1'b1, 1'b0);
-        x2.relative <= r2.pc + r2.imm;
-        x2.even_base <= '0;
-        x2.odd_base <= '0;
-        x3.d <= r3;
-        x3.mode <= lane_mode(r3.op);
-        x3.a <= read_source(r3, 1'b0, 1'b0);
-        x3.b <= read_source(r3, 1'b1, 1'b0);
-        x3.relative <= r3.pc + r3.imm;
-        x3.even_base <= '0;
-        x3.odd_base <= '0;
+
         // All lanes read in program order. Cross the first two outputs only for
         // a late second instruction. Its integer result is produced in
         // H or W, so the M bypass always uses the ordinary ALU output.
         // An arriving write can take the R port. Retry in X and
         // wait for H if a second arrival takes the X port.
-        x_quick <= r_reads && early_ready;
+        x_requested <= r_reads;
         x_dual <= issue_pair && dual_access;
         m_dual <= x_dual;
+        // FLD consumes the whole beat. FLW uses the same word select
+        // as LW and sets the NaN-boxing bits before writeback.
+        m_speculative_fp <= x0.d.insn[12] ? early_data : {32'hffff_ffff, quick_result};
         m_sample <= (x_quick && !x_dual) || x_ready;
         quick_offset <= early_address[2:0];
         quick_kind <= r0.memory ? r0.insn[14:12] : r1.insn[14:12];
         m_quick <= x_quick && !x_dual;
         // If an early load feeds another lane, replay the younger
         // instructions together whenever its data needs a retry.
-        m_load_fold <= (x_fold || (x_triple && x_transform && !x_use_second)) && x0.d.memory;
+        m_load_fold <= !x_dual && ((x0.d.memory &&
+            (x_fold || (x_triple && x_transform && !x_use_second) ||
+            (x_defer_third && depends(x2.d, x0.d.rd)) ||
+            (x_defer_fourth && depends(x3.d, x0.d.rd)))) ||
+            (x1.d.memory && x_reverse && ((x_defer_third && depends(x2.d, x1.d.rd)) ||
+            (x_defer_fourth && depends(x3.d, x1.d.rd)))));
         x_reverse <= r_reverse;
         x_shadow <= issue_pair && r0.rd != 0 && r0.rd == r1.rd;
         m_shadow <= x_shadow;
@@ -1416,20 +1518,6 @@ module core_tile #(
         m1 <= x_reverse ? executed0 : executed1;
         if (x_dual) begin
             m1.result <= quick_result;
-        end
-        m2 <= executed2;
-        m3 <= executed3;
-        if (x_fourth_fold) begin
-            m3.result <= transform(x3.d.op, executed2.result, fourth_clear, fourth_set);
-        end
-        else if (x_fourth_chain) begin
-            m3.result <= x_fourth_arithmetic ? fourth_sum : fourth_logic;
-        end
-        if (x_transform && x_permute) begin
-            m2.result <= permuted;
-        end
-        else if (x_transform) begin
-            m2.result <= transform(x2.d.op, third_input, third_clear, third_set);
         end
         if (x_test) begin
             m1.taken <= test_taken;
@@ -1464,15 +1552,74 @@ module core_tile #(
         .result(executed1)
     );
 
-    velocity_execute third_lane (
-        .x(x2), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
-        .result(executed2)
-    );
+    // X and M feed the bypass network even for a shorter issue
+    // group. Tie off absent lanes at elaboration so their forwarding
+    // paths cannot form a feedback loop through other ALUs.
+    if (LANES >= 3) begin : third_lane
+        velocity_execute execute (
+            .x(x2), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
+            .result(executed2)
+        );
 
-    velocity_execute fourth_lane (
-        .x(x3), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
-        .result(executed3)
-    );
+        always_ff @(posedge clk) begin
+            x2.d <= r2;
+            x2.mode <= lane_mode(r2.op);
+            x2.a <= read_source(r2, 1'b0, 1'b0);
+            x2.b <= read_source(r2, 1'b1, 1'b0);
+            x2.relative <= r2.pc + r2.imm;
+            x2.even_base <= '0;
+            x2.odd_base <= '0;
+
+            m2 <= executed2;
+            if (x_defer_third) begin
+                m2.miss <= 1'b0;
+            end
+            if (x_transform && x_permute) begin
+                m2.result <= permuted;
+            end
+            else if (x_transform) begin
+                m2.result <= transform(x2.d.op, third_input, third_clear, third_set);
+            end
+        end
+    end
+    else begin : no_third_lane
+        assign x2 = '0;
+        assign executed2 = '0;
+        assign m2 = '0;
+    end
+
+    if (LANES >= 4) begin : fourth_lane
+        velocity_execute execute (
+            .x(x3), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
+            .result(executed3)
+        );
+
+        always_ff @(posedge clk) begin
+            x3.d <= r3;
+            x3.mode <= lane_mode(r3.op);
+            x3.a <= read_source(r3, 1'b0, 1'b0);
+            x3.b <= read_source(r3, 1'b1, 1'b0);
+            x3.relative <= r3.pc + r3.imm;
+            x3.even_base <= '0;
+            x3.odd_base <= '0;
+
+            m3 <= executed3;
+            if (x_defer_fourth) begin
+                m3.miss <= 1'b0;
+            end
+            if (x_fourth_fold) begin
+                m3.result <= transform(x3.d.op, executed2.result, fourth_clear, fourth_set);
+            end
+            else if (x_fourth_chain) begin
+                m3.result <= x_fourth_arithmetic ? fourth_sum : fourth_logic;
+            end
+        end
+    end
+    else begin : no_fourth_lane
+        assign x3 = '0;
+        assign executed3 = '0;
+        assign m3 = '0;
+    end
 
     // Predictions resolve in program order even when the physical lanes
     // have crossed. The older instruction alone can redirect a wrong pair.
@@ -1483,8 +1630,13 @@ module core_tile #(
     // Force a singleton first access so a cold row always gets filled
     // and an exception or device read always uses its own PC.
     assign first_legal = memory_map_pkg::is_reservable(m1.address) &&
-        (!m1.d.insn[12] || !m1.address[0]) && (!m1.d.insn[13] || m1.address[1:0] == 0);
-    assign retry_access = m_dual && (!early_verified || !forwarded_safely || !first_legal);
+        (!m1.d.insn[12] || !m1.address[0]) && (!m1.d.insn[13] || m1.address[1:0] == 0) &&
+        (!m1.d.fp || (fp_enabled && (!m1.d.insn[12] || !m1.address[2])));
+    // Retrying both instructions also preserves individual fault PCs
+    // for a disabled unit, invalid rounding mode or non-RAM address.
+    assign retry_math = m_reverse && m_paired_math &&
+        (!m_cacheable || misaligned || !fp_enabled || m_rm > 4 || !fp_pair_ready);
+    assign retry_access = retry_math || (m_dual && (!early_verified || !forwarded_safely || !first_legal));
     always_ff @(posedge clk or negedge tile_n_rst) begin
         if (!tile_n_rst) begin
             split_access <= 1'b0;
@@ -1499,13 +1651,15 @@ module core_tile #(
 
     // The lead hart can redirect the first branch before M. Compute
     // its alternate PC and expected comparison in R. Flipping both
-    // sign bits orders the words as signed values with one comparator.
+    // sign bits orders the words as signed values with unsigned comparisons.
     logic x_equal_test;
     logic x_signed_test;
     logic x_expected;
-    value_t compare_left;
-    value_t compare_right;
-    logic condition_met;
+    logic [2:0] direct_order;
+    logic [2:0] reverse_order;
+    logic [2:0] early_miss;
+    value_t compare_left[3];
+    value_t compare_right[3];
     always_ff @(posedge clk) begin
         x_equal_test <= !r0.insn[14];
         x_signed_test <= r0.insn[14:13] == 2;
@@ -1514,10 +1668,38 @@ module core_tile #(
         x_direction <= !r0.predicted;
         m_repaired <= x_repair;
     end
-    assign compare_left = {executed0.a[31] ^ x_signed_test, executed0.a[30:0]};
-    assign compare_right = {executed0.b[31] ^ x_signed_test, executed0.b[30:0]};
-    assign condition_met = x_equal_test ? executed0.a == executed0.b : compare_left < compare_right;
-    assign x_repair = WIDE && x_valid && x0.d.branch && condition_met != x_expected;
+    // Compare two saved operands or recent primary-lane results
+    // in parallel with forwarding. Other input combinations use the
+    // ordinary branch result in M. The bypasses can arrive in either order.
+    assign compare_left[0] = x0.a.value;
+    assign compare_right[0] = x0.b.value;
+    assign direct_order[0] = x0.a.saved && x0.b.saved;
+    assign reverse_order[0] = 1'b0;
+    assign compare_left[1] = m0.result;
+    assign compare_right[1] = h0.result;
+    assign direct_order[1] = x0.a.primary && x0.b.history;
+    assign reverse_order[1] = x0.b.primary && x0.a.history;
+    assign compare_left[2] = m0.result;
+    assign compare_right[2] = w0;
+    assign direct_order[2] = x0.a.primary && x0.b.writeback;
+    assign reverse_order[2] = x0.b.primary && x0.a.writeback;
+    for (genvar i = 0; i < 3; i++) begin : branch_tests
+        value_t left;
+        value_t right;
+        logic below;
+        logic above;
+        logic equal;
+        logic condition_met;
+        assign left = {compare_left[i][31] ^ x_signed_test, compare_left[i][30:0]};
+        assign right = {compare_right[i][31] ^ x_signed_test, compare_right[i][30:0]};
+        assign below = left < right;
+        assign above = right < left;
+        assign equal = compare_left[i] == compare_right[i];
+        assign condition_met = (x_equal_test && equal) ||
+            (!x_equal_test && ((direct_order[i] && below) || (reverse_order[i] && above)));
+        assign early_miss[i] = (direct_order[i] || reverse_order[i]) && condition_met != x_expected;
+    end
+    assign x_repair = WIDE && x_valid && x0.d.branch && |early_miss;
 
     // A transfer in the younger lane may compute a halfword-aligned
     // target. Reissue it alone for precise instruction-address trapping.
@@ -1526,22 +1708,84 @@ module core_tile #(
     // Retry the second word on an upper-half address or outside RAM so
     // each device operation and each access fault keeps its own PC.
     assign m_store_pair = m_pair && m0.d.store && m1.d.store;
-    assign m_load_math = WIDE && m_pair && m1.d.arithmetic;
+    assign m_paired_math = WIDE && m_pair && m1.d.arithmetic;
     // Register reads and their forwarding selectors must follow the
     // instruction entering H even when a divide makes its partner retry.
-    assign m_launch_math = m_load_math && !m0.miss && !retry_second;
+    assign m_launch_math = m_paired_math && !m0.miss && !retry_second;
     assign retry_second = m_pair && !m_reverse &&
         ((m1.taken && m1.target[1]) || (m_compare && m1.miss) ||
         (m_store_pair && (!m_cacheable || m0.address[2])) ||
-        (m_load_math && (!fp_pair_ready || !fp_enabled || m_rm > 4)));
+        (m_paired_math && (!fp_pair_ready || !fp_enabled || m_rm > 4)));
 
-    // Resolve one transfer per edge. An older FCMP and branch take
-    // priority over training for the next packet, even on a correct guess.
+    // Select operands before M. Slots zero and one can cross.
+    // A coalesced pair exposes only the second result.
+    function automatic logic [4:0] branch_sources(input reg_id_t src);
+        logic first;
+        logic second;
+        logic third;
+        logic saved;
+        third = x_defer_fourth && src != 0 && x2.d.rd == src;
+        second = !third && src != 0 && x1.d.rd == src;
+        first = !third && !second && src != 0 && x0.d.rd == src;
+        saved = !first && !second && !third;
+        return {saved && x_defer_fourth, saved && !x_defer_fourth, third,
+            x_reverse ? first : second, x_reverse ? second : first};
+    endfunction
+
+    function automatic value_t branch_operand(
+        input logic [4:0] choose,
+        input value_t from_third,
+        input value_t from_fourth
+    );
+        return ({32{choose[0]}} & m0.result) | ({32{choose[1]}} & m1.result) |
+            ({32{choose[2]}} & m2.result) | ({32{choose[3]}} & from_third) |
+            ({32{choose[4]}} & from_fourth);
+    endfunction
+
+    logic [4:0] left_sources;
+    logic [4:0] right_sources;
+    decoded_t x_tail;
+    result_t tail_branch;
+    value_t branch_a;
+    value_t branch_b;
+    logic branch_equal;
+    logic branch_signed;
+    logic branch_expected;
+    logic branch_condition;
+    logic branch_taken;
+    logic stale_target;
+    logic branch_miss;
+
+    assign x_tail = x_defer_fourth ? x3.d : x2.d;
+    always_ff @(posedge clk) begin
+        left_sources <= branch_sources(x_tail.rs1);
+        right_sources <= branch_sources(x_tail.rs2);
+        branch_equal <= !x_tail.insn[14];
+        branch_signed <= x_tail.insn[14:13] == 2;
+        branch_expected <= x_tail.predicted ^ x_tail.insn[12];
+        stale_target <= x_tail.predicted && x_tail.guess !=
+            (x_defer_fourth ? x3.relative : x2.relative);
+    end
+
+    assign tail_branch = m_defer_fourth ? m3 : m2;
+    assign branch_a = branch_operand(left_sources, m2.a, m3.a);
+    assign branch_b = branch_operand(right_sources, m2.b, m3.b);
+    assign branch_condition = branch_equal ? branch_a == branch_b :
+        {branch_a[31] ^ branch_signed, branch_a[30:0]} < {branch_b[31] ^ branch_signed, branch_b[30:0]};
+    assign branch_taken = branch_condition ^ tail_branch.d.insn[12];
+    assign branch_miss = (m_defer_third || m_defer_fourth) &&
+        (branch_condition != branch_expected || stale_target);
+
+    // Resolve one transfer per edge. A correct prediction for an FP
+    // comparison can coincide with an M miss on every loop iteration.
+    // Favor the miss so that the younger branch can learn its direction.
     assign compare_valid = h_valid && h_pair && h_compare;
     assign compare_taken = fp_result[0] == h1.d.insn[12];
     assign compare_miss = compare_valid && compare_taken != h1.d.predicted;
     // A deferred FP comparison has no memory operation or long-latency
     // result to wait for. Train it only if the pair executes in H.
+    logic train_compare;
+    assign train_compare = compare_valid && (compare_miss || !correct);
     assign resolve = compare_valid ? execute_head : m_valid && !redirect && !waiting && !(m_pair && m_compare);
     logic keep_third;
     logic keep_fourth;
@@ -1550,7 +1794,7 @@ module core_tile #(
     // A retry can still supersede an X correction.
     assign correct = m_valid && (retry_access || retry_second ||
         (!m_repaired && (m0.miss || (m_pair && m1.miss) ||
-        (m_triple && m2.miss) || (m_quad && m3.miss))));
+        (m_triple && m2.miss) || (m_quad && m3.miss) || branch_miss)));
     always_comb begin
         correction = following_pc(m0);
         if (annul_second || (m_pair && !m_reverse && !m0.miss)) begin
@@ -1562,25 +1806,28 @@ module core_tile #(
         if (keep_fourth && m3.miss) begin
             correction = following_pc(m3);
         end
+        if ((m_defer_third && keep_third) || (m_defer_fourth && keep_fourth)) begin
+            correction = branch_taken ? tail_branch.target : tail_branch.sequential;
+        end
         if (retry_access) begin
             correction = m1.d.pc;
         end
-        if (compare_valid) begin
-            feedback = train_branch(h1.d, compare_taken, h1.target);
+        if ((m_defer_third && keep_third) || (m_defer_fourth && keep_fourth)) begin
+            later = train_branch(tail_branch.d, branch_taken, tail_branch.target);
         end
         else if (keep_fourth && (m3.miss ||
             (!control_flow(m0.d) && !control_flow(m1.d) && !control_flow(m2.d)))) begin
-            feedback = train_branch(m3.d, m3.taken, m3.target);
+            later = train_branch(m3.d, m3.taken, m3.target);
         end
         else if (keep_third && (m2.miss || (!control_flow(m0.d) && !control_flow(m1.d)))) begin
-            feedback = train_branch(m2.d, m2.taken, m2.target);
+            later = train_branch(m2.d, m2.taken, m2.target);
         end
         else if (annul_second || (m_pair && !m0.miss &&
             (m1.miss || (!control_flow(m0.d) && !m0.d.predicted)))) begin
-            feedback = train_branch(m1.d, m1.taken, m1.target);
+            later = train_branch(m1.d, m1.taken, m1.target);
         end
         else begin
-            feedback = train_branch(m0.d, m0.taken, m0.target);
+            later = train_branch(m0.d, m0.taken, m0.target);
         end
     end
 
@@ -1609,9 +1856,17 @@ module core_tile #(
             update <= resolve && (feedback.transfer || feedback.predicted);
         end
     end
+    // Recovery needs the outcome immediately. Register the competing
+    // training records in parallel so the late FP result only has to
+    // select the PC and target on the following cycle.
+    assign earlier = train_branch(h1.d, compare_taken, h1.target);
+    assign feedback = train_compare ? earlier : later;
     always_ff @(posedge clk) begin
-        train <= feedback;
+        choose_earlier <= train_compare;
+        earlier_record <= earlier;
+        later_record <= later;
     end
+    assign train = choose_earlier ? earlier_record : later_record;
 
     logic h_cacheable;
     logic h_exception;
@@ -1624,7 +1879,7 @@ module core_tile #(
 
     // A disabled FP instruction is illegal before effective-address
     // checks. Writes to FS and frm serialize, so both are stable in M.
-    assign encoded_rm = m_load_math ? m1.d.insn[14:12] : m0.d.insn[14:12];
+    assign encoded_rm = m_paired_math ? m1.d.insn[14:12] : m0.d.insn[14:12];
     assign m_rm = encoded_rm == 7 ? frm : encoded_rm;
     assign fp_illegal = m0.d.fp && (!fp_enabled || (m0.d.arithmetic && m_rm > 4));
 
@@ -1689,13 +1944,21 @@ module core_tile #(
             h1 <= m1;
             h2 <= m2;
             h3 <= m3;
-            h_triple <= keep_third && (!m_load_fold || (m_quick && early_load));
-            h_quad <= keep_fourth && (!m_load_fold || (m_quick && early_load));
+            // A memory wait resumes at the resolved successor.
+            if (m_defer_third) begin
+                h2.taken <= branch_taken;
+            end
+            if (m_defer_fourth) begin
+                h3.taken <= branch_taken;
+            end
+            h_triple <= keep_third && (!m_load_fold || quick_available);
+            h_quad <= keep_fourth && (!m_load_fold || quick_available);
             h_compare <= m_compare;
             h_store_pair <= m_store_pair && !m0.miss && !retry_second;
-            h_load_math <= m_launch_math;
+            h_paired_math <= m_launch_math;
+            h_speculative_fp <= m_speculative_fp;
             h_load_fold <= m_load_fold && m_pair && !m0.miss;
-            h_pair <= m_pair && (m_reverse || (!m0.miss && !retry_second && (!m_load_fold || (m_quick && early_load))));
+            h_pair <= m_pair && (m_reverse || (!m0.miss && !retry_second && (!m_load_fold || quick_available)));
             h_annul <= annul_second;
             h_reverse <= m_reverse;
             h_shadow <= m_shadow;
@@ -1707,8 +1970,9 @@ module core_tile #(
         end
         else if (h_load_fold) begin
             // On a refill or snoop stall the forwarded bits can be stale.
-            // Complete the load alone and refetch its consumer.
-            h_pair <= 1'b0;
+            // Keep the older partner of a second-slot load. In
+            // either order refetch everything following the load.
+            h_pair <= h_reverse;
             h_triple <= 1'b0;
             h_quad <= 1'b0;
         end
@@ -1850,18 +2114,27 @@ module core_tile #(
     // it starts. Once held, it finishes or faults before any interrupt.
     assign take_irq = interrupt && !waiting;
     assign execute_head = h_valid && !h_annul && !h_exception && !take_irq;
-    // A paired arithmetic operation consumes no state until the older
-    // load succeeds. A reserved rounder slot makes it retry alone in M.
-    assign fp_valid = execute_head && (h_load_math ? data_ready && !data_error : h0.d.fp);
+    // Launch paired arithmetic at memory completion. If a load
+    // faults, only arithmetic preceding the load survives the trap.
+    // A store queues the pending destination on its completion edge.
+    assign fp_valid = execute_head && (h_paired_math ?
+        data_ready && (h_reverse || !data_error) : h0.d.fp);
     assign data_valid = execute_head && h0.d.memory;
     assign data_clean = execute_head && h0.d.clean;
     assign div_request = execute_head && h0.d.divide;
     assign hold = ((data_valid || data_clean) && !data_ready) || (div_request && !div_ready) || fp_stall;
 
+    // In a reversed pair h1 is the older instruction. Its FP load
+    // survives a synchronous fault on the second access. An interrupt
+    // can precede both instructions only before the second access starts.
+    assign write_speculative_fp = WIDE && h_reverse && h1.d.fp && h1.d.memory && (retire || partial);
+
     velocity_fregs #(.LOW_LATENCY(WIDE)) floating (
         .clk(clk), .n_rst(tile_n_rst),
         .read_insn(m_launch_math ? m1.d.insn : m0.d.insn), .hold(hold),
-        .paired(h_load_math), .companion(h1.d), .pair_ready(fp_pair_ready),
+        .paired(h_paired_math), .companion(h1.d), .pair_ready(fp_pair_ready),
+        .probe_store(m0.d.store), .probe_tag(m0.d.insn[24:20]),
+        .extra_write(write_speculative_fp), .extra_loaded(h_speculative_fp),
         .d(h0.d), .operand(h0.a), .rm(fp_rm),
         .execute(fp_valid), .retire(retire), .loaded(data_read), .store_value(fp_store),
         .store_pending(fp_deferred), .completion(fp_completion),
@@ -1872,7 +2145,7 @@ module core_tile #(
 
     `PRISM_DCACHE_MODULE #(.DEDICATED(WIDE)) data_cache (
         .clk(clk), .n_rst(tile_n_rst), .early_address(early_address),
-        .early_data(early_data), .early_ready(early_ready), .early_verified(early_verified),
+        .early_data(early_data), .early_sampled(early_sampled), .early_verified(early_verified),
         .x_address(x_address), .x_data(x_data), .x_ready(x_ready),
         .probe_address(m0.address),
         .valid(data_valid), .check_early(h_early && !waiting),
@@ -1918,6 +2191,9 @@ module core_tile #(
     // equal data. On a restart H can stall instead of accepting its
     // next bypass value, so the discarded X packet has stale sources.
     always @(posedge clk or negedge tile_n_rst) begin
+        if (tile_n_rst && issue && !discard && r_reads && pointer && !literal_base) begin
+            assert (x_safe);
+        end
         if (tile_n_rst && x_reads && !x0.d.illegal && !redirect) begin
             assert (early_address == x_address);
         end
@@ -1943,7 +2219,8 @@ module core_tile #(
             end
             if (x_quad) begin
                 assert (x_triple && valid_bypass(x3));
-                assert (depends(x3.d, x2.d.rd) == (x_fourth_fold || x_fourth_chain));
+                assert (!x_defer_third);
+                assert (x_defer_fourth || depends(x3.d, x2.d.rd) == (x_fourth_fold || x_fourth_chain));
                 if (x_fourth_fold || x_fourth_chain) begin
                     assert (!x_transform);
                 end
@@ -1954,23 +2231,46 @@ module core_tile #(
             assert (coalesce(h0.d, h1.d));
         end
         if (tile_n_rst && x_valid && WIDE && x0.d.branch) begin
-            assert (x_repair == (executed0.taken != x0.d.predicted));
+            assert ($onehot0({direct_order, reverse_order}));
+            assert (x_repair == ((|direct_order || |reverse_order) && executed0.taken != x0.d.predicted));
         end
         if (tile_n_rst && m_valid && m_repaired && !retry_second && !retry_access) begin
             assert (m0.miss || (m_pair && m1.miss) || (m_triple && m2.miss));
             assert (repaired_pc == correction);
         end
+        if (tile_n_rst && m_valid && (m_defer_third || m_defer_fourth)) begin
+            assert (m_defer_third ? m_triple && !m_quad : m_quad);
+            assert (tail_branch.d.branch && !tail_branch.d.imm[1] && !tail_branch.miss);
+            assert ($onehot(left_sources) && $onehot(right_sources));
+            assert (branch_miss == (branch_taken != tail_branch.d.predicted ||
+                (branch_taken && tail_branch.d.guess != tail_branch.target)));
+            if (depends(tail_branch.d, m0.d.rd)) begin
+                assert (!late(m0.d) || (m_load_fold && m0.d.memory && !m0.d.store));
+            end
+        end
         if (tile_n_rst && m_valid && m_dual) begin
             assert (m_pair && m_reverse && !m0.miss && !m1.miss);
             if (m_triple) begin
-                assert (!depends(m2.d, m0.d.rd) && !depends(m2.d, m1.d.rd));
+                assert (!depends(m2.d, m0.d.rd) && (m_defer_third || !depends(m2.d, m1.d.rd)));
             end
-            assert (load_candidate(m1.d) && !m1.d.lr && !m0.d.lr);
-            assert (load_candidate(m0.d) || m0.d.insn[6:0] == riscv_pkg::STYPE);
+            assert (pair_load(m1.d) && !m1.d.lr && !m0.d.lr);
+            assert (pair_load(m0.d) || m0.d.insn[6:0] == riscv_pkg::STYPE);
+            assert (!(|(fp_access(m1.d) & fp_access(m0.d))));
             assert (m1.d.rd == 0 || m1.d.rd != m0.d.rs1);
             if (store_bypass(m1.d, m0.d)) begin
                 assert (m0.b == m1.result);
             end
+        end
+        if (tile_n_rst && h_valid && h_reverse && h_paired_math) begin
+            assert (h_pair && h0.d.memory && !h_exception && h_cacheable);
+            assert (h1.d.arithmetic && !h1.d.fp_integer);
+            if (h0.d.store) begin
+                assert (h0.d.fp && h0.d.insn[24:20] == h1.d.insn[11:7]);
+                assert (fp_deferred && !data_error);
+            end
+        end
+        if (tile_n_rst && write_speculative_fp) begin
+            assert (h_pair && h1.d.memory && !h1.d.store && fp_enabled);
         end
         if (tile_n_rst && r_valid) begin
             assert (selected_mask[0] == fp_access(r0));
@@ -2021,7 +2321,8 @@ module core_tile #(
         .csr(execute_head && h0.d.csr), .retire(retire || partial),
         .pair(h_pair && !h_annul && !trap), .triple(h_triple && !trap),
         .quad(h_quad && !trap), .mret(execute_head && h0.d.mret),
-        .fp_retire(retire && (h0.d.fp || h_load_math)), .raised(raised), .fp_enabled(fp_enabled), .frm(frm),
+        .fp_retire((retire && h0.d.fp) || ((retire || partial) && h_paired_math) || write_speculative_fp),
+        .raised(raised), .fp_enabled(fp_enabled), .frm(frm),
         .trap(trap), .trap_pc(h_reverse && take_irq ? h1.d.pc : h0.d.pc), .trap_cause(cause), .trap_value(tval),
         .illegal(csr_illegal), .value(csr_value), .mtvec(mtvec), .mepc(mepc),
         .interrupt(interrupt), .irq_cause(irq_cause), .wake(wake), .masked(masked)
@@ -2057,8 +2358,12 @@ module core_tile #(
     // A synchronous fault in the younger lane preserves the older write.
     assign partial = h_valid && h_reverse && !take_irq && (trap || h_annul);
     assign invalidate = execute_head && h0.d.fence_i;
+    // An unavailable sample suppresses all lanes after the load.
+    // A second-slot load can feed only the third or fourth lane.
+    logic replay_load;
+    assign replay_load = h_load_fold && !(h_reverse ? h_triple : h_pair);
     assign restart = trap || (retire && !waiting &&
-        (compare_miss || serial(h0.d) || (h_load_fold && !h_pair)));
+        (compare_miss || serial(h0.d) || replay_load));
     // A stall cancels an early load's dependent operation, so restart
     // after that load even when later instructions were independent.
     always_comb begin

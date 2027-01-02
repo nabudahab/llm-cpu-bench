@@ -16,24 +16,24 @@ GCC 15.2 uses one line in `flags.txt`. Splitting instruction and data RAM shorte
 
 ## Practice results
 
-`practice/bench.py sim` ran one repeat per application on `configs/forge.toml`. All eight CRCs matched Spike. Both time columns use 100 MHz timer ticks. The reference column comes from the four-hart board measurements in `practice/README.md`. The RTL simulation used a 100 MHz CPU. Speedups scale the RTL ticks to the routed clock, so interrupt timing and thread scheduling on hardware can differ.
+`practice/bench.py sim` ran 5 repeats per application from a clean patched tree. I set `target_clock_mhz` to 91.954023 in a manifest extending `configs/forge.toml` to simulate the routed clock. All eight CRCs matched Spike. Times are average 100 MHz timer ticks per repeat. The reference times come from the four-hart board measurements in `practice/README.md`.
 
 | Program | RTL ticks | Reference ticks | Estimated speedup |
 | --- | ---: | ---: | ---: |
-| coremark | 1,146,436 | 5,628,101 | 4.51× |
-| crc32 | 1,416,533 | 12,204,037 | 7.92× |
-| g723_enc | 105,075 | 845,742 | 7.40× |
-| nettle-sha256 | 1,275,048 | 13,533,585 | 9.76× |
-| pm | 2,409,472 | 357,961,908 | 136.61× |
-| xgboost | 1,808,893 | 7,878,241 | 4.00× |
-| cilksort | 224,520 | 979,744 | 4.01× |
-| nw | 79,559 | 782,212 | 9.04× |
+| coremark | 1,246,084 | 5,628,101 | 4.52× |
+| crc32 | 1,540,161 | 12,204,037 | 7.92× |
+| g723_enc | 113,598 | 845,742 | 7.45× |
+| nettle-sha256 | 1,386,258 | 13,533,585 | 9.76× |
+| pm | 2,622,339 | 357,961,908 | 136.50× |
+| xgboost | 1,965,579 | 7,878,241 | 4.01× |
+| cilksort | 240,608 | 979,744 | 4.07× |
+| nw | 85,976 | 782,212 | 9.10× |
 
-Estimated geometric means are **10.594× single-threaded**, **6.023× multithreaded** and **9.199× over eight programs**.
+Estimated geometric means are **10.606× single-threaded**, **6.087× multithreaded** and **9.231× over eight programs**.
 
 ## Verification and limits
 
-Prism’s SoC suite passed with no skips or coverage warnings. All 408 random programs and 108 pressure tests matched Spike across the harts. Separate retirement comparisons checked 6,586,491 records in 320 runs, including interrupt injection. Floating-point tests matched SoftFloat on 97,000,000 operations. PlatformIO device and interrupt tests, a RAM sweep, atomic contention and code visibility passed. The 18 ordering tests saw no forbidden outcomes. A clean rebuild is pending.
+Prism’s SoC suite passed with no skips or coverage warnings. All 408 random programs and 108 pressure tests matched Spike across the harts. Separate retirement comparisons checked 6,586,491 records in 320 runs, including interrupt injection. Floating-point tests matched SoftFloat on 97,000,000 operations. PlatformIO device and interrupt tests, a RAM sweep, atomic contention and code visibility passed. The 18 ordering tests saw no forbidden outcomes. On a clean tree, `practice/check.py` passed all five stages and reproduced the bitstream.
 
 In a separate Xsim RTL diagnostic, related versions missed changes to operands used inside functions in `forge.sv` while the explicit arguments stayed constant. This checkpoint uses the same function calls. The first instruction stayed unknown in the affected runs.
 

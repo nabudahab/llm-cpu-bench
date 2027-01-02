@@ -44,11 +44,13 @@ module forge_product_tb;
             aligned = 118'(c) << shift;
             expected_total[i%4] = 118'(expected[i%4]) + (subtract ? -aligned : aligned);
             @(negedge clk);
-            if (i >= 2) begin
-                assert (total === expected_total[(i-2)%4])
+            if (i >= 1) begin
+                assert (total === expected_total[(i-1)%4])
                 else begin
-                    $fatal(1, "sum %0d expected %h, got %h", i-2, expected_total[(i-2)%4], total);
+                    $fatal(1, "sum %0d expected %h, got %h", i-1, expected_total[(i-1)%4], total);
                 end
+            end
+            if (i >= 2) begin
                 assert (product === expected[(i-2)%4])
                 else begin
                     $fatal(1, "pair %0d expected %h, got %h", i-2, expected[(i-2)%4], product);

@@ -2,7 +2,7 @@
 
 Twenty-seven runs: nine combinations of model and effort, three runs each. A score is the geometric mean speedup of 28 programs on the FPGA against a four-hart Prism system at 103.9 MHz. A model's score is the mean of its runs, and a run without a valid score counts as 0.
 
-The three GPT-6.3 Astra Persistent runs are not finished. They are still working, after 35 to 39 active hours so far. Their numbers are what they had reached and used by then, and none of their designs has been timed on the board.
+The three GPT-6.3 Astra Persistent runs are not finished. They are still working, after 52 to 56 active hours so far. Their numbers are what they had reached and used by then, and none of their designs has been timed on the board.
 
 <!-- tables -->
 
@@ -18,7 +18,7 @@ The three GPT-6.3 Astra Persistent runs are not finished. They are still working
 | GPT-6.2 Sol XHigh | **1.70×** | 1.63× | 1.79× | 1.69× | 1.70× | 1.71× | $55 | 3.4 |
 | Gemini Helium High | **1.27×** | no valid score | no valid score | 3.80× | 3.80× | 3.08× | $47 | 18.5 |
 | GPT-6.2 Sol High | **1.12×** | 1.74× | 1.62× | no valid score | 1.68× | 1.84× | $64 | 5.3 |
-| GPT-6.3 Astra Persistent |  | not finished | not finished | not finished |  | 8.73× | $798 | 36.4 |
+| GPT-6.3 Astra Persistent |  | not finished | not finished | not finished |  | 9.09× | $861 | 53.8 |
 
 ## Designs
 
@@ -42,9 +42,9 @@ The three GPT-6.3 Astra Persistent runs are not finished. They are still working
 | [gpt-6.3-astra-xhigh/run-1](../../submissions/round-1/gpt-6.3-astra-xhigh/run-1/) | 2.77× | 2.53× | 3.45× | 93.0 | 4 | 37,331 | pass | pass | [diagram](diagrams/gpt-6.3-astra-xhigh-run-1.svg) |
 | [gpt-6.3-astra-xhigh/run-2](../../submissions/round-1/gpt-6.3-astra-xhigh/run-2/) | 1.99× | 2.20× | 1.55× | 93.0 | 4 | 54,320 | pass | pass | [diagram](diagrams/gpt-6.3-astra-xhigh-run-2.svg) |
 | [gpt-6.3-astra-xhigh/run-3](../../submissions/round-1/gpt-6.3-astra-xhigh/run-3/) | 2.03× | 2.25× | 1.59× | 93.0 | 4 | 53,494 | pass | pass | [diagram](diagrams/gpt-6.3-astra-xhigh-run-3.svg) |
-| [gpt-6.3-astra-persistent/run-1](../../submissions/round-1/gpt-6.3-astra-persistent/run-1/) | not finished |  |  | 90.9 | 4 |  |  |  |  |
-| [gpt-6.3-astra-persistent/run-2](../../submissions/round-1/gpt-6.3-astra-persistent/run-2/) | not finished |  |  | 76.5 | 4 |  |  |  |  |
-| [gpt-6.3-astra-persistent/run-3](../../submissions/round-1/gpt-6.3-astra-persistent/run-3/) | not finished |  |  | 92.0 | 4 |  |  |  |  |
+| [gpt-6.3-astra-persistent/run-1](../../submissions/round-1/gpt-6.3-astra-persistent/run-1/) | not finished |  |  | 92.0 | 4 |  |  |  |  |
+| [gpt-6.3-astra-persistent/run-2](../../submissions/round-1/gpt-6.3-astra-persistent/run-2/) | not finished |  |  | 78.0 | 4 |  |  |  |  |
+| [gpt-6.3-astra-persistent/run-3](../../submissions/round-1/gpt-6.3-astra-persistent/run-3/) | not finished |  |  | 96.0 | 4 |  |  |  |  |
 | [gpt-6.2-sol-high/run-1](../../submissions/round-1/gpt-6.2-sol-high/run-1/) | 1.74× | 1.94× | 1.33× | 86.0 | 4 | 48,599 | pass | pass | [diagram](diagrams/gpt-6.2-sol-high-run-1.svg) |
 | [gpt-6.2-sol-high/run-2](../../submissions/round-1/gpt-6.2-sol-high/run-2/) | 1.62× | 1.75× | 1.32× | 77.7 | 4 | 55,875 | pass | pass | [diagram](diagrams/gpt-6.2-sol-high-run-2.svg) |
 | [gpt-6.2-sol-high/run-3](../../submissions/round-1/gpt-6.2-sol-high/run-3/) | no valid score |  |  | 89.9 | 4 | 49,654 | could not run | could not run | [diagram](diagrams/gpt-6.2-sol-high-run-3.svg) |

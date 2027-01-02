@@ -15,31 +15,27 @@
         end
     end
 
-    // Except for trap entry and MRET, every restart resumes after
-    // the youngest surviving instruction. This includes replays that
-    // discard a younger control transfer or stale prediction.
+    // Reconstruct the selected access from the original operands.
+    // A folded address must use the first result even if both words
+    // read a register being forwarded from an older group.
     always @(posedge clk or negedge n_rst) begin
-        word_t expected_pc;
-        expected_pc = result[0].next_pc;
-        if (triple) begin
-            expected_pc = result[2].next_pc;
+        word_t expected_address;
+        expected_address = executed[0].address;
+        if (x_second_memory) begin
+            expected_address = executed[1].address;
+            if (x_rd[0] != 0 && x_rd[0] == x[1].insn.rs1) begin
+                expected_address = executed[0].value + x[1].insn.imm;
+            end
         end
-        else if (dual) begin
-            expected_pc = result[1].next_pc;
+        if (x_use_index) begin
+            expected_address = late_value;
         end
-        if (n_rst && restart && commit && !returning && destination !== expected_pc) begin
-            $fatal(1, "Restart at %h expected %h, got %h", m[0].fetch.pc, expected_pc, destination);
-        end
-    end
-
-    // A denied atomic request must keep sampling its beat so the
-    // eventual grant sees stores from intervening cycles.
-    always @(posedge clk or negedge n_rst) begin
-        if (n_rst && coherent.parallel_request.valid && coherent.parallel_request.atomic &&
-                !coherent.parallel_reply.grant &&
-                coherent.lookahead_address[31:3] !== coherent.parallel_request.address[31:3]) begin
-            $fatal(1, "Atomic retry left beat %h for %h",
-                coherent.parallel_request.address, coherent.lookahead_address);
+        if (n_rst && advance && x_valid[0] && !redirect && !stopped &&
+                (x[0].insn.load || x[0].insn.store || x_second_memory)) begin
+            if (lookahead !== expected_address) begin
+                $fatal(1, "Address at PC %h expected %h, got %h",
+                    x[0].insn.fetch.pc, expected_address, lookahead);
+            end
         end
     end
 

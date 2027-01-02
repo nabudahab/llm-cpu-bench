@@ -52,6 +52,17 @@ these cases too. The `assembly`, `lrsc`, `amo` and `stress` names end with a pro
 | --- | --- | --- | --- |
 | `source/core_tiles/velocity/tb/core_tile_tb.sv` | Multiple retirement, skipped loads, traps, interrupt wakeup, floating point and reservations | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
 | `source/core_tiles/velocity/tb/velocity_divider_tb.sv` | Signed and unsigned division, remainders and zero divisors | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_csrs_tb.sv` | Machine counters, FP state, wakeup, interrupt priority and trap return | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_decode_tb.sv` | Signed displacements, register use, fences and illegal instructions | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_execute_tb.sv` | Forwarding, shifts, comparisons and target recovery | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_float_tb.sv` | Result timing, flags, values and integer conversions on both pipelines | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_float_fast_tb.sv` | Signed zeros, NaN boxing, moves, comparisons and invalid flags | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_fregs_tb.sv` | Load forwarding, arithmetic completion, store interlocks and NaN boxing | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_madd_tb.sv` | Exact products, cancellation and normalization before rounding | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_predictor_tb.sv` | Tagged and bimodal lookups, held responses, aliases and replacement | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_root_divide_tb.sv` | Division and square root for both radices and precisions | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_round_tb.sv` | Timing, ties, subnormals, overflow and integer clipping | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
+| `source/core_tiles/velocity/tb/velocity_single_tb.sv` | Fused single-precision results, cancellation and rounding | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
 | `source/core_tiles/base/tb/units/amo_alu_tb.sv` | AMO add, logic, signed and unsigned minimum and maximum | `source/core_tiles/base/core.toml` | [Base atomics](cores.md#how-base-executes-atomics) |
 | `source/core_tiles/base/tb/units/branch_control_tb.sv` | Branch comparisons, jump actions, mismatch encodings | `source/core_tiles/base/core.toml` | [Base core](cores.md#modify-the-base-core) |
 | `source/core_tiles/base/tb/units/branch_pred_tb.sv` | Predictor targets, training delay, saturation, aliasing | `source/core_tiles/base/core.toml` | [Branch prediction](cores.md#branch-prediction) |
@@ -88,7 +99,7 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
 
 | Bench | Checks | Run with | Guide |
 | --- | --- | --- | --- |
-| `source/caches/velocity/instruction/tb/velocity_icache_tb.sv` | Stalls, discarded pairs, refill faults and invalidation | `source/caches/velocity/instruction/component.toml` | [Velocity channels](interfaces.md#velocity-channels) |
+| `source/caches/velocity/instruction/tb/velocity_icache_tb.sv` | Stalls, discarded pairs, validity bits, refill faults and invalidation | `source/caches/velocity/instruction/component.toml` | [Velocity channels](interfaces.md#velocity-channels) |
 | `source/caches/velocity/replica/tb/velocity_dcache_tb.sv` | Posted writes, reservations, early reads, reads after atomics and publication | `source/caches/velocity/replica/component.toml` | [Velocity channels](interfaces.md#velocity-channels) |
 | `source/memory_fabrics/velocity/tb/velocity_bus_tb.sv` | Arbitration, update order, locks and memory errors | `source/memory_fabrics/velocity/fabric.toml` | [Velocity channels](interfaces.md#velocity-channels) |
 | `source/caches/replacement/tb/cache_replacement_tb.sv` | True LRU, tree shapes, FIFO, seeded random, invalid ways and parallel lookups | `source/caches/replacement/component.toml` | [Replacement order](memory.md#replacement-order) |

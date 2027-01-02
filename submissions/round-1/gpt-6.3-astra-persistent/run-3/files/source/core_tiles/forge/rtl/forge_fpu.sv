@@ -199,8 +199,8 @@ module forge_fpu #(
     assign u_op = u_insn[31:27];
     assign u_kind = u_insn[14:12];
 
-    // Nine iterations let every older product enter the rounding
-    // pipeline before the quotient can claim its input.
+    // A divide or root owns the pipeline through its handoff to
+    // rounding. Its operands and tag can then be replaced together.
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
             busy <= 1'b0;
@@ -610,6 +610,9 @@ module forge_fpu #(
     logic unpacked_launch;
     logic already_started;
     logic normalized_launch;
+    logic fraction_available;
+    logic hold_fraction;
+    logic product_waiting;
     assign unpacked_launch = u_valid && !u_fused && a.fraction[52] &&
         (u_op == FSQRT || (u_op == FDIV && b.fraction[52]));
     always_ff @(posedge clk) begin
@@ -627,7 +630,7 @@ module forge_fpu #(
         .single_precision(unpacked_launch ? u_single : norm.info.is_single),
         .a(unpacked_launch ? a.fraction : norm.a.fraction),
         .b(unpacked_launch ? b.fraction : norm.b.fraction),
-        .done(fraction_done), .result(quotient), .sticky(residual)
+        .done(fraction_available), .result(quotient), .sticky(residual)
     );
 
     always_ff @(posedge clk) begin
@@ -706,8 +709,8 @@ module forge_fpu #(
     logic [11:0] exponent_sum;
     logic [12:0] c_shift;
     logic [117:0] fused_total;
-    logic [1:0] fused_range;
-    logic [10:0] fused_base[2];
+    logic fused_range;
+    logic [10:0] fused_base;
     logic normal_inputs;
     logic [5:0] initial_shift;
     logic has_addend;
@@ -743,10 +746,8 @@ module forge_fpu #(
     // growth plus rounding. The product exponent Ea+Eb must stay in
     // [-1019,1010], corresponding to biased input sums [1027,3056].
     always_ff @(posedge clk) begin
-        fused_range[0] <= normal_inputs && exponent_sum >= 1027 && exponent_sum <= 3056;
-        fused_range[1] <= fused_range[0];
-        fused_base[0] <= 11'(exponent_sum - 12'd1026); // bias of 1023 plus three places below bit 104
-        fused_base[1] <= fused_base[0];
+        fused_range <= normal_inputs && exponent_sum >= 1027 && exponent_sum <= 3056;
+        fused_base <= 11'(exponent_sum - 12'd1026); // bias of 1023 plus three places below bit 104
     end
 
     // Encode the leading bit within four nibbles in parallel. Its
@@ -777,10 +778,15 @@ module forge_fpu #(
     end
     assign group_index = highest(occupied);
     assign fused_index = {group_index, position[group_index]};
+    logic fast_fused_usable;
+    logic fast_fused_inexact;
+    fp_t fast_fused_data;
+    logic fast_fused_next;
+    logic fast_fused_response;
     logic issue_usable;
     logic issue_inexact;
     fp_t issue_data;
-    assign issue_usable = SHORTCUTS && fused_range[1] && |occupied;
+    assign fast_fused_usable = SHORTCUTS && fused_range && |occupied;
 
     // Bit 48 is the guard when the leading bit is at 101. For a
     // negative difference the complement is one unit below the
@@ -798,14 +804,18 @@ module forge_fpu #(
     assign guard = aligned_sum[0];
     assign last_bit = aligned_sum[1];
     assign tail = residue[fused_index];
-    assign fused_exponent = fused_base[1] + 11'(fused_index);
+    assign fused_exponent = fused_base + 11'(fused_index);
     assign fused_up = complement ? guard || (last_bit && !tail) : guard && (last_bit || tail);
-    assign fused_truncated = {norm.a.sign_bit ^ norm.b.sign_bit ^ complement, fused_exponent, aligned_sum[52:1]};
-    // Keep the same result available one edge later if an older
-    // operation owns the port at the first opportunity.
+    assign fused_truncated = {raw.a.sign_bit ^ raw.b.sign_bit ^ complement, fused_exponent, aligned_sum[52:1]};
+
+    // Hold copies for two later writeback opportunities. Only the
+    // oldest live operation can claim the port on any of these edges.
     always_ff @(posedge clk) begin
-        issue_data <= fused_up ? fused_truncated + 64'd1 : fused_truncated;
-        issue_inexact <= tail || (guard ^ complement);
+        fast_fused_data <= fused_up ? fused_truncated + 64'd1 : fused_truncated;
+        fast_fused_inexact <= tail || (guard ^ complement);
+        issue_data <= fast_fused_data;
+        issue_inexact <= fast_fused_inexact;
+        issue_usable <= fast_fused_usable;
         fused_data <= issue_data;
         fused_inexact <= issue_inexact;
         fused_usable <= issue_usable;
@@ -938,6 +948,19 @@ module forge_fpu #(
     fp_t rounded;
     logic [4:0] exceptions;
 
+    // Keep issue stopped and leave the quotient in the recurrence
+    // unit until every older product has entered normalization.
+    assign product_waiting = |product_valid || a_valid || s_valid || t_valid;
+    assign fraction_done = (fraction_available || hold_fraction) && !product_waiting;
+    always_ff @(posedge clk or negedge n_rst) begin
+        if (!n_rst) begin
+            hold_fraction <= 1'b0;
+        end
+        else begin
+            hold_fraction <= (fraction_available || hold_fraction) && product_waiting;
+        end
+    end
+
     // Conversions outside the normal range can enter the rounding
     // pipeline once every older operation has reached it. Under
     // contention they keep their position in the product pipeline.
@@ -1022,9 +1045,12 @@ module forge_fpu #(
         (issue_next || norm.widen || (norm.narrow && norm.info.bypass) || (single_arithmetic[1] && (norm.info.bypass ||
         (single_usable_next && norm.info.rm == 0))));
     assign norm_empty_next = !norm_valid && !(|product_valid[2:0]) && suffix_empty_next;
-    assign rapid_next = next_norm && norm_empty_next && (raw.widen || (raw.narrow && special.bypass) ||
+    assign fast_fused_next = next_norm && norm_empty_next && fast_fused_usable &&
+        !special.bypass && raw.info.rm == 0;
+    assign rapid_next = fast_fused_next || (next_norm && norm_empty_next &&
+        (raw.widen || (raw.narrow && special.bypass) ||
         ((single_arithmetic[0] || double_add) &&
-        (special.bypass || (rapid_usable_next && raw.info.rm == 0))));
+        (special.bypass || (rapid_usable_next && raw.info.rm == 0)))));
     assign two_cycle_op = u_fused || u_op inside {FADD, FSUB, FMUL};
     assign direct_next = u_valid && !next_norm && norm_empty_next &&
         (non_arithmetic.bypass || (two_cycle_op && two_cycle_usable_next && u_rm == 0));
@@ -1051,6 +1077,7 @@ module forge_fpu #(
             double_response <= 1'b0;
             fused_response <= 1'b0;
             issue_response <= 1'b0;
+            fast_fused_response <= 1'b0;
             fraction_response <= 1'b0;
             short_response <= 1'b0;
             single_response <= 1'b0;
@@ -1064,7 +1091,8 @@ module forge_fpu #(
             fraction_response <= fraction_short;
             complete <= rounding_valid[3] || fraction_short || double_next || short_next || double_product ||
                 single_next || rapid_next || direct_next;
-            rapid_response <= rapid_next && !special.bypass;
+            rapid_response <= rapid_next && !special.bypass && !fast_fused_next;
+            fast_fused_response <= fast_fused_next;
             double_response <= double_next || (double_product && !fused_usable);
             fused_response <= double_product && fused_usable;
             issue_response <= issue_next;
@@ -1090,17 +1118,28 @@ module forge_fpu #(
             ({5{bypass_short}} & pipeline[1].info.flags) | ({5{bypass_full}} & rounding_info[3].flags);
     end
 
-    assign result = ({64{rounded_response}} & rounded) |
-        ({64{fraction_response}} & fraction_data) |
-        ({64{bypass_response}} & bypass_data) | ({64{direct_response}} & raw.info.data) |
-        ({64{fused_response}} & fused_data) | ({64{issue_response}} & issue_data) |
-        ({64{double_response}} & double_data) | ({64{short_response}} & short_data) |
-        ({64{single_response}} & {32'hffffffff, single_data}) |
+    // A dependent multiply can consume result on the same edge.
+    // Keep groups of three one-hot sources so each bit takes one
+    // LUT6 per group and a final four-input OR.
+    (* keep = "true" *) fp_t long_result;
+    (* keep = "true" *) fp_t direct_result;
+    (* keep = "true" *) fp_t product_result;
+    (* keep = "true" *) fp_t fast_result;
+
+    assign long_result = ({64{rounded_response}} & rounded) |
+        ({64{fraction_response}} & fraction_data) | ({64{bypass_response}} & bypass_data);
+    assign direct_result = ({64{direct_response}} & raw.info.data) |
+        ({64{double_response}} & double_data) | ({64{short_response}} & short_data);
+    assign product_result = ({64{fast_fused_response}} & fast_fused_data) |
+        ({64{fused_response}} & fused_data) | ({64{issue_response}} & issue_data);
+    assign fast_result = ({64{single_response}} & {32'hffffffff, single_data}) |
         ({64{two_cycle_response}} & {32'hffffffff, two_cycle_data}) |
         ({64{rapid_response}} & rapid_data);
+    assign result = long_result | direct_result | product_result | fast_result;
     assign flags = ({5{rounded_response}} & exceptions) |
         ({5{bypass_response}} & bypass_flags) | ({5{direct_response}} & raw.info.flags) |
         {4'b0, (fraction_response && fraction_inexact) ||
+            (fast_fused_response && fast_fused_inexact) ||
             (fused_response && fused_inexact) || (issue_response && issue_inexact) ||
             (double_response && double_inexact) || (short_response && short_inexact) ||
             (single_response && single_inexact) || (rapid_response && rapid_inexact) ||
@@ -1117,7 +1156,7 @@ module forge_fpu #(
                 assert (fraction_info.bypass || |quotient[55:54]);
             end
             assert ($onehot({!complete, fraction_response, rounded_response, bypass_response, direct_response,
-                two_cycle_response, double_response, fused_response, issue_response, short_response,
+                two_cycle_response, double_response, fast_fused_response, fused_response, issue_response, short_response,
                 single_response, rapid_response}));
             assert ($onehot0({rounding_valid[3], fraction_short, double_next, short_next, double_product,
                 single_next, rapid_next, direct_next}));

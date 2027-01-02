@@ -70,10 +70,14 @@ the second word with its own prediction. The issue queue can pair
 instructions across fetch groups. Hart 0 issues up to four instructions
 per cycle. The other harts issue up to two. Each hart can pair a speculative
 integer load with a second integer load or store to an independently
-computed address. A store can use the value from that load. Hart 0 can
-start an independent floating-point operation when a load completes. A synchronous
-fault preserves older instructions' effects. An interrupt can precede the
-group or follow an operation that has already started.
+computed address. A store can use the value from that load.
+Hart 0 can also pair two loads to distinct floating-point registers
+or one integer load with one floating-point load. It can start arithmetic
+on floating-point registers alongside an independent load or a RAM
+store of the result. The last branch of a group can compare results
+from earlier lanes after those results reach the memory stage.
+A synchronous fault preserves older instructions' effects. An interrupt can precede the group or follow an operation
+that has already started.
 
 The floating-point unit tracks pending register writes. Independent integer
 instructions can retire while arithmetic is in flight. A RAM store can queue

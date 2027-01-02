@@ -543,13 +543,12 @@ result from LW, LBU or LHU.
 Both results reach the register file unless
 a fault suppresses them or the second instruction overwrites the first destination.
 
-Integer division takes absolute values in the execution stage. Hart 0
-skips leading zero digits and produces three quotient bits per step.
-The other harts start at the most significant bit and divide two bits
-per step to save logic.
+Integer division takes absolute values in the execution stage. The divider
+skips leading groups of four zero quotient bits. Hart 0 produces four bits
+per step. The other harts produce two bits per step to save logic.
 A divisor of zero, one or signed minus one needs no extra cycles.
 Two nonnegative operands also need no extra cycles when the quotient
-is zero or one. The divider saves both results of a longer operation.
+is less than four. The divider saves both results of a longer operation.
 A request with the same operands and signedness can reuse either result.
 
 The memory stage resolves the group in program order. A control transfer
@@ -571,8 +570,10 @@ If this load addresses a device, the calculation starts in a fresh group
 after the read. A fault preserves the first instruction when the second traps.
 
 Floating-point arithmetic can overlap independent instructions. A pending bit
-per floating-point register holds dependent readers and writers. A separate
-integer port returns comparisons, FMV.X.W and FCLASS one cycle after
+per floating-point register holds dependent readers and writers. The execution
+stage reads the floating-point registers. The memory stage forwards a load
+or arithmetic result to a dependent calculation or store on the write edge.
+It saves the result across stalls. A separate integer port returns comparisons, FMV.X.W and FCLASS one cycle after
 dispatch. A conversion to a signed or unsigned word uses the same port
 after three cycles. Its rounding and range checks can overlap an older product.
 
@@ -600,10 +601,11 @@ A binary32 fused sum can finish in three cycles when a smaller
 product aligns to the addend. It can finish in two if the addend
 has enough room to absorb the product without changing the exponent.
 The trailing zeros of both factors determine exact results and ties.
-Binary64 multiplication with two normal operands can finish in four
-cycles. A fused operation can also finish in four cycles when the
+Binary64 multiplication with two normal operands can finish in three
+cycles. A fused operation can also finish in three cycles when the
 addend fits beside the partial products and the sum needs at most
-three places of left normalization.
+three places of left normalization. The result stays available for
+two more cycles if older operations need the write port.
 Every unit can finish a product in five cycles in either precision.
 A fused operation can finish in seven when the wide adder can determine
 the rounded result and the inexact flag. When the addend trails
@@ -612,10 +614,12 @@ even on the five-cycle path.
 Converting a word or a binary32 value to binary64 is exact for finite
 operands. A conversion from a word or binary64 to binary32 can finish
 in three cycles when the exponent allows direct rounding.
-Division and square root produce three bits per cycle.
+Division and square root produce three bits per cycle. A quotient waits
+for older sums before entering the shared rounding pipeline.
 Normal inputs start the recurrence during unpacking. An in-range
 result can use a single rounding step in round-to-nearest-even mode
 when older operations have drained.
+Execution decodes the CSR address. The memory stage reads its current value.
 A CSR access waits for older results so software sees all
 accrued exception flags.
 The boot service enables floating point and saves the floating-point context

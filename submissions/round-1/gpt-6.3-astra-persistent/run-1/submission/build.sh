@@ -17,12 +17,12 @@ cat > "$out/initial_clock.tcl" <<'TCL'
 # Place and route with an initial fractional CPU divider. The
 # generated CPU clock tracks CLKOUT0 through the output buffer.
 open_checkpoint [lindex $argv 0]
-set_property CLKOUT0_DIVIDE_F 9.750 [get_cells clock_manager]
+set_property CLKOUT0_DIVIDE_F 10.125 [get_cells clock_manager]
 write_checkpoint -force [lindex $argv 1]
 TCL
 vivado -mode batch -nojournal -source "$out/initial_clock.tcl" -tclargs "$checkpoint" "$out/initial_clock.dcp"
 checkpoint="$out/initial_clock.dcp"
-vivado -mode batch -nojournal -source practice/fmax.tcl -tclargs "$checkpoint" "$out" explore
+vivado -mode batch -nojournal -source practice/fmax.tcl -tclargs "$checkpoint" "$out" netdelay
 cat > "$out/fine_clock.tcl" <<'TCL'
 # Use integer feedback and the 1/8 output step of the only generated
 # domain. Keep the board clock, input divider and all paths constrained

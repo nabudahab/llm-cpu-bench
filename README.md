@@ -19,7 +19,7 @@ How well can an AI model design a CPU? Each model gets the same prompt, an open 
 
 A score of 2× means that the programs run twice as fast as on the reference, four small Prism cores at 103.9 MHz. A run without a valid score counts as 0.
 
-**GPT-6.3 Astra Persistent is not finished.** So far its three runs reach 9.11×, 7.89× and 9.20× on the eight practice programs. These are the model's own estimates from simulation, not scores: none of its designs has been timed on the board yet. On the same kind of estimate, Opus reaches 9.72×, 8.47× and 8.48×.
+**GPT-6.3 Astra Persistent is not finished.** So far its three runs reach 9.32×, 8.31× and 9.64× on the eight practice programs. These are the model's own estimates from simulation, not scores: none of its designs has been timed on the board yet. On the same kind of estimate, Opus reaches 9.72×, 8.47× and 8.48×.
 
 [All results](results/round-1/README.md) has every design, program, cost and diagram. [The website](https://nabudahab.com/experiments/cpu-benchmark) shows them as charts.
 

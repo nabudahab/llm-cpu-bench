@@ -736,6 +736,8 @@ old data at FENCE retirement. FENCE.I also invalidates instructions before refet
 eight-byte lines. The [instruction manifest](../source/caches/velocity/instruction/component.toml)
 sets `IIDX_W` to 12 for 32 KiB of instructions. The cache stores each
 instruction with its decoded fields to reuse them on a hit.
+Consecutive lines use opposite banks. A fetch can return two lines in
+the same 128-byte region if at least one line has no branch or jump.
 Each hart also has a data cache with one row
 for every eight bytes of installed RAM. Provide at least 8 KiB of RAM and
 align its base to the next power of two at least as large as its size.

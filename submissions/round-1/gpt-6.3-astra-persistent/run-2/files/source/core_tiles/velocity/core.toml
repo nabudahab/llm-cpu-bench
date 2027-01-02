@@ -5,7 +5,21 @@ retirement_stream = false
 test_tile = "tile.toml"
 test_soc = "../../../configs/velocity.toml"
 test_dirs = ["tb"]
-unit_tests = ["core_tile_tb", "velocity_divider_tb"]
+unit_tests = [
+    "core_tile_tb",
+    "velocity_divider_tb",
+    "velocity_csrs_tb",
+    "velocity_decode_tb",
+    "velocity_execute_tb",
+    "velocity_float_tb",
+    "velocity_float_fast_tb",
+    "velocity_fregs_tb",
+    "velocity_madd_tb",
+    "velocity_predictor_tb",
+    "velocity_root_divide_tb",
+    "velocity_round_tb",
+    "velocity_single_tb",
+]
 dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
 include_dirs = ["rtl"]
 files = [
@@ -64,19 +78,6 @@ WORKER_LANES = 2
 BTB_INDEX_W = { range = [5, 10] }
 ISSUE_LANES = { values = [2, 3, 4] }
 WORKER_LANES = { values = [2, 3] }
-
-[covered_by]
-velocity_csrs = "core_tile_tb"
-velocity_decode = "core_tile_tb"
-velocity_execute = "core_tile_tb"
-velocity_float = "core_tile_tb"
-velocity_fregs = "core_tile_tb"
-velocity_float_fast = "core_tile_tb"
-velocity_madd = "core_tile_tb"
-velocity_single = "core_tile_tb"
-velocity_root_divide = "core_tile_tb"
-velocity_round = "core_tile_tb"
-velocity_predictor = "core_tile_tb"
 
 [capabilities]
 compiler_abi = "ilp32d"

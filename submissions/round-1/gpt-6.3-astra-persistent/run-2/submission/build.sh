@@ -129,4 +129,4 @@ if {$changed} {
     write_bitstream -force [file join $directory system.bit]
 }
 TCL
-vivado -mode batch -nojournal -source "$out/refine.tcl" -tclargs "$out" 0.8 0.45 0.25 0.125
+vivado -mode batch -nojournal -source "$out/refine.tcl" -tclargs "$out" 1.0 0.625 0.34 0.21 0.115

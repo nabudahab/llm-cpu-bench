@@ -51,12 +51,16 @@ module fp_arbiter #(
     assign dispatch = pipeline.ready && (!grant[0] || requests[0].valid);
     assign push = dispatch && packet.fp_write;
 
+    // Select registered requests separately so the direct client's
+    // result bypass crosses only the final choice before the multiplier.
+    (* keep = "true" *) operands_t queued_inputs;
     always_comb begin
-        packet = '0;
-        for (int h = 0; h < CLIENTS; h++) begin
-            packet |= candidates[h] & {$bits(operands_t){grant[h]}};
+        queued_inputs = '0;
+        for (int h = 1; h < CLIENTS; h++) begin
+            queued_inputs |= candidates[h] & {$bits(operands_t){grant[h]}};
         end
     end
+    assign packet = queued_inputs | (candidates[0] & {$bits(operands_t){grant[0]}});
 
     mask_t early;
     mask_t complete;
@@ -159,10 +163,9 @@ module fp_arbiter #(
 `ifndef SYNTHESIS
     logic integer_pending;
     always_ff @(posedge clk or negedge n_rst) begin
-        if (!n_rst) begin
-            integer_pending <= 1'b0;
-        end
-        else begin
+        // The first clock edge can coincide with reset assertion.
+        // Check the grant only after observing reset deasserted.
+        if (n_rst) begin
             assert ($onehot(grant));
             assert (|waiting ? |(grant & waiting) : grant[0]);
             assert (!waiting[0] || requests[0].valid);
@@ -174,6 +177,9 @@ module fp_arbiter #(
             assert (!pipeline.early || integer_pending);
             assert (!dispatch || packet.fp_write || !integer_pending || pipeline.early);
             integer_pending <= (integer_pending && !pipeline.early) || (dispatch && !packet.fp_write);
+        end
+        else begin
+            integer_pending <= 1'b0;
         end
     end
 `endif

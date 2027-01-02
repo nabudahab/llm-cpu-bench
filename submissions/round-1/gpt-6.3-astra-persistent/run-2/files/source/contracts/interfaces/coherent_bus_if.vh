@@ -91,7 +91,7 @@ interface coherent_bus_if;
     import memory_bus_pkg::*;
     import coherence_pkg::*;
 
-    update_t update;
+    coherent_update_t update;
     logic publish;
     logic publish_wait;
 

@@ -6,11 +6,13 @@
 // the original register number. Drain before reading or writing fcsr.
 // Present insn before testing ready. Divide and square root reserve a
 // future rounder slot. Younger operations can use the following slots.
-// With pair_ready, a non-iterative operation can start next cycle.
+// With unreserved high and no iterative launch this cycle, a
+// non-iterative operation can start next cycle.
 // Announce a destination three cycles before complete. launch_release
 // names insn's destination. release_fp names release_rd, with the
 // same register decoded as a one-hot release_mask for issue. short_slot
-// predicts launch_release before classifying the operand values.
+// indicates capacity for a three-cycle result before format and
+// operand checks. Only launch_release commits to that latency.
 // LOW_LATENCY lets standalone double operations reuse the fused
 // multiplier and enter rounding ahead of the full addition pipeline.
 // It also selects three-bit quotient digits for both FP precisions
@@ -23,7 +25,7 @@ module velocity_float #(
     input logic n_rst,
     input logic valid,
     output logic ready,
-    output logic pair_ready,
+    output logic unreserved,
     input logic [31:0] insn,
     input logic [31:0] operand,
     input logic [2:0] rm,
@@ -42,12 +44,7 @@ module velocity_float #(
     output logic [4:0] flags
 );
     import velocity_float_pkg::*;
-    localparam logic [4:0] FADD = 0;
-    localparam logic [4:0] FSUB = 1;
-    localparam logic [4:0] FMUL = 2;
-    localparam logic [4:0] FDIV = 3;
     localparam logic [4:0] FCVT_FORMAT = 8;
-    localparam logic [4:0] FSQRT = 11;
     localparam logic [4:0] FCVT_TO_INT = 24;
     localparam logic [4:0] FCVT_FROM_INT = 26;
     typedef struct packed {
@@ -140,12 +137,10 @@ module velocity_float #(
     // reaches it on edge 12, so reserve the equivalent launch at
     // steps + 4 - 12. Fill the history through that edge to interlock
     // shorter operations with the same schedule as a multiply-add.
-    assign iterative_request = insn[4] && (insn[31:27] inside {FDIV, FSQRT});
+    assign iterative_request = iterative_arithmetic(insn);
     assign steps = divide_steps(insn[25], LOW_LATENCY && insn[31:27] == FDIV);
-    assign ready = occupied_tail == 0 && !(iterative_request && iterative_busy && !div_done);
-    // Even a stalled load can wait for an arbitrarily late response
-    // after this grant. No younger divide can pass it in retirement.
-    assign pair_ready = occupied_tail == 0 && !iterative_request;
+    assign unreserved = occupied_tail == 0;
+    assign ready = unreserved && !(iterative_request && iterative_busy && !div_done);
     assign accept = valid && ready;
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
@@ -176,15 +171,15 @@ module velocity_float #(
             end
         end
     end
+    // The reservation bits carry validity down the pipeline. Sampling
+    // every edge keeps a paired load's ready signal off the operand bank.
     always_ff @(posedge clk) begin
-        if (accept) begin
-            word <= insn;
-            mode <= rm;
-            integer_source <= operand;
-            first <= a;
-            second <= b;
-            third <= c;
-        end
+        word <= insn;
+        mode <= rm;
+        integer_source <= operand;
+        first <= a;
+        second <= b;
+        third <= c;
     end
 
     assign fused = !word[4]; // The four fused opcodes have bit 4 clear.
@@ -321,7 +316,7 @@ module velocity_float #(
 
     assign narrow_fused = !insn[4];
     assign narrow_add = !narrow_fused && (insn[31:27] inside {FADD, FSUB});
-    assign short_format = !insn[25] && (narrow_fused || narrow_add || insn[31:27] == FMUL) &&
+    assign short_format = short_arithmetic(insn) &&
         direct_operand(a) && direct_operand(b) && (!narrow_fused || direct_operand(c));
     always_comb begin
         narrow_x = a[31:0];
@@ -508,9 +503,10 @@ module velocity_float #(
     // Like-signed terms cannot cancel. Either a normal addend or a
     // product in the fast range guarantees a normal or zero result.
     assign fused_range = narrow_op.sign == narrow_z.sign && (normal_range || (|c[30:23]));
-    assign short_slot = LOW_LATENCY && short_free && !insn[25] &&
-        (!insn[4] || (insn[31:27] inside {FADD, FSUB, FMUL}));
-    assign expedite = short_slot && issue_single && (narrow_fused ? fused_range : normal_range);
+    assign short_slot = LOW_LATENCY && short_free;
+    // A free three-cycle slot guarantees that a single can issue.
+    // Use the registered reservation directly at the acceptance edge.
+    assign expedite = accept && short_slot && short_format && (narrow_fused ? fused_range : normal_range);
     assign launch_release = expedite;
     velocity_single #(.FUSE_EARLY(LOW_LATENCY)) narrow (
         .clk(clk), .n_rst(n_rst), .valid(issue_single),
@@ -625,6 +621,7 @@ module velocity_float #(
             assert ($onehot0({sum_done, div_done, converting[2], direct[5]}));
             assert (!(direct[0] && issue_long));
             assert (!(long_release && single_release));
+            assert (!expedite || issue_single);
             if (LOW_LATENCY) begin
                 assert (short_free == (!(|long_pending) && !(|direct) && !(|converting) &&
                     !div_done && !sum_done && !single_release));

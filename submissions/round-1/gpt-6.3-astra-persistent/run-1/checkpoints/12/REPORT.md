@@ -1,24 +1,42 @@
-# Swift on Nexys Video
+# Swift on the Nexys Video
 
-4 identical, in-order, three-issue RV32IMAFD harts run at 88.889 MHz. GCC uses `rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei`, the ilp32d ABI and `-O3 -funroll-loops -fno-tree-loop-distribute-patterns -finline-limit=800` throughout. Fixed-width instructions simplify parallel decode. Each fetch reads four aligned words, with one predictor per word. Storing the decoded controls during refill shortens the path from the instruction cache to issue. A two-bit chooser selects the per-branch or gshare prediction. The lanes forward results and retire in order. A branch can use a preceding load or the ALU result from its own issue group. Single and double arithmetic share a scheduled register write port. A dependent instruction waits for the pending result. Independent work can continue. Each arithmetic pipeline can reuse its just-rounded result on the same edge. Common single-precision results can feed the next arithmetic operation one cycle early. A dependent mask or extension can use the late ALU output and write a separate result. Single-precision addition and subtraction can skip one stage when the shared port is available.
+**Four in-order harts at 88.889 MHz** fit three issue lanes each and keep every hart available for power-of-two workloads. GCC 15.2.0 uses `rv32imafd_zba_zbb_zbc_zbs_zicond_zicsr_zifencei`, ABI `ilp32d` and `-O3 -funroll-loops -fno-tree-loop-distribute-patterns -finline-limit=800` throughout.
 
-The harts share 160 KiB of on-chip RAM. Each hart has a synchronous read replica. Two adjacent loads or two adjacent stores can share a beat if both address opposite words of the same aligned pair. A one-entry buffer absorbs a contended store. A disjoint load can finish as the buffered store takes its grant. All stores use one ordered, byte-enabled broadcast, with forwarding for writes still reaching the replicas. A simultaneous read of the same location sees the old value. Word reservations and exclusive read-modify-write sequences use that same store port. This keeps the load path local while preserving RVWMO order. Each cache fills from its local read port when data accesses leave a slot free. ROM and devices use the blocking port. A second missing beat can start during installation of the first. The boot service, trap entry and PlatformIO applications share the Prism memory map and UART protocol.
+## Where the speed comes from
 
-Vivado 2025.2 routed the complete system for `xc7a200tsbg484-1`. The design uses 99,706 LUTs, 37,732 flip-flops, 266 block RAM tiles and 64 DSPs. After `practice/fmax.tcl` retunes the output divider, the build also checks nearby feedback multipliers. Setup, hold and pulse-width slack are 0.004, 0.013 and 3.000 ns. All 131,722 routable nets are routed. The timing checks found no missing clocks or unconstrained internal endpoints. No timing exceptions were added inside the CPU or RAM. Regenerating a bitstream from the checkpoint reproduced the configuration payload.
+Each hart fetches four aligned words from a 32 KiB instruction cache. Fixed-width instructions and predecode on refill simplify three-wide issue. A two-bit chooser selects a per-branch or gshare predictor for each word. A speculative return stack handles short calls.
 
-## One repeat in RTL
+A branch can use an ALU result from its group. A late ALU can use a preceding load and also feed a mask or extension. Pipelined single and double arithmetic reserve future write slots so independent instructions can continue. Trap entry preserves floating-point state.
 
-All eight program checks and final checksums matched Spike. Ticks are measured at a 125 MHz simulated CPU and a 100 MHz timer. Speedups against the supplied 103.9 MHz Base board results are estimates scaled by the ratio of the board and simulation frequencies.
+Each hart reads a local replica of the shared 160 KiB RAM and refills instructions in spare read cycles. Adjacent words can share a 64-bit beat. Each hart buffers one store. An ordered broadcast handles stores, reservations and atomic updates, with forwarding while writes reach the replicas. ROM and devices use a blocking bus.
 
-| Program | Simulated ticks | Estimated speedup |
-| --- | ---: | ---: |
-| coremark | 859,927 | 4.65× |
-| crc32 | 1,272,473 | 6.82× |
-| g723_enc | 64,215 | 9.37× |
-| nettle-sha256 | 978,301 | 9.84× |
-| pm | 2,278,135 | 111.74× |
-| xgboost | 1,628,151 | 3.44× |
-| cilksort | 170,820 | 4.08× |
-| nw | 64,552 | 8.62× |
+## Timing and board connections
 
-Geometric means are 10.20× for six single-threaded programs, 5.93× for two multithreaded programs and 8.90× overall. 363 generated programs matched Spike across the harts. Prism simulation passed with zero skips. Four-hart code replacement passed 56 trials with 448 distinct snippets. The double-precision pipeline matched SoftFloat on 48 million operations. An optional Vivado RTL reference simulation stopped on an unknown PC before gate comparison. This is under investigation. Physical I/O, board times and hidden programs remain untested.
+Vivado 2025.2 routed all 131,722 routable nets on `xc7a200tsbg484-1` using 99,706 LUTs, 37,732 flip-flops, 266 block RAM tiles and 64 DSPs. The build tunes the MMCM after routing. Worst setup, hold and pulse-width slack are +0.004, +0.013 and +3.000 ns. The timing checks report zero missing clocks and zero unconstrained internal endpoints. No timing exceptions were added inside the CPU or memory system. The bitstream regenerated from the checkpoint has the same configuration payload.
+
+Peripherals run at 100 MHz. J13 carries USB-UART boot traffic. GPIO uses switches, LEDs and Pmod JC. SPI uses Pmod JA with a minimum divider of two.
+
+## Practice results
+
+At the routed frequency all RTL checksums matched Spike. Times are 100 MHz timer ticks per repeat. Speedups compare the five-repeat average to the supplied 103.9 MHz Base board results.
+
+| Program | One repeat | Five, average | Estimated speedup |
+| --- | ---: | ---: | ---: |
+| coremark | 1,209,268 | 1,205,700 | 4.67× |
+| crc32 | 1,789,411 | 1,789,083 | 6.82× |
+| g723_enc | 90,298 | 88,291 | 9.58× |
+| nettle-sha256 | 1,375,731 | 1,373,855 | 9.85× |
+| pm | 3,203,621 | 3,200,491 | 111.85× |
+| xgboost | 2,289,582 | 2,287,663 | 3.44× |
+| cilksort | 240,208 | 235,962 | 4.15× |
+| nw | 90,768 | 88,355 | 8.85× |
+
+The geometric mean is **8.99×** across all eight, **10.25×** on six single-threaded programs and **6.06×** on two multithreaded programs. Hardware floating point gives the largest gain on `pm`.
+
+## Verification and limits
+
+All five rehearsal checks passed on a clean tree, including an identical Vivado configuration payload. Prism's Swift SoC simulation ran with zero skips and 922 Python tests passed. Other checks covered 363 randomized programs, 448 code sequences replaced by peers, 128 million floating-point operations against SoftFloat and 15 million retirement records against Spike. A PlatformIO image ran via simulated USB-UART with both GPIOs, SPI, interrupt handling and four-hart synchronization.
+
+One extra trap trace differed from Spike. Swift reports zero in `mtval` on `EBREAK` like Prism Base. Spike reports the PC. Prism permits either. Independent checks passed on 171 breakpoints. In optional gate-level testing Xsim stopped in the RTL reference on an unknown jump target before netlist comparison.
+
+Board measurements, physical I/O and the hidden programs are unavailable here.

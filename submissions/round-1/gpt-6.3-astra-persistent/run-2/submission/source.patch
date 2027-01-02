@@ -259,7 +259,7 @@ index f3f485f..c431a37 100644
  The boot service runs on tile 0, so it takes tile 0's clock rate. Every tile
  clock must keep running while the SoC resets.
 diff --git a/docs/cores.md b/docs/cores.md
-index b7c1491..5087f5a 100644
+index b7c1491..5565655 100644
 --- a/docs/cores.md
 +++ b/docs/cores.md
 @@ -16,12 +16,13 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
@@ -279,7 +279,7 @@ index b7c1491..5087f5a 100644
  [Base](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/base), [Singlecycle](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/singlecycle) and [Hazard3](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/hazard3).
  
  To switch cores, point the `tile` line of your SoC manifest at a supplied tile
-@@ -55,6 +56,43 @@ encodings; [Compressed instructions](#compressed-instructions) describes how Bas
+@@ -55,6 +56,47 @@ encodings; [Compressed instructions](#compressed-instructions) describes how Bas
  Both execute LR/SC and the AMOs when their ISA includes [A](configuration.md#atomic-instructions);
  Base keeps them atomic against other tiles.
  
@@ -297,10 +297,14 @@ index b7c1491..5087f5a 100644
 +instructions across fetch groups. Hart 0 issues up to four instructions
 +per cycle. The other harts issue up to two. Each hart can pair a speculative
 +integer load with a second integer load or store to an independently
-+computed address. A store can use the value from that load. Hart 0 can
-+start an independent floating-point operation when a load completes. A synchronous
-+fault preserves older instructions' effects. An interrupt can precede the
-+group or follow an operation that has already started.
++computed address. A store can use the value from that load.
++Hart 0 can also pair two loads to distinct floating-point registers
++or one integer load with one floating-point load. It can start arithmetic
++on floating-point registers alongside an independent load or a RAM
++store of the result. The last branch of a group can compare results
++from earlier lanes after those results reach the memory stage.
++A synchronous fault preserves older instructions' effects. An interrupt can precede the group or follow an operation
++that has already started.
 +
 +The floating-point unit tracks pending register writes. Independent integer
 +instructions can retire while arithmetic is in flight. A RAM store can queue
@@ -359,7 +363,7 @@ index 723592a..05f3194 100644
  library support and C++ initialization explicitly.
  
 diff --git a/docs/interfaces.md b/docs/interfaces.md
-index 56644b8..40c53d3 100644
+index 56644b8..cc1f897 100644
 --- a/docs/interfaces.md
 +++ b/docs/interfaces.md
 @@ -117,12 +117,70 @@ another request. Hold `halt`, the terminal cleanup request, until reset; it has
@@ -401,14 +405,14 @@ index 56644b8..40c53d3 100644
 +  clear `defer_write` and supply the value directly on the following cycle.
 +  Device writes wait for the value. Check `error`
 +  before using the response. [The data cache](../source/caches/velocity/replica/rtl/velocity_dcache.sv)
-+  returns the containing word for a byte or halfword. Use the speculative
-+  port when `early_ready` is high on that read's request edge. An incoming
-+  update can take this port while a load uses the main port. With
++  returns the containing word for a byte or halfword. An incoming
++  update can take the speculative port while a load uses the main port. With
 +  `DEDICATED`, X can request a separate lookup on `x_address` two
 +  edges before `valid`. Sample `x_data` on the next edge when
 +  `x_ready` was high at the request. Otherwise X shares the early
 +  address and data port. Capture `early_data` on the edge following
-+  its request. If `early_verified` is high one edge later,
++  its request if `early_sampled` is high at capture. If `early_verified`
++  is high one edge later,
 +  that data can complete an aligned RAM load as of the capture edge.
 +  Check the address and interlock older stores to that row through the
 +  preceding request. Assert `check_early` on the first `valid`
@@ -479,7 +483,7 @@ index 1010650..9c41800 100644
  have no hardware effect; Singlecycle and Hazard3 accept `DIV_BITS` without
  changing their implementations. List exactly one
 diff --git a/docs/memory.md b/docs/memory.md
-index 1cec045..b6d860f 100644
+index 1cec045..36367ad 100644
 --- a/docs/memory.md
 +++ b/docs/memory.md
 @@ -712,9 +712,9 @@ and the [RAM debug port](interfaces.md#physical-ram-debug-port) timing.
@@ -495,7 +499,7 @@ index 1cec045..b6d860f 100644
  [Change caches](configuration.md#change-caches) sets their sets, ways, line size
  and store-queue depth or removes either cache. The instruction cache,
  `live_data` and `probed_data` accept 1, 2, 4 or 8 ways and 8, 16, 32 or 64 bytes
-@@ -727,11 +727,46 @@ In the data caches, only the cacheable RAM window allocates lines; ROM and MMIO
+@@ -727,11 +727,48 @@ In the data caches, only the cacheable RAM window allocates lines; ROM and MMIO
  accesses bypass them and keep their byte enables. Reset and invalidation clear line validity.
  
  A retired store can remain in a [store queue](#store-queue) or dirty in a cache. Cleaning, or eviction of its line, makes it visible to backing RAM.
@@ -509,6 +513,8 @@ index 1cec045..b6d860f 100644
 +eight-byte lines. The [instruction manifest](../source/caches/velocity/instruction/component.toml)
 +sets `IIDX_W` to 12 for 32 KiB of instructions. The cache stores each
 +instruction with its decoded fields to reuse them on a hit.
++Consecutive lines use opposite banks. A fetch can return two lines in
++the same 128-byte region if at least one line has no branch or jump.
 +Each hart also has a data cache with one row
 +for every eight bytes of installed RAM. Provide at least 8 KiB of RAM and
 +align its base to the next power of two at least as large as its size.
@@ -543,7 +549,7 @@ index 1cec045..b6d860f 100644
  The `probed_data` cache combines a private store queue with MSI or MESI coherence;
  [choose the coherence protocol](#choose-the-coherence-protocol) sets it per cache.
  Under MESI, a load miss installs EXCLUSIVE when every peer misses, or SHARED when a peer holds the line.
-@@ -744,7 +779,7 @@ A completed write-back leaves the line EXCLUSIVE under MESI or SHARED under MSI.
+@@ -744,7 +781,7 @@ A completed write-back leaves the line EXCLUSIVE under MESI or SHARED under MSI.
  A read snoop downgrades a resident line to SHARED, and an ownership snoop invalidates it.
  The [coherent bus contract](interfaces.md#coherent-bus) defines these transfers.
  
@@ -552,7 +558,7 @@ index 1cec045..b6d860f 100644
  A dirty peer supplies a requested line while the bus updates memory with the same
  beats, so another cache can observe a stored value before the storing hart cleans
  its cache. Cacheless tiles share data the same way through
-@@ -782,8 +817,8 @@ queue sets in parallel. Only the selected operation updates the policy state.
+@@ -782,8 +819,8 @@ queue sets in parallel. Only the selected operation updates the policy state.
  ### Bus masters and cache coherence
  
  A bus-master peripheral such as [DMA](dma.md) supplies memory accesses independently
@@ -564,7 +570,7 @@ index 1cec045..b6d860f 100644
  describes. Before a master reads RAM, the fabric writes a cache's modified copy of
  the line to memory; a master write invalidates every cached copy after that
 diff --git a/docs/test-catalog.md b/docs/test-catalog.md
-index 5a32df3..7b58fb1 100644
+index 5a32df3..50126d9 100644
 --- a/docs/test-catalog.md
 +++ b/docs/test-catalog.md
 @@ -26,7 +26,7 @@ applicable case, and `CASE` runs one case by name. A
@@ -576,26 +582,37 @@ index 5a32df3..7b58fb1 100644
  shared [masked-WFI case](../source/contracts/interfaces/core_tile_tb_masked_wfi.svh)
  with ordinary WFI. The directed cases of Base and Singlecycle include one shared
  [compressed-fetch case](../source/contracts/interfaces/core_tile_tb_compressed_fetch.svh),
-@@ -50,6 +50,8 @@ these cases too. The `assembly`, `lrsc`, `amo` and `stress` names end with a pro
+@@ -50,6 +50,19 @@ these cases too. The `assembly`, `lrsc`, `amo` and `stress` names end with a pro
  
  | Bench | Checks | Run with | Guide |
  | --- | --- | --- | --- |
 +| `source/core_tiles/velocity/tb/core_tile_tb.sv` | Multiple retirement, skipped loads, traps, interrupt wakeup, floating point and reservations | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
 +| `source/core_tiles/velocity/tb/velocity_divider_tb.sv` | Signed and unsigned division, remainders and zero divisors | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_csrs_tb.sv` | Machine counters, FP state, wakeup, interrupt priority and trap return | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_decode_tb.sv` | Signed displacements, register use, fences and illegal instructions | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_execute_tb.sv` | Forwarding, shifts, comparisons and target recovery | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_float_tb.sv` | Result timing, flags, values and integer conversions on both pipelines | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_float_fast_tb.sv` | Signed zeros, NaN boxing, moves, comparisons and invalid flags | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_fregs_tb.sv` | Load forwarding, arithmetic completion, store interlocks and NaN boxing | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_madd_tb.sv` | Exact products, cancellation and normalization before rounding | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_predictor_tb.sv` | Tagged and bimodal lookups, held responses, aliases and replacement | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_root_divide_tb.sv` | Division and square root for both radices and precisions | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_round_tb.sv` | Timing, ties, subnormals, overflow and integer clipping | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
++| `source/core_tiles/velocity/tb/velocity_single_tb.sv` | Fused single-precision results, cancellation and rounding | `source/core_tiles/velocity/core.toml` | [Velocity](cores.md#velocity) |
  | `source/core_tiles/base/tb/units/amo_alu_tb.sv` | AMO add, logic, signed and unsigned minimum and maximum | `source/core_tiles/base/core.toml` | [Base atomics](cores.md#how-base-executes-atomics) |
  | `source/core_tiles/base/tb/units/branch_control_tb.sv` | Branch comparisons, jump actions, mismatch encodings | `source/core_tiles/base/core.toml` | [Base core](cores.md#modify-the-base-core) |
  | `source/core_tiles/base/tb/units/branch_pred_tb.sv` | Predictor targets, training delay, saturation, aliasing | `source/core_tiles/base/core.toml` | [Branch prediction](cores.md#branch-prediction) |
-@@ -86,6 +88,9 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
+@@ -86,6 +99,9 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
  
  | Bench | Checks | Run with | Guide |
  | --- | --- | --- | --- |
-+| `source/caches/velocity/instruction/tb/velocity_icache_tb.sv` | Stalls, discarded pairs, refill faults and invalidation | `source/caches/velocity/instruction/component.toml` | [Velocity channels](interfaces.md#velocity-channels) |
++| `source/caches/velocity/instruction/tb/velocity_icache_tb.sv` | Stalls, discarded pairs, validity bits, refill faults and invalidation | `source/caches/velocity/instruction/component.toml` | [Velocity channels](interfaces.md#velocity-channels) |
 +| `source/caches/velocity/replica/tb/velocity_dcache_tb.sv` | Posted writes, reservations, early reads, reads after atomics and publication | `source/caches/velocity/replica/component.toml` | [Velocity channels](interfaces.md#velocity-channels) |
 +| `source/memory_fabrics/velocity/tb/velocity_bus_tb.sv` | Arbitration, update order, locks and memory errors | `source/memory_fabrics/velocity/fabric.toml` | [Velocity channels](interfaces.md#velocity-channels) |
  | `source/caches/replacement/tb/cache_replacement_tb.sv` | True LRU, tree shapes, FIFO, seeded random, invalid ways and parallel lookups | `source/caches/replacement/component.toml` | [Replacement order](memory.md#replacement-order) |
  | `source/caches/instruction/tb/icache_tb.sv` | Hits, faults, invalidation, reset; sets, ways and line sizes | `source/caches/instruction/component.toml` | [Change caches](configuration.md#change-caches) |
  | `source/caches/live_data/tb/dcache_tb.sv` | Sets, ways, line sizes, replacement, dirty evictions, MMIO, errors, locks, snoops, clean and halt | `source/caches/live_data/component.toml` | [Change caches](configuration.md#change-caches) |
-@@ -103,7 +108,7 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
+@@ -103,7 +119,7 @@ A cache manifest's `test_tile` key supplies the tile its benches run in.
  | `source/memory_primitives/lut_ram/tb/lut_ram_tb.sv` | Same-cycle reads, old word on the write edge, initial words, 1 to 4 read ports, widths and depths | `source/memory_primitives/lut_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
  | `source/memory_primitives/block_ram/tb/block_ram_tb.sv` | Clocked reads, held outputs, write lanes, old word on the write edge, image loading | `source/memory_primitives/block_ram/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
  | `source/memory_primitives/block_rom/tb/block_rom_tb.sv` | Clocked reads, held output, image, fill and first word | `source/memory_primitives/block_rom/component.toml` | [Memories in RTL](memory.md#use-a-memory-in-your-rtl) |
@@ -604,7 +621,7 @@ index 5a32df3..7b58fb1 100644
  | `source/soc/memory/ddr/tb/ddr_ram_tb.sv` | Blocking RAM beats, errors and reset | `source/soc/memory/ddr/component.toml` | [External RAM controller](interfaces.md#external-ram-controller) |
  | `source/soc/memory/tb/boot_rom_tb.sv` | Capture latency, adjacent reads, last ROM beat | `source/soc/memory/rom.toml` | [RAM and ROM](memory.md#ram-and-rom) |
  | `source/soc/buses/tb/address_decode_tb.sv` | Region edges and capacity limits | `source/soc/buses/blocking.toml` | [Memory map rules](memory.md#memory-map-rules) |
-@@ -191,8 +196,8 @@ support for those crossings, and at most four harts.
+@@ -191,8 +207,8 @@ support for those crossings, and at most four harts.
  
  | Case | Checks | Applies when |
  | --- | --- | --- |
@@ -686,10 +703,10 @@ index 0000000..345fa93
 +files = ["rtl/velocity_icache.sv"]
 diff --git a/source/caches/velocity/instruction/rtl/velocity_icache.sv b/source/caches/velocity/instruction/rtl/velocity_icache.sv
 new file mode 100644
-index 0000000..52c1092
+index 0000000..c16ab82
 --- /dev/null
 +++ b/source/caches/velocity/instruction/rtl/velocity_icache.sv
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,210 @@
 +`include "icache_config.vh"
 +`include "cache_fabric_if.vh"
 +`include "memory_map_pkg.vh"
@@ -701,7 +718,7 @@ index 0000000..52c1092
 +// the outstanding beat drains. Asynchronous low n_rst starts a cold sweep.
 +// A lookup outside installed RAM and ROM returns a fault without bus traffic.
 +// When extra_valid accompanies valid, extra holds the next sequential pair
-+// from the high bank. At least one pair contains no branch or jump.
++// from the opposite bank. At least one pair contains no branch or jump.
 +// Consume through the first predicted transfer or discard the extension.
 +// The caller encodes the fabric beat into PAIR_BITS bits on the refill
 +// completion edge. Both hits and bypasses return this representation.
@@ -746,14 +763,17 @@ index 0000000..52c1092
 +    } row_t;
 +    row_t row[2];
 +    row_t requested;
++    row_t subsequent;
 +    row_t write_row;
-+    (* ram_style = "distributed" *) bitmap_t installed[1 << COLD_BITS];
++    (* ram_style = "block" *) bitmap_t installed[1 << COLD_BITS];
 +    group_id_t sweep;
 +    group_id_t write_group;
 +    bitmap_t write_bits;
 +    bitmap_t probed_group;
 +    bitmap_t probed_slot;
-+    bitmap_t high_group;
++    bitmap_t subsequent_group;
++    logic [3:0] next_pair;
++    logic [INDEX-2:0] even_address;
 +    logic install;
 +    logic live;
 +    logic [TAG-1:0] tag;
@@ -777,9 +797,16 @@ index 0000000..52c1092
 +    assign requested = row[pc[3]];
 +    assign hit = live && requested.ram == fetch_ram && requested.tag == tag;
 +    assign line = returned ? fill_data : requested.data;
-+    assign extra_valid = !pc[3] && |(high_group & probed_slot) && row[1].ram == fetch_ram &&
-+        row[1].tag == tag && (row[1].linear || (row[0].linear && !returned));
-+    assign extra = row[1].data;
++    // Extend inside a 128-byte region. The four-bit increment stays
++    // within a validity slot and never carries into the cache tag.
++    // An odd probe reads the next even row in parallel.
++    assign next_pair = probe_pc[6:3] + 1'b1;
++    assign even_address = {probe_pc[INDEX+2:7], next_pair[3:1]};
++    assign subsequent = row[~pc[3]];
++    assign extra_valid = !(&pc[6:3]) && |(subsequent_group & probed_slot) &&
++        subsequent.ram == fetch_ram && subsequent.tag == tag &&
++        (subsequent.linear || (requested.linear && !returned));
++    assign extra = subsequent.data;
 +    assign fault = !legal || (returned && refill_error);
 +    assign valid = occupied && state == LOOKUP && (returned || !legal || hit);
 +    assign ready = state == LOOKUP && (!occupied || (valid && take));
@@ -787,8 +814,8 @@ index 0000000..52c1092
 +    assign cache_bus.instruction_read = state == REFILL;
 +    assign cache_bus.instruction_address = {pc[31:3], 3'b000};
 +
-+    // Limit the prediction to one pair of the 16-byte block. When a
-+    // refill bypasses bank zero, only the other bank has a usable
++    // Limit the prediction to one of the two pairs. When a
++    // refill bypasses a bank, only the other bank has a usable
 +    // linear bit. A serialized instruction or fault restarts fetch.
 +    function automatic logic straight(input logic [6:0] opcode);
 +        return !(opcode inside {7'h63, 7'h67, 7'h6f}); // branch, JALR, JAL
@@ -801,18 +828,21 @@ index 0000000..52c1092
 +    for (genvar i = 0; i < 2; i++) begin : banks
 +        block_ram #(.WIDTH($bits(row_t)), .WORDS(1 << (INDEX-1))) row_memory (
 +            .clk(clk), .read_enable(advance),
-+            .read_address(probe_pc[4 +: INDEX-1]), .read_data(row[i]),
++            .read_address(i == 0 ? even_address : probe_pc[4 +: INDEX-1]), .read_data(row[i]),
 +            .write_enable(install && pc[3] == 1'(i)),
 +            .write_address(pc[4 +: INDEX-1]), .write_data(write_row)
 +        );
 +    end
 +
 +    assign write_group = state == CLEAR ? sweep : pc[3 +: COLD_BITS];
-+    assign write_bits = installed[write_group] | (bitmap_t'(1) << pc[INDEX+2:COLD_BITS+3]);
++    // A miss keeps the bitmap and slot of its initial lookup until
++    // the refill writes them. Discard cancels the response but cannot
++    // start another probe during REFILL. CLEAR owns the write port.
++    assign write_bits = probed_group | probed_slot;
 +    always_ff @(posedge clk) begin
 +        if (advance) begin
 +            probed_group <= installed[probe_pc[3 +: COLD_BITS]];
-+            high_group <= installed[{probe_pc[4 +: COLD_BITS-1], 1'b1}];
++            subsequent_group <= installed[{probe_pc[7 +: COLD_BITS-4], next_pair}];
 +            probed_slot <= bitmap_t'(1) << probe_pc[INDEX+2:COLD_BITS+3];
 +        end
 +        if (state == CLEAR || install) begin
@@ -889,10 +919,10 @@ index 0000000..52c1092
 +endmodule
 diff --git a/source/caches/velocity/instruction/tb/velocity_icache_tb.sv b/source/caches/velocity/instruction/tb/velocity_icache_tb.sv
 new file mode 100644
-index 0000000..fbb65bf
+index 0000000..1244524
 --- /dev/null
 +++ b/source/caches/velocity/instruction/tb/velocity_icache_tb.sv
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,212 @@
 +`include "cache_fabric_if.vh"
 +`include "memory_map_pkg.vh"
 +`include "soc_config_pkg.vh"
@@ -900,6 +930,7 @@ index 0000000..fbb65bf
 +// One Velocity instruction cache with a scripted blocking fabric. Stall the
 +// request and the consumer independently. Check both banks and the PC after
 +// replacement, redirects, refill faults and invalidation during a refill.
++// Fill every addressable bit in a validity word and revisit the pairs.
 +// Invert the fabric beat to check that both banks store the caller's
 +// payload while branch classification still uses the original words.
 +// Run: make sim source/caches/velocity/instruction/component.toml
@@ -1023,6 +1054,45 @@ index 0000000..fbb65bf
 +        fetch(RAM_BASE);
 +        assert (extra_valid && ~extra == PAIR_B);
 +        consume(RAM_BASE, PAIR_A, 0);
++        // An odd pair can reach the next even row, including
++        // when the fetch starts at the second word.
++        fetch(RAM_BASE + 16);
++        refill(RAM_BASE + 16, PAIR_A, 0, 0, 0);
++        consume(RAM_BASE + 16, PAIR_A, 0);
++        fetch(RAM_BASE + 12);
++        assert (extra_valid && ~extra == PAIR_A);
++        consume(RAM_BASE + 12, PAIR_B, 0);
++        // The last pair in a 128-byte region must not wrap to its first.
++        fetch(RAM_BASE + 120);
++        refill(RAM_BASE + 120, PAIR_A, 0, 0, 0);
++        consume(RAM_BASE + 120, PAIR_A, 0);
++        fetch(RAM_BASE + 124);
++        assert (!extra_valid);
++        consume(RAM_BASE + 124, PAIR_A, 0);
++        // A refill uses the bitmap captured at its probe. The other
++        // bits in the same word must survive an intervening discard.
++        // Eight bytes form a pair. The low index bits select a word.
++        for (int bank = 0; bank < 2; bank++) begin
++            for (int slot = 1; slot < dut.GROUP; slot++) begin
++                logic [31:0] offset;
++                offset = (slot << (3 + dut.COLD_BITS)) + 8 * bank;
++                if (offset < soc_config_pkg::RAM_BYTES) begin
++                    fetch(RAM_BASE + offset);
++                    refill(RAM_BASE + offset, slot[0] ? PAIR_A : PAIR_B, 0, 1, 0);
++                end
++            end
++            for (int slot = 1; slot < dut.GROUP; slot++) begin
++                logic [31:0] offset;
++                offset = (slot << (3 + dut.COLD_BITS)) + 8 * bank;
++                if (offset < soc_config_pkg::RAM_BYTES) begin
++                    fetch(RAM_BASE + offset);
++                    consume(RAM_BASE + offset, slot[0] ? PAIR_A : PAIR_B, 0);
++                end
++            end
++        end
++        fetch(RAM_BASE);
++        assert (extra_valid && ~extra == PAIR_B);
++        consume(RAM_BASE, PAIR_A, 0);
 +        fetch(BOOT_ROM_BASE + 8);
 +        refill(BOOT_ROM_BASE + 8, PAIR_B, 0, 0, 0);
 +        consume(BOOT_ROM_BASE + 8, PAIR_B, 0);
@@ -1105,10 +1175,10 @@ index 0000000..803d9b1
 +evidence = ["rtl/velocity_dcache.sv", "tb/velocity_dcache_tb.sv"]
 diff --git a/source/caches/velocity/replica/rtl/velocity_dcache.sv b/source/caches/velocity/replica/rtl/velocity_dcache.sv
 new file mode 100644
-index 0000000..b04e5a8
+index 0000000..1cb51ff
 --- /dev/null
 +++ b/source/caches/velocity/replica/rtl/velocity_dcache.sv
-@@ -0,0 +1,751 @@
+@@ -0,0 +1,757 @@
 +`include "dcache_config.vh"
 +`include "cache_fabric_if.vh"
 +`include "coherent_bus_if.vh"
@@ -1117,8 +1187,9 @@ index 0000000..b04e5a8
 +
 +// A full RAM replica on clk. Probe one cycle before valid, then hold
 +// valid and the aligned access until ready. The completion edge can
-+// also probe the next address. An accepted early_address reads
-+// the speculative port two or three cycles before valid. DEDICATED
++// also probe the next address. Present early_address two or three
++// cycles before valid. Sample early_data on the next edge only when
++// early_sampled is high. A concurrent write can take the port. DEDICATED
 +// gives that port a private copy of each installed row and lets
 +// x_address use the shared port two cycles before valid. Otherwise
 +// present the X address on early_address and use the same port for
@@ -1151,7 +1222,7 @@ index 0000000..b04e5a8
 +    input logic n_rst,
 +    input logic [31:0] early_address,
 +    output logic [63:0] early_data,
-+    output logic early_ready,
++    output logic early_sampled,
 +    output logic early_verified,
 +    input logic [31:0] x_address,
 +    output logic [63:0] x_data,
@@ -1228,6 +1299,7 @@ index 0000000..b04e5a8
 +    index_t index;
 +    index_t read_index;
 +    index_t early_index;
++    index_t checking;
 +    index_t shared_index;
 +    logic [7:0] mask;
 +    logic [63:0] aligned_store;
@@ -1260,17 +1332,22 @@ index 0000000..b04e5a8
 +    logic writing;
 +    logic space;
 +    logic accept;
-+    logic dequeue;
 +    logic launched;
-+    logic [DEPTH-1:0] queued;
-+    entry_t queue[DEPTH];
++    logic append;
++    // Slot zero also holds the store granted on the last edge.
++    // It remains a bypass source until the update reaches main_data.
++    localparam int PENDING = DEPTH + 1;
++    logic [PENDING-1:0] queued;
++    entry_t queue[PENDING];
 +    entry_t input_store;
-+    entry_t completed[DEPTH];
++    entry_t completed[PENDING];
++    entry_t head;
++    logic have_store;
 +    logic available;
 +    logic [7:0] pending_bytes;
 +    logic [7:0] deferred_mask;
 +    logic [PIPE-1:0] sending;
-+    entry_t sent[PIPE];
++    index_t sent_row;
 +    logic [PIPE-1:0] received;
 +    index_t updated_row[PIPE];
 +    index_t update_index;
@@ -1363,16 +1440,20 @@ index 0000000..b04e5a8
 +        endcase
 +    end
 +
-+    // A data-port grant hands one entry to the merge pipeline. Track
-+    // its row through the visibility edge just like a queued store.
-+    assign input_store = {index, aligned_store, mask, defer_write, write_tag};
-+    assign available = queued[0] && !queue[0].deferred;
++    // A grant frees FIFO space immediately. Delay the physical shift
++    // one cycle to keep bus arbitration off the data registers.
++    // During that cycle slot one already owns the request port.
++    assign input_store = {index, state == SEND ? replacement : aligned_store, mask, defer_write, write_tag};
++    assign head = sending[0] ? queue[1] : queue[0];
++    assign have_store = sending[0] ? queued[1] : queued[0];
++    assign available = have_store && !head.deferred;
 +    for (genvar i = 0; i < 4; i++) begin : capacity
-+        assign store_room[i] = !queued[DEPTH-1-i];
++        assign store_room[i] = sending[0] ? !queued[DEPTH-i] : !queued[DEPTH-1-i];
 +    end
 +    assign space = store_room[0];
-+    assign dequeue = available && !cache_bus.data_wait;
-+    assign launched = dequeue || (state == SEND && !cache_bus.data_wait);
++    assign launched = (available || state == SEND) && !cache_bus.data_wait;
++    // A locked write uses the empty FIFO to track its visibility.
++    assign append = accept || (state == SEND && !cache_bus.data_wait);
 +    assign ordered = !(|queued) && !(|sending);
 +    assign writing = write && !amo && !sc;
 +    assign accept = valid && ready && state == RUN && writing;
@@ -1382,7 +1463,7 @@ index 0000000..b04e5a8
 +    // A single-precision store places the low word on either half.
 +    always_comb begin
 +        pending_bytes = accept && defer_write && index == read_index ? mask : '0;
-+        for (int i = 0; i < DEPTH; i++) begin
++        for (int i = 0; i < PENDING; i++) begin
 +            completed[i] = queue[i];
 +            if (queue[i].deferred) begin
 +                if (queued[i] && queue[i].row == read_index) begin
@@ -1406,32 +1487,31 @@ index 0000000..b04e5a8
 +        else begin
 +            sending <= {sending[PIPE-2:0], launched};
 +            received <= {received[PIPE-2:0], coherent.update.valid};
-+            if (accept && !dequeue) begin
-+                queued <= {queued[DEPTH-2:0], 1'b1};
++            if (append && !sending[0]) begin
++                queued <= {queued[PENDING-2:0], 1'b1};
 +            end
-+            else if (dequeue && !accept) begin
++            else if (sending[0] && !append) begin
 +                queued <= queued >> 1;
 +            end
 +        end
 +    end
 +
-+    // Empty entries sample the incoming store. On a simultaneous grant
-+    // and enqueue it replaces the final occupied entry after the shift.
++    // Empty slots sample the incoming store. A shift on the insertion
++    // edge places it directly behind the youngest surviving store.
 +    always_ff @(posedge clk) begin
-+        for (int i = 0; i < DEPTH-1; i++) begin
-+            if (dequeue) begin
++        for (int i = 0; i < PENDING-1; i++) begin
++            if (sending[0]) begin
 +                queue[i] <= queued[i+1] ? completed[i+1] : input_store;
 +            end
 +            else begin
 +                queue[i] <= queued[i] ? completed[i] : input_store;
 +            end
 +        end
-+        queue[DEPTH-1] <= (!queued[DEPTH-1] || dequeue) ? input_store : completed[DEPTH-1];
-+        sent[0] <= queued[0] ? queue[0] : input_store;
++        queue[PENDING-1] <= (!queued[PENDING-1] || sending[0]) ? input_store : completed[PENDING-1];
++        sent_row <= queue[0].row;
 +        updated_row[0] <= update_index;
 +        recent_mask[0] <= coherent.update.mask;
 +        for (int i = 1; i < PIPE; i++) begin
-+            sent[i] <= sent[i-1];
 +            recent_mask[i] <= recent_mask[i-1];
 +            updated_row[i] <= updated_row[i-1];
 +        end
@@ -1441,23 +1521,12 @@ index 0000000..b04e5a8
 +    // reaching visibility on the probe edge is already in main_data.
 +    // The one retiring on that edge has a separate bypass for store data
 +    // arriving late from the floating-point bank.
-+    localparam int PENDING = DEPTH + PIPE - 1;
-+    entry_t older[PENDING];
-+    logic [PENDING-1:0] older_valid;
 +    logic [7:0] match[PENDING];
 +    logic [63:0] pending_data;
 +    logic [7:0] pending_mask;
 +
-+    for (genvar i = 0; i < PIPE-1; i++) begin : issued_stores
-+        assign older[i] = sent[PIPE-2-i];
-+        assign older_valid[i] = sending[PIPE-2-i];
-+    end
-+    for (genvar i = 0; i < DEPTH; i++) begin : queued_stores
-+        assign older[PIPE-1+i] = queue[i];
-+        assign older_valid[PIPE-1+i] = queued[i];
-+    end
 +    for (genvar i = 0; i < PENDING; i++) begin : address_match
-+        assign match[i] = older_valid[i] && older[i].row == read_index ? older[i].mask : 0;
++        assign match[i] = queued[i] && queue[i].row == read_index ? queue[i].mask : 0;
 +    end
 +    // Resolve priority on the masks before selecting the data bytes.
 +    // Each pair of store inputs can share a LUT with its select bits.
@@ -1472,7 +1541,7 @@ index 0000000..b04e5a8
 +        always_comb begin
 +            pending_data[8*b +: 8] = '0;
 +            for (int i = 0; i < PENDING; i++) begin
-+                pending_data[8*b +: 8] |= {8{winner[i]}} & older[i].data[8*b +: 8];
++                pending_data[8*b +: 8] |= {8{winner[i]}} & queue[i].data[8*b +: 8];
 +            end
 +        end
 +    end
@@ -1544,7 +1613,9 @@ index 0000000..b04e5a8
 +        // Keep the write address off the early read path. A landing
 +        // on this exact row makes the mixed-port read unusable.
 +        (* ram_style = "block" *) logic [63:0] mirror[ROWS];
-+        assign early_ready = !landing_write || landing_index != early_index;
++        // Compare after the RAM read. The second history entry
++        // records the write on that same edge.
++        assign early_sampled = !received[1] || updated_row[1] != checking;
 +
 +        always_ff @(posedge clk) begin
 +            if (32'(early_index) < ROWS) begin
@@ -1560,7 +1631,9 @@ index 0000000..b04e5a8
 +        end
 +    end
 +    else begin : shared_port
-+        assign early_ready = x_ready;
++        always_ff @(posedge clk) begin
++            early_sampled <= x_ready;
++        end
 +        assign early_data = x_data;
 +    end
 +
@@ -1637,9 +1710,7 @@ index 0000000..b04e5a8
 +    // A second load can use the primary port while the earlier one
 +    // reads the speculative port. Reject any pending local write or
 +    // intervening multicast to the speculative row. A write arriving
-+    // before the read clears early_ready on a conflicting address.
-+    index_t checking;
-+    logic sampled;
++    // on the read edge suppresses early_sampled on a collision.
 +    logic modified_row;
 +    logic installed;
 +    assign installed = live[checking[GROUP_BITS-1:0]][checking[INDEX-1:GROUP_BITS]];
@@ -1648,13 +1719,12 @@ index 0000000..b04e5a8
 +            (received[0] && updated_row[0] == checking) ||
 +            (valid && write && index == checking);
 +        for (int i = 0; i < PENDING; i++) begin
-+            modified_row |= older_valid[i] && older[i].row == checking;
++            modified_row |= queued[i] && queue[i].row == checking;
 +        end
 +    end
 +    always_ff @(posedge clk) begin
 +        checking <= early_index;
-+        sampled <= early_ready;
-+        early_verified <= state == RUN && sampled && installed && !modified_row;
++        early_verified <= state == RUN && early_sampled && installed && !modified_row;
 +    end
 +
 +    // An LR samples the value before a coincident multicast. A peer's
@@ -1690,10 +1760,10 @@ index 0000000..b04e5a8
 +    assign coherent.publish = state == PUBLISH;
 +    assign cache_bus.data_read = state == FILL || (state == IO && !write);
 +    assign cache_bus.data_write = available || state == SEND || (state == IO && write);
-+    assign cache_bus.data_address = queued[0] ?
-+        RAM_BASE + 32'({queue[0].row, 3'b000}) : {address[31:3], 3'b000};
-+    assign cache_bus.data_mask = queued[0] ? queue[0].mask : (state == FILL ? 8'hff : mask);
-+    assign cache_bus.data_write_data = queued[0] ? queue[0].data :
++    assign cache_bus.data_address = have_store ?
++        RAM_BASE + 32'({head.row, 3'b000}) : {address[31:3], 3'b000};
++    assign cache_bus.data_mask = have_store ? head.mask : (state == FILL ? 8'hff : mask);
++    assign cache_bus.data_write_data = have_store ? head.data :
 +        (state == SEND ? replacement : aligned_store);
 +    assign local_value = size == 3 ? loaded :
 +        {32'b0, address[2] ? loaded[63:32] : loaded[31:0]};
@@ -1852,7 +1922,13 @@ index 0000000..b04e5a8
 +    always @(posedge clk) begin
 +        if (n_rst && sending[PIPE-1]) begin
 +            assert (coherent.update.valid && !coherent.update.fill &&
-+                sent[PIPE-1].row == update_index);
++                sent_row == update_index);
++        end
++        if (n_rst && sending[0]) begin
++            assert (queued[0] && !queue[0].deferred);
++        end
++        if (n_rst && queued[PENDING-1]) begin
++            assert (sending[0]);
 +        end
 +        if (n_rst && launched) begin
 +            assert (!cache_bus.data_error);
@@ -1862,7 +1938,7 @@ index 0000000..b04e5a8
 +endmodule
 diff --git a/source/caches/velocity/replica/tb/velocity_dcache_tb.sv b/source/caches/velocity/replica/tb/velocity_dcache_tb.sv
 new file mode 100644
-index 0000000..9d9a765
+index 0000000..78bc004
 --- /dev/null
 +++ b/source/caches/velocity/replica/tb/velocity_dcache_tb.sv
 @@ -0,0 +1,440 @@
@@ -1922,7 +1998,7 @@ index 0000000..9d9a765
 +    logic amo;
 +    logic [63:0] read_value;
 +    logic ready;
-+    logic early_ready;
++    logic early_sampled;
 +    logic early_verified;
 +    logic check_early = 0;
 +    logic recent_hit;
@@ -1947,12 +2023,12 @@ index 0000000..9d9a765
 +    logic [7:0] peer_mask = 0;
 +    logic [63:0] peer_value;
 +    logic [63:0] replacement;
-+    update_t accepted;
-+    update_t pipeline[2];
++    coherent_update_t accepted;
++    coherent_update_t pipeline[2];
 +
 +    velocity_dcache #(.DEDICATED(DEDICATED)) dut (
 +        .clk(clk), .n_rst(n_rst), .early_address(probe_address),
-+        .early_data(early_data), .early_ready(early_ready), .early_verified(early_verified),
++        .early_data(early_data), .early_sampled(early_sampled), .early_verified(early_verified),
 +        .x_address(A), .x_data(x_data), .x_ready(x_ready),
 +        .probe_address(probe_address),
 +        .recent_hit(recent_hit), .recent_data(recent_data), .check_recent(check_recent),
@@ -2099,10 +2175,8 @@ index 0000000..9d9a765
 +        peer_mask = 8'h01;
 +        @(negedge clk);
 +        peer_mask = 0;
-+        @(posedge clk);
-+        assert (early_ready);
 +        @(negedge clk);
-+        assert (early_data == {32'd100, 32'd52});
++        assert (early_sampled && early_data == {32'd100, 32'd52});
 +        @(negedge clk);
 +        assert (!early_verified);
 +        address = A;
@@ -2113,6 +2187,8 @@ index 0000000..9d9a765
 +        @(posedge clk);
 +        assert (!ready);
 +        @(negedge clk);
++        // The write reached the array together with the repeated read.
++        assert (!early_sampled);
 +        check_early = 0;
 +        do begin
 +            @(posedge clk);
@@ -2307,7 +2383,7 @@ index 0000000..9d9a765
 +    end
 +endmodule
 diff --git a/source/contracts/interfaces/coherent_bus_if.vh b/source/contracts/interfaces/coherent_bus_if.vh
-index d8b4c27..884ec96 100644
+index d8b4c27..cce9536 100644
 --- a/source/contracts/interfaces/coherent_bus_if.vh
 +++ b/source/contracts/interfaces/coherent_bus_if.vh
 @@ -10,6 +10,16 @@
@@ -2331,7 +2407,7 @@ index d8b4c27..884ec96 100644
      import memory_bus_pkg::*;
      import coherence_pkg::*;
  
-+    update_t update;
++    coherent_update_t update;
 +    logic publish;
 +    logic publish_wait;
 +
@@ -2353,7 +2429,7 @@ index d8b4c27..884ec96 100644
  endinterface
  `endif
 diff --git a/source/contracts/packages/coherence_pkg.vh b/source/contracts/packages/coherence_pkg.vh
-index 6469fea..7628d5c 100644
+index 6469fea..f6d0037 100644
 --- a/source/contracts/packages/coherence_pkg.vh
 +++ b/source/contracts/packages/coherence_pkg.vh
 @@ -18,6 +18,16 @@ package coherence_pkg;
@@ -2368,17 +2444,17 @@ index 6469fea..7628d5c 100644
 +        riscv_pkg::word_t address;
 +        memory_bus_pkg::beat_t data;
 +        memory_bus_pkg::byte_mask_t mask;
-+    } update_t;
++    } coherent_update_t;
 +
      // Line states a coherent cache uses. Both protocols share the bus
      // transactions; the choice sets only the clean state of a line this cache
      // holds alone, so caches using either protocol can share one bus.
 diff --git a/source/core_tiles/velocity/core.toml b/source/core_tiles/velocity/core.toml
 new file mode 100644
-index 0000000..d9ad7c0
+index 0000000..8ae6de2
 --- /dev/null
 +++ b/source/core_tiles/velocity/core.toml
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,98 @@
 +name = "velocity"
 +isa = "rv32imafdb_zbkb_zicond_zicsr_zifencei"
 +uarch = "rtl/core_uarch_pkg.vh"
@@ -2386,7 +2462,21 @@ index 0000000..d9ad7c0
 +test_tile = "tile.toml"
 +test_soc = "../../../configs/velocity.toml"
 +test_dirs = ["tb"]
-+unit_tests = ["core_tile_tb", "velocity_divider_tb"]
++unit_tests = [
++    "core_tile_tb",
++    "velocity_divider_tb",
++    "velocity_csrs_tb",
++    "velocity_decode_tb",
++    "velocity_execute_tb",
++    "velocity_float_tb",
++    "velocity_float_fast_tb",
++    "velocity_fregs_tb",
++    "velocity_madd_tb",
++    "velocity_predictor_tb",
++    "velocity_root_divide_tb",
++    "velocity_round_tb",
++    "velocity_single_tb",
++]
 +dependencies = ["../../contracts/coherence.toml", "../../soc/contracts.toml"]
 +include_dirs = ["rtl"]
 +files = [
@@ -2446,19 +2536,6 @@ index 0000000..d9ad7c0
 +ISSUE_LANES = { values = [2, 3, 4] }
 +WORKER_LANES = { values = [2, 3] }
 +
-+[covered_by]
-+velocity_csrs = "core_tile_tb"
-+velocity_decode = "core_tile_tb"
-+velocity_execute = "core_tile_tb"
-+velocity_float = "core_tile_tb"
-+velocity_fregs = "core_tile_tb"
-+velocity_float_fast = "core_tile_tb"
-+velocity_madd = "core_tile_tb"
-+velocity_single = "core_tile_tb"
-+velocity_root_divide = "core_tile_tb"
-+velocity_round = "core_tile_tb"
-+velocity_predictor = "core_tile_tb"
-+
 +[capabilities]
 +compiler_abi = "ilp32d"
 +status = "implemented"
@@ -2478,10 +2555,10 @@ index 0000000..d9ad7c0
 +limitations = ["The multiple-issue pipeline has no scalar Prism retirement stream."]
 diff --git a/source/core_tiles/velocity/rtl/core_tile.sv b/source/core_tiles/velocity/rtl/core_tile.sv
 new file mode 100644
-index 0000000..1618d85
+index 0000000..b19051c
 --- /dev/null
 +++ b/source/core_tiles/velocity/rtl/core_tile.sv
-@@ -0,0 +1,2129 @@
+@@ -0,0 +1,2434 @@
 +`include "tile_selection.vh"
 +`include "core_uarch_pkg.vh"
 +`include "cache_fabric_if.vh"
@@ -2551,8 +2628,12 @@ index 0000000..1618d85
 +    logic fp_illegal;
 +    logic fp_valid;
 +    logic combine_math;
-+    logic m_load_math;
-+    logic h_load_math;
++    logic math_first;
++    logic store_result;
++    logic load_after;
++    logic retry_math;
++    logic m_paired_math;
++    logic h_paired_math;
 +    logic claim_second;
 +    logic fp_pair_ready;
 +    logic m_launch_math;
@@ -2591,6 +2672,7 @@ index 0000000..1618d85
 +    logic can_triple;
 +    logic can_quad;
 +    localparam int PACKET_BITS = $bits(decoded_t);
++    logic [3:0] group_size; // one-hot candidate for one to four lanes
 +    logic move_one;
 +    logic move_two;
 +    logic move_three;
@@ -2657,6 +2739,9 @@ index 0000000..1618d85
 +    logic dual_access;
 +    logic x_dual;
 +    logic m_dual;
++    logic [63:0] m_speculative_fp;
++    logic [63:0] h_speculative_fp;
++    logic write_speculative_fp;
 +    logic early_verified;
 +    logic first_legal;
 +    logic retry_access;
@@ -2723,11 +2808,19 @@ index 0000000..1618d85
 +    logic beyond;
 +    logic stop_at_third;
 +    logic split_first;
++    logic first_transfers;
++    logic extra_transfers;
++    (* keep = "true" *) value_t sequential_pc;
 +    logic split_extra;
 +    logic omit_last;
 +    logic decode_fault;
 +    training_t train;
 +    training_t feedback;
++    training_t earlier;
++    training_t later;
++    training_t earlier_record;
++    training_t later_record;
++    logic choose_earlier;
 +    logic update;
 +    logic resolve;
 +    logic execute_head;
@@ -2787,20 +2880,22 @@ index 0000000..1618d85
 +    assign advance_pc = probe && fetch_ready;
 +    assign cancel_fetch = discard && !advance_pc;
 +
++    // Compute the fall-through PC in parallel with the tagged predictor.
++    // A taken prediction overrides either split as well as a whole block.
 +    always_comb begin
-+        next_fetch_pc = {fetch_pc[31:3] + 1'b1, 3'b000};
++        sequential_pc = {fetch_pc[31:3] + 1'b1, 3'b000};
 +        if (expand_group) begin
-+            next_fetch_pc = {fetch_pc[31:4] + 1'b1, 4'b0000};
++            sequential_pc = {fetch_pc[31:3] + 29'd2, 3'b000};
 +        end
-+        if (split_first) begin
-+            next_fetch_pc = {fetch_pc[31:3], 3'b100};
++        if (first_transfers) begin
++            sequential_pc = {fetch_pc[31:3], 3'b100};
 +        end
-+        else if (split_extra) begin
-+            next_fetch_pc = {fetch_pc[31:4], 4'b1100};
++        else if (extra_transfers) begin
++            sequential_pc = {fetch_pc[31:3] + 1'b1, 3'b100};
 +        end
-+        if (predict) begin
-+            next_fetch_pc = prediction;
-+        end
++    end
++    always_comb begin
++        next_fetch_pc = predict ? prediction : sequential_pc;
 +        if (redirect) begin
 +            next_fetch_pc = resume_pc;
 +        end
@@ -2844,24 +2939,28 @@ index 0000000..1618d85
 +    decoded_t upper;
 +    decoded_t next_lower;
 +    decoded_t next_upper;
++    logic [3:0] following_pair;
++    assign following_pair = decode_pc[6:3] + 1'b1;
 +    assign lower = expand_word(line[0], {decode_pc[31:3], 3'b000}, decode_history,
 +        predicted && !predicted_position, guess, decode_fault);
 +    assign upper = expand_word(line[1], {decode_pc[31:3], 3'b100}, decode_history,
 +        predicted && predicted_position, guess, decode_fault);
-+    assign next_lower = expand_word(extra[0], {decode_pc[31:4], 4'b1000}, decode_history,
++    assign next_lower = expand_word(extra[0], {decode_pc[31:7], following_pair, 3'b000}, decode_history,
 +        stop_at_third, guess, decode_fault);
-+    assign next_upper = expand_word(extra[1], {decode_pc[31:4], 4'b1100}, decode_history,
++    assign next_upper = expand_word(extra[1], {decode_pc[31:7], following_pair, 3'b100}, decode_history,
 +        beyond && position, guess, decode_fault);
 +
 +    // A second transfer in the same pair needs its own prediction.
 +    // After a not-taken first branch, fetch the second word alone.
 +    // A predicted target always controls the end of the group.
-+    assign split_first = !line_pc[2] && !predict && control_flow(lower) && control_flow(upper);
-+    assign split_extra = expand_group && !predict && control_flow(next_lower) && control_flow(next_upper);
++    assign first_transfers = !line_pc[2] && control_flow(lower) && control_flow(upper);
++    assign extra_transfers = expand_group && control_flow(next_lower) && control_flow(next_upper);
++    assign split_first = !predict && first_transfers;
++    assign split_extra = !predict && extra_transfers;
 +    assign omit_last = stop_at_third || split_extra;
 +
 +    logic [63:0] early_data;
-+    logic early_ready;
++    logic early_sampled;
 +    value_t x_address;
 +    logic [63:0] x_data;
 +    logic x_ready;
@@ -2884,7 +2983,8 @@ index 0000000..1618d85
 +    logic x_factor_left;
 +    value_t low_product;
 +    value_t addend;
-+    logic m_safe;
++    logic quick_available;
++    logic sampled_load;
 +    logic early_load;
 +    logic h_early;
 +    logic recent_hit;
@@ -2893,7 +2993,8 @@ index 0000000..1618d85
 +    logic m_delayed;
 +    logic h_recent;
 +    value_t recent_word;
-+    logic x_quick; // R has looked up this integer load
++    logic x_requested; // R issued a speculative read
++    logic x_quick; // the port accepted that read
 +    logic m_quick;
 +    logic x_reads;
 +    logic r_reads;
@@ -2934,10 +3035,16 @@ index 0000000..1618d85
 +    end
 +
 +    // The store in M has yet to enter the tag array.
++    assign x_quick = x_requested && early_sampled;
 +    assign x_safe = x_quick && !matches_store(quick_row) &&
 +        !(m_valid && m0.d.store && m0.address[14:3] == quick_row);
-+    assign m_safe = m_quick ? forwarded_safely : !matches_store(m0.address[14:3]);
-+    assign early_load = m0.d.memory && !m0.d.store && !m0.d.fp && m_safe && m_sample;
++
++    // Preserve a value already forwarded in X. A later sample has
++    // no consumers yet, so prefer a recent update on the same row.
++    // Both sources need the cache's byte and store checks in H.
++    assign sampled_load = m0.d.memory && !m0.d.store && !m0.d.fp && m_sample;
++    assign quick_available = sampled_load && m_quick && forwarded_safely;
++    assign early_load = quick_available || (sampled_load && !m_quick && !recent_hit);
 +    assign early_word = m0.address[2] ? x_data[63:32] : x_data[31:0];
 +
 +    // If the speculative port lost a race with a store, the multicast
@@ -2948,7 +3055,7 @@ index 0000000..1618d85
 +    // Either successful sample makes the load available. Bypass
 +    // source priority matters only when capturing its value in H.
 +    assign m_delayed = m0.d.fp_integer || (m0.d.memory &&
-+        (m0.d.store || m0.d.fp || (!(m_safe && m_sample) && !recent_hit)));
++        (m0.d.store || m0.d.fp || ((!m_sample || (m_quick && !forwarded_safely)) && !recent_hit)));
 +
 +    // Counts and products forward from H. Only an immediate hit keeps
 +    // load consumers in the pipeline. A miss refetches them while H waits.
@@ -3005,7 +3112,7 @@ index 0000000..1618d85
 +    logic [31:0] h_fp_claim;
 +    // Capture the possible claims before selecting the issuing lanes.
 +    // Only the arithmetic claim can block the next FP operation.
-+    assign claim_second = x_reverse || (x_pair && x1.d.arithmetic);
++    assign claim_second = !x0.d.arithmetic && (x_reverse || (x_pair && x1.d.arithmetic));
 +    assign x_fp_claim = claim_second ? second_claim : first_claim;
 +    assign x_arithmetic_fp = claim_second ? x1.d.arithmetic : x0.d.arithmetic;
 +    always_ff @(posedge clk) begin
@@ -3064,7 +3171,7 @@ index 0000000..1618d85
 +    logic third_ready;
 +    logic byte_shift;
 +    assign byte_shift = r2.insn[6:0] == riscv_pkg::ITYPE && r2.insn[22:20] == 0 &&
-+        (r2.op inside {SLL, SRL, SRA, ROR});
++        (r2.op inside {SLL, SRL, ROR});
 +    assign third_first = depends(r2, r0.rd);
 +    assign third_second = depends(r2, r1.rd);
 +    // A load that feeds lane two can replay all younger lanes.
@@ -3077,11 +3184,40 @@ index 0000000..1618d85
 +        (!third_first && third_second && (foldable(r1, r2) || byte_shift) && !late(r1) &&
 +        !depends(r1, r0.rd) && !accumulate);
 +
++    // Defer a dependent branch to M when all producers can forward
++    // by then. A load in the first slot either passes validation or
++    // replays its consumers. In a double access it replays both slots.
++    function automatic logic delay_branch(input decoded_t branch);
++        logic need_first;
++        logic need_second;
++        logic load_ready;
++        logic reversed_load;
++        need_first = depends(branch, r0.rd);
++        need_second = depends(branch, r1.rd);
++        load_ready = r0.memory && !r0.store && !r0.lr && !r0.fp && available && !combine_math;
++        // The primary port can also sample a second-slot load if
++        // the preceding instruction leaves the address port free.
++        reversed_load = !r0.memory && !r0.fp && r1.memory && !r1.store &&
++            !r1.lr && !r1.fp && available;
++        return branch.branch && (!need_first || !late(r0) || load_ready) &&
++            (!need_second || !late(r1) || reversed_load);
++    endfunction
++
++    logic defer_third;
++    logic defer_fourth;
++    logic x_defer_third;
++    logic x_defer_fourth;
++    logic m_defer_third;
++    logic m_defer_fourth;
++    assign defer_third = (third_first || third_second) && delay_branch(r2);
++    assign defer_fourth = (depends(r3, r0.rd) || depends(r3, r1.rd) || depends(r3, r2.rd)) &&
++        delay_branch(r3);
++
 +    // Lanes two and three take ALU instructions and aligned transfers.
-+    // A deferred compare and its branch keep both retirement slots
-+    // free because the direction is still unknown entering H.
++    // A deferred branch must end the packet. Its direction is still
++    // unknown on the edge that admits the packet to M.
 +    assign can_triple = WIDE && occupied[2] && simple(r2) && !serial(r2) && !r2.barrier &&
-+        !blocked(r2, 1'b0) && third_ready &&
++        !blocked(r2, 1'b0) && (third_ready || defer_third) &&
 +        (r2.rd == 0 || (r2.rd != r0.rd && r2.rd != r1.rd)) && !compare_branch(r0, r1);
 +    // The last two lanes can form a second dependent ALU pair.
 +    // Only a standalone third instruction can supply that result in X.
@@ -3089,7 +3225,8 @@ index 0000000..1618d85
 +    assign fourth_ready = !depends(r3, r2.rd) || (!third_first && !third_second &&
 +        (chain_add(r2, r3) || foldable(r2, r3)));
 +    assign can_quad = LANES == 4 && occupied[3] && simple(r3) && !serial(r3) && !r3.barrier &&
-+        !blocked(r3, 1'b0) && !depends(r3, r0.rd) && !depends(r3, r1.rd) && fourth_ready &&
++        !blocked(r3, 1'b0) && !defer_third &&
++        (defer_fourth || (!depends(r3, r0.rd) && !depends(r3, r1.rd) && fourth_ready)) &&
 +        (r3.rd == 0 || (r3.rd != r0.rd && r3.rd != r1.rd && r3.rd != r2.rd));
 +    assign issue_pair = issue && can_pair;
 +    assign issue_triple = issue_pair && can_triple;
@@ -3110,22 +3247,38 @@ index 0000000..1618d85
 +    assign combine_math = WIDE && !serial(r0) && r0.memory && !r0.store && !r0.lr &&
 +        !serial(r1) && r1.arithmetic && !r1.fp_integer &&
 +        (!r1.insn[4] || r1.insn[31:27] <= 2) && !pair_overlap;
++
++    // Arithmetic can share H with a following RAM load or a store
++    // of the result. M checks the address and result schedule before
++    // committing to the pair. Keep both write ports on distinct registers.
++    assign store_result = r1.fp && r1.store && r0.insn[11:7] == r1.insn[24:20];
++    assign load_after = r1.memory && !r1.store && !r1.lr && !pair_overlap;
++    assign math_first = WIDE && !split_access && !serial(r0) && !serial(r1) &&
++        r0.arithmetic && !r0.fp_integer && (!r0.insn[4] || r0.insn[31:27] <= 2) &&
++        (store_result || load_after) && !r0.predicted && !r1.predicted;
++
++    function automatic logic pair_load(input decoded_t d);
++        return d.memory && !d.store && (WIDE || !d.fp);
++    endfunction
++
 +    // R supplies the older load. The younger load or store owns the
 +    // primary port from M. A store can take its data from the load,
 +    // but its address must be independent. A failed validation cancels
 +    // the whole group before any access reaches H.
-+    assign dual_access = !split_access && available && load_candidate(r0) &&
-+        (load_candidate(r1) || r1.insn[6:0] == riscv_pkg::STYPE) &&
++    assign dual_access = !split_access && available && pair_load(r0) &&
++        (pair_load(r1) || r1.insn[6:0] == riscv_pkg::STYPE) &&
++        (!WIDE || !pair_overlap) &&
 +        !r0.lr && !r1.lr && !r0.barrier && !r1.barrier &&
 +        !serial(r0) && !serial(r1) && !r0.predicted && !r1.predicted &&
 +        (r0.rd == 0 || (r0.rd != r1.rd && r0.rd != r1.rs1));
-+    assign r_pair = LANES >= 2 && r_second && (dual_access || combine_math || pairable(r0, r1) ||
++    assign r_pair = LANES >= 2 && r_second && (dual_access || combine_math ||
++        math_first || pairable(r0, r1) ||
 +        (store_pair(r0, r1) && !upper_base[r0.rs1]));
 +    // Reserve the rest of the first pair before accepting the response.
 +    // If the next pair does not fit as well, probe that pair separately.
 +    // The starting PC and the queue occupancy are both registered.
 +    assign r_ready = !occupied[SLOTS-1] && (line_pc[2] || !occupied[SLOTS-2]);
-+    assign expand_group = WIDE && extra_valid && !occupied[SLOTS-3] &&
++    assign expand_group = WIDE && extra_valid && !(&line_pc[6:3]) && !occupied[SLOTS-3] &&
 +        (line_pc[2] || !occupied[SLOTS-4]);
 +    always_comb begin
 +        extended_valid = occupied;
@@ -3158,18 +3311,18 @@ index 0000000..1618d85
 +        end
 +    end
 +
-+    // A fetch shares its 16-byte PC region and prediction across the
++    // A fetch shares its 128-byte PC region and prediction across the
 +    // queue. The history index advances once per accepted response.
 +    // A full queue stops fetch, so the 32-entry table cannot wrap past
 +    // the oldest of at most SLOTS live responses.
 +    typedef struct packed {
-+        logic [31:4] region;
++        logic [31:7] region;
 +        value_t target;
 +    } fetch_record_t;
 +    (* ram_style = "distributed" *) logic [$bits(fetch_record_t)-1:0] records[1 << $bits(history_t)];
 +    always_ff @(posedge clk) begin
 +        if (decode_valid && r_ready) begin
-+            records[decode_history] <= {decode_pc[31:4], guess};
++            records[decode_history] <= {decode_pc[31:7], guess};
 +        end
 +    end
 +
@@ -3177,9 +3330,17 @@ index 0000000..1618d85
 +    // the surviving words in parallel with issue. Only the issue
 +    // controls and the first two displacements need to shift on that
 +    // edge. This keeps the shift count off the RAM address path.
-+    assign move_one = issue && !can_pair;
-+    assign move_two = issue_pair && !can_triple;
-+    assign move_three = issue_triple && !can_quad;
++
++    // Prepare the shifted controls without waiting for the head's
++    // interlocks. A stall selects the unshifted window on the next
++    // cycle. Only issued words leave the queue.
++    assign group_size[0] = !can_pair;
++    assign group_size[1] = can_pair && !can_triple;
++    assign group_size[2] = can_pair && can_triple && !can_quad;
++    assign group_size[3] = can_pair && can_triple && can_quad;
++    assign move_one = issue && group_size[0];
++    assign move_two = issue && group_size[1];
++    assign move_three = issue && group_size[2];
 +    always_ff @(posedge clk) begin
 +        skip_none <= !issue;
 +        skip_one <= move_one;
@@ -3216,19 +3377,20 @@ index 0000000..1618d85
 +            ({PACKET_BITS{skip_four}} & window[i+4]);
 +
 +        if (i < LANES) begin : head
++            decoded_t candidate;
 +            decoded_t selected;
 +            fetch_record_t record;
++            assign selected = skip_none ? window[i] : candidate;
 +            assign record = records[selected.history];
 +            always_ff @(posedge clk) begin
-+                selected <= ({PACKET_BITS{!issue}} & extended[i]) |
-+                    ({PACKET_BITS{move_one}} & extended[i+1]) |
-+                    ({PACKET_BITS{move_two}} & extended[i+2]) |
-+                    ({PACKET_BITS{move_three}} & extended[i+3]) |
-+                    ({PACKET_BITS{issue_quad}} & extended[i+4]);
++                candidate <= ({PACKET_BITS{group_size[0]}} & extended[i+1]) |
++                    ({PACKET_BITS{group_size[1]}} & extended[i+2]) |
++                    ({PACKET_BITS{group_size[2]}} & extended[i+3]) |
++                    ({PACKET_BITS{group_size[3]}} & extended[i+4]);
 +            end
 +            always_comb begin
 +                packet[i] = selected;
-+                packet[i].pc = {record.region, shifted.pc[3:0]};
++                packet[i].pc = {record.region, shifted.pc[6:0]};
 +                packet[i].insn = shifted.insn;
 +                packet[i].guess = record.target;
 +                packet[i].reads_frs1 = shifted.reads_frs1;
@@ -3447,9 +3609,10 @@ index 0000000..1618d85
 +        return d.memory && !d.store && !d.fp;
 +    endfunction
 +
-+    function automatic logic indexed_add(input decoded_t d);
-+        return (d.op inside {ADD, SH1ADD, SH2ADD, SH3ADD}) && !late(d) &&
-+            !d.divide && !d.csr;
++    function automatic logic indexed_add(input decoded_t d, input logic allow_scaled);
++        logic add_base;
++        add_base = d.op == ADD || (allow_scaled && d.op inside {SH1ADD, SH2ADD, SH3ADD});
++        return add_base && !late(d) && !d.divide && !d.csr;
 +    endfunction
 +
 +    result_t executed0;
@@ -3477,8 +3640,9 @@ index 0000000..1618d85
 +    value_t producer;
 +    logic x_transform;
 +    logic x_permute;
-+    logic [3:0] x_bytes;
-+    logic [1:0] x_rotation;
++    logic [3:0] x_route[4];
++    logic [1:0] rotate_bytes;
++    logic [3:0] byte_enabled;
 +    value_t permuted;
 +    logic x_use_second;
 +    logic [3:0] x_third_table;
@@ -3530,19 +3694,14 @@ index 0000000..1618d85
 +        x_factor_left <= r1.rs1 == product_rd;
 +        x_depends_left <= r0.rd == r1.rs1;
 +        x_table <= transformation(r1, r0.rd);
-+        x_transform <= third_first || third_second;
-+        // Express a byte shift as a rotate and a mask. Only the
-+        // rotation mux and sign fill need the late producer bits.
++        x_defer_third <= issue_triple && defer_third;
++        x_defer_fourth <= issue_quad && defer_fourth;
++        m_defer_third <= x_defer_third;
++        m_defer_fourth <= x_defer_fourth;
++        x_transform <= (third_first || third_second) && !defer_third;
 +        x_permute <= byte_shift;
-+        x_rotation <= r2.op == SLL ? -r2.insn[24:23] : r2.insn[24:23];
-+        if (r2.op == SLL) begin
-+            x_bytes <= 4'hf << r2.insn[24:23];
-+        end
-+        else if (r2.op == ROR) begin
-+            x_bytes <= 4'hf;
-+        end
-+        else begin
-+            x_bytes <= 4'hf >> r2.insn[24:23];
++        for (int b = 0; b < 4; b++) begin
++            x_route[b] <= byte_enabled[b] ? (4'b1 << (2'(b) + rotate_bytes)) : 0;
 +        end
 +        x_use_second <= third_second;
 +        x_third_left <= (third_second ? r1.rd : r0.rd) == r2.rs1;
@@ -3555,12 +3714,27 @@ index 0000000..1618d85
 +    end
 +    assign other_input = x_depends_left ? executed1.b : executed1.a;
 +    assign third_input = x_use_second ? executed1.result : producer;
-+    for (genvar b = 0; b < 4; b++) begin : byte_permutation
-+        logic [1:0] source_byte;
-+        logic sign_fill;
-+        assign source_byte = 2'(b) + x_rotation;
-+        assign sign_fill = x2.d.op == SRA && third_input[31];
-+        assign permuted[8*b +: 8] = x_bytes[b] ? third_input[8*source_byte +: 8] : {8{sign_fill}};
++    // Predecode a one-hot source for each output byte. A logical
++    // shift fills a vacated byte by disabling all four sources.
++    assign rotate_bytes = r2.op == SLL ? -r2.insn[24:23] : r2.insn[24:23];
++    always_comb begin
++        if (r2.op == SLL) begin
++            byte_enabled = 4'hf << r2.insn[24:23];
++        end
++        else if (r2.op == ROR) begin
++            byte_enabled = 4'hf;
++        end
++        else begin
++            byte_enabled = 4'hf >> r2.insn[24:23];
++        end
++    end
++    always_comb begin
++        permuted = 0;
++        for (int b = 0; b < 4; b++) begin
++            for (int i = 0; i < 4; i++) begin
++                permuted[8*b +: 8] |= {8{x_route[b][i]}} & third_input[8*i +: 8];
++            end
++        end
 +    end
 +    assign third_other = x_third_left ? executed2.b : executed2.a;
 +    assign fourth_other = x_fourth_left ? executed3.b : executed3.a;
@@ -3639,6 +3813,8 @@ index 0000000..1618d85
 +    logic h_available;
 +    value_t displacement;
 +    logic base_ready;
++    logic older_ready;
++    logic forward_m;
 +    logic computed_base;
 +
 +    logic base_x2;
@@ -3650,8 +3826,8 @@ index 0000000..1618d85
 +    logic select_first;
 +    logic select_second;
 +    logic pointer;
-+    logic [36:0] select_address;
-+    value_t address_choice[37];
++    logic [26:0] select_address;
++    value_t address_choice[27];
 +
 +    assign r_reverse = issue_pair && (dual_access || (!r0.memory && (late(r1) || r1.fp)));
 +    // The leader uses both lookups on the same edge. Workers
@@ -3695,10 +3871,10 @@ index 0000000..1618d85
 +    assign base_x2 = x_valid && x_triple && base_match(x2.d.rd);
 +    assign base_x3 = x_valid && x_quad && base_match(x3.d.rd);
 +    assign newer_base = base_x0 || base_x1 || base_x2 || base_x3;
-+    assign base_m0 = m_valid && !m_shadow && !newer_base && base_match(m0.d.rd);
-+    assign base_m1 = m_valid && m_pair && !newer_base && base_match(m1.d.rd);
-+    assign base_m2 = m_valid && m_triple && !newer_base && base_match(m2.d.rd);
-+    assign base_m3 = m_valid && m_quad && !newer_base && base_match(m3.d.rd);
++    assign base_m0 = m_valid && !m_shadow && base_match(m0.d.rd);
++    assign base_m1 = m_valid && m_pair && base_match(m1.d.rd);
++    assign base_m2 = m_valid && m_triple && base_match(m2.d.rd);
++    assign base_m3 = m_valid && m_quad && base_match(m3.d.rd);
 +    // Compare all tags in parallel. A primary load in M must already
 +    // hold its result, including the store interlock. H can also
 +    // supply a product or an operand from the multicast bypass.
@@ -3713,23 +3889,28 @@ index 0000000..1618d85
 +    assign base_w2 = base_match(w2_rd);
 +    assign base_w3 = base_match(w3_rd);
 +    assign from_bank = skip_h && !base_w0 && !base_w1 && !base_w2 && !base_w3;
-+    assign m_available = (!late(m0.d) && !m0.d.divide && !m0.d.csr) || (m_quick && early_load);
++    assign m_available = (!late(m0.d) && !m0.d.divide && !m0.d.csr) || quick_available;
 +    assign h_available = !h0.d.fp_integer && !h0.d.divide && !h0.d.csr &&
 +        (!h0.d.memory || h_early || h_recent);
-+    assign computed_base = (base_x0 && indexed_add(x0.d)) ||
-+        (base_x1 && !x_accumulate && indexed_add(x1.d)) ||
-+        (base_x2 && !x_transform && indexed_add(x2.d)) ||
-+        (base_x3 && !x_fourth_chain && indexed_add(x3.d));
++    assign computed_base = (base_x0 && indexed_add(x0.d, 1'b1)) ||
++        (base_x1 && (!x_chain || x_arithmetic) && !x_accumulate && indexed_add(x1.d, 1'b0)) ||
++        (base_x2 && !x_transform && indexed_add(x2.d, 1'b0)) ||
++        (base_x3 && !x_fourth_chain && indexed_add(x3.d, 1'b0));
 +    // A word loaded through R can be the base of the next load.
-+    // blocked() interlocks the consumer on a store conflict. A
-+    // cache retry discards that consumer before it can retire.
-+    assign pointer = WIDE && x_quick && quick_kind == 2 &&
++    // Select its word in parallel with the port collision check.
++    // blocked() holds a dependent instruction if the check fails,
++    // so a speculative address using that word cannot issue.
++    assign pointer = WIDE && x_requested && quick_kind == 2 &&
 +        (x_reverse && !x_dual ? base_x1 : base_x0);
++    // Compute M and H eligibility in parallel with the X tag match.
++    // Only the primary lane in either stage can have a delayed value.
++    assign older_ready = base_m1 || base_m2 || base_m3 ||
++        (base_m0 ? m_available : !base_h0 || h_available);
 +    assign base_ready = literal_base || pointer || (zero_offset && computed_base) ||
-+        (base_m0 && m_available) || base_m1 || base_m2 || base_m3 ||
-+        (skip_m && (!base_h0 || h_available));
++        (!newer_base && older_ready);
 +    assign available = !x_reads && base_ready;
-+    assign r_reads = available && (load_candidate(r0) || (r_reverse && load_candidate(r1)));
++    assign r_reads = available && (load_candidate(r0) ||
++        (r_reverse && (r0.memory || load_candidate(r1))));
 +    assign take_forward = !x_reads && !literal_base;
 +    assign take_bank = take_forward && from_bank;
 +
@@ -3747,10 +3928,11 @@ index 0000000..1618d85
 +    assign address_choice[3] = regs3[base_reg] + displacement;
 +    assign address_choice[4] = r0.imm + displacement;
 +
-+    assign select_address[5] = take_forward && base_m0;
-+    assign select_address[6] = take_forward && base_m1;
-+    assign select_address[7] = take_forward && base_m2;
-+    assign select_address[8] = take_forward && base_m3;
++    assign forward_m = take_forward && !newer_base;
++    assign select_address[5] = forward_m && base_m0;
++    assign select_address[6] = forward_m && base_m1;
++    assign select_address[7] = forward_m && base_m2;
++    assign select_address[8] = forward_m && base_m3;
 +    assign address_choice[5] = m0.result + displacement;
 +    assign address_choice[6] = m1.result + displacement;
 +    assign address_choice[7] = m2.result + displacement;
@@ -3782,27 +3964,29 @@ index 0000000..1618d85
 +
 +    // A chained addition substitutes the first lane's result for
 +    // one source. The second lane's own adder sees the stale source.
++    // Only the three-operand sum forwards in X. A sum following
++    // a Boolean operation can feed an address from M.
 +    assign select_address[19] = take_forward && base_x1 && x_chain && x_arithmetic;
-+    assign select_address[20] = take_forward && base_x1 && x_chain && !x_arithmetic;
 +    assign address_choice[19] = chain_sum;
-+    assign address_choice[20] = chain_logic;
 +
 +    // X supplies an indexed address for a zero-offset load in R.
 +    // X loads put their displacement on operand B, so both kinds of
 +    // address can use the same adders. A legal LR has rs2 = x0.
-+    // Add each scale in parallel to keep the shift off the carry path.
++    // The first lane also bypasses scaled adds. Compute the four sums
++    // in parallel to keep the scale selector off the carry path.
++    // The other lanes forward a scaled result from M.
 +    assign select_first = (take_forward && base_x0 && !pointer) || (x_reads && !x_reverse);
 +    assign select_second = (take_forward && base_x1 && !pointer && !x_chain) || (x_reads && x_reverse);
 +    for (genvar i = 0; i < 4; i++) begin : scale_options
-+        assign select_address[21+i] = select_first && x0.mode.scale == 2'(i);
-+        assign select_address[25+i] = select_second && x1.mode.scale == 2'(i);
-+        assign select_address[29+i] = take_forward && base_x2 && x2.mode.scale == 2'(i);
-+        assign select_address[33+i] = take_forward && base_x3 && x3.mode.scale == 2'(i);
-+        assign address_choice[21+i] = (executed0.a << i) + executed0.b;
-+        assign address_choice[25+i] = (executed1.a << i) + executed1.b;
-+        assign address_choice[29+i] = (executed2.a << i) + executed2.b;
-+        assign address_choice[33+i] = (executed3.a << i) + executed3.b;
++        assign select_address[20+i] = select_first && x0.mode.scale == 2'(i);
++        assign address_choice[20+i] = (executed0.a << i) + executed0.b;
 +    end
++    assign select_address[24] = select_second;
++    assign select_address[25] = take_forward && base_x2;
++    assign select_address[26] = take_forward && base_x3;
++    assign address_choice[24] = executed1.a + executed1.b;
++    assign address_choice[25] = executed2.a + executed2.b;
++    assign address_choice[26] = executed3.a + executed3.b;
 +    always_comb begin
 +        early_address = 0;
 +        for (int i = 0; i < $size(address_choice); i++) begin
@@ -3858,35 +4042,30 @@ index 0000000..1618d85
 +        x1.relative <= r1.pc + r1.imm;
 +        x1.even_base <= r1.guess - r1.imm;
 +        x1.odd_base <= {r1.guess[31:1], 1'b1} - r1.imm;
-+        x2.d <= r2;
-+        x2.mode <= lane_mode(r2.op);
-+        x2.a <= read_source(r2, 1'b0, 1'b0);
-+        x2.b <= read_source(r2, 1'b1, 1'b0);
-+        x2.relative <= r2.pc + r2.imm;
-+        x2.even_base <= '0;
-+        x2.odd_base <= '0;
-+        x3.d <= r3;
-+        x3.mode <= lane_mode(r3.op);
-+        x3.a <= read_source(r3, 1'b0, 1'b0);
-+        x3.b <= read_source(r3, 1'b1, 1'b0);
-+        x3.relative <= r3.pc + r3.imm;
-+        x3.even_base <= '0;
-+        x3.odd_base <= '0;
++
 +        // All lanes read in program order. Cross the first two outputs only for
 +        // a late second instruction. Its integer result is produced in
 +        // H or W, so the M bypass always uses the ordinary ALU output.
 +        // An arriving write can take the R port. Retry in X and
 +        // wait for H if a second arrival takes the X port.
-+        x_quick <= r_reads && early_ready;
++        x_requested <= r_reads;
 +        x_dual <= issue_pair && dual_access;
 +        m_dual <= x_dual;
++        // FLD consumes the whole beat. FLW uses the same word select
++        // as LW and sets the NaN-boxing bits before writeback.
++        m_speculative_fp <= x0.d.insn[12] ? early_data : {32'hffff_ffff, quick_result};
 +        m_sample <= (x_quick && !x_dual) || x_ready;
 +        quick_offset <= early_address[2:0];
 +        quick_kind <= r0.memory ? r0.insn[14:12] : r1.insn[14:12];
 +        m_quick <= x_quick && !x_dual;
 +        // If an early load feeds another lane, replay the younger
 +        // instructions together whenever its data needs a retry.
-+        m_load_fold <= (x_fold || (x_triple && x_transform && !x_use_second)) && x0.d.memory;
++        m_load_fold <= !x_dual && ((x0.d.memory &&
++            (x_fold || (x_triple && x_transform && !x_use_second) ||
++            (x_defer_third && depends(x2.d, x0.d.rd)) ||
++            (x_defer_fourth && depends(x3.d, x0.d.rd)))) ||
++            (x1.d.memory && x_reverse && ((x_defer_third && depends(x2.d, x1.d.rd)) ||
++            (x_defer_fourth && depends(x3.d, x1.d.rd)))));
 +        x_reverse <= r_reverse;
 +        x_shadow <= issue_pair && r0.rd != 0 && r0.rd == r1.rd;
 +        m_shadow <= x_shadow;
@@ -3900,20 +4079,6 @@ index 0000000..1618d85
 +        m1 <= x_reverse ? executed0 : executed1;
 +        if (x_dual) begin
 +            m1.result <= quick_result;
-+        end
-+        m2 <= executed2;
-+        m3 <= executed3;
-+        if (x_fourth_fold) begin
-+            m3.result <= transform(x3.d.op, executed2.result, fourth_clear, fourth_set);
-+        end
-+        else if (x_fourth_chain) begin
-+            m3.result <= x_fourth_arithmetic ? fourth_sum : fourth_logic;
-+        end
-+        if (x_transform && x_permute) begin
-+            m2.result <= permuted;
-+        end
-+        else if (x_transform) begin
-+            m2.result <= transform(x2.d.op, third_input, third_clear, third_set);
 +        end
 +        if (x_test) begin
 +            m1.taken <= test_taken;
@@ -3948,15 +4113,74 @@ index 0000000..1618d85
 +        .result(executed1)
 +    );
 +
-+    velocity_execute third_lane (
-+        .x(x2), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
-+        .result(executed2)
-+    );
++    // X and M feed the bypass network even for a shorter issue
++    // group. Tie off absent lanes at elaboration so their forwarding
++    // paths cannot form a feedback loop through other ALUs.
++    if (LANES >= 3) begin : third_lane
++        velocity_execute execute (
++            .x(x2), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
++            .result(executed2)
++        );
 +
-+    velocity_execute fourth_lane (
-+        .x(x3), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
-+        .result(executed3)
-+    );
++        always_ff @(posedge clk) begin
++            x2.d <= r2;
++            x2.mode <= lane_mode(r2.op);
++            x2.a <= read_source(r2, 1'b0, 1'b0);
++            x2.b <= read_source(r2, 1'b1, 1'b0);
++            x2.relative <= r2.pc + r2.imm;
++            x2.even_base <= '0;
++            x2.odd_base <= '0;
++
++            m2 <= executed2;
++            if (x_defer_third) begin
++                m2.miss <= 1'b0;
++            end
++            if (x_transform && x_permute) begin
++                m2.result <= permuted;
++            end
++            else if (x_transform) begin
++                m2.result <= transform(x2.d.op, third_input, third_clear, third_set);
++            end
++        end
++    end
++    else begin : no_third_lane
++        assign x2 = '0;
++        assign executed2 = '0;
++        assign m2 = '0;
++    end
++
++    if (LANES >= 4) begin : fourth_lane
++        velocity_execute execute (
++            .x(x3), .m0(m0.result), .m1(m1.result), .m2(m2.result), .m3(m3.result), .h0(h0.result), .w0(w0),
++            .result(executed3)
++        );
++
++        always_ff @(posedge clk) begin
++            x3.d <= r3;
++            x3.mode <= lane_mode(r3.op);
++            x3.a <= read_source(r3, 1'b0, 1'b0);
++            x3.b <= read_source(r3, 1'b1, 1'b0);
++            x3.relative <= r3.pc + r3.imm;
++            x3.even_base <= '0;
++            x3.odd_base <= '0;
++
++            m3 <= executed3;
++            if (x_defer_fourth) begin
++                m3.miss <= 1'b0;
++            end
++            if (x_fourth_fold) begin
++                m3.result <= transform(x3.d.op, executed2.result, fourth_clear, fourth_set);
++            end
++            else if (x_fourth_chain) begin
++                m3.result <= x_fourth_arithmetic ? fourth_sum : fourth_logic;
++            end
++        end
++    end
++    else begin : no_fourth_lane
++        assign x3 = '0;
++        assign executed3 = '0;
++        assign m3 = '0;
++    end
 +
 +    // Predictions resolve in program order even when the physical lanes
 +    // have crossed. The older instruction alone can redirect a wrong pair.
@@ -3967,8 +4191,13 @@ index 0000000..1618d85
 +    // Force a singleton first access so a cold row always gets filled
 +    // and an exception or device read always uses its own PC.
 +    assign first_legal = memory_map_pkg::is_reservable(m1.address) &&
-+        (!m1.d.insn[12] || !m1.address[0]) && (!m1.d.insn[13] || m1.address[1:0] == 0);
-+    assign retry_access = m_dual && (!early_verified || !forwarded_safely || !first_legal);
++        (!m1.d.insn[12] || !m1.address[0]) && (!m1.d.insn[13] || m1.address[1:0] == 0) &&
++        (!m1.d.fp || (fp_enabled && (!m1.d.insn[12] || !m1.address[2])));
++    // Retrying both instructions also preserves individual fault PCs
++    // for a disabled unit, invalid rounding mode or non-RAM address.
++    assign retry_math = m_reverse && m_paired_math &&
++        (!m_cacheable || misaligned || !fp_enabled || m_rm > 4 || !fp_pair_ready);
++    assign retry_access = retry_math || (m_dual && (!early_verified || !forwarded_safely || !first_legal));
 +    always_ff @(posedge clk or negedge tile_n_rst) begin
 +        if (!tile_n_rst) begin
 +            split_access <= 1'b0;
@@ -3983,13 +4212,15 @@ index 0000000..1618d85
 +
 +    // The lead hart can redirect the first branch before M. Compute
 +    // its alternate PC and expected comparison in R. Flipping both
-+    // sign bits orders the words as signed values with one comparator.
++    // sign bits orders the words as signed values with unsigned comparisons.
 +    logic x_equal_test;
 +    logic x_signed_test;
 +    logic x_expected;
-+    value_t compare_left;
-+    value_t compare_right;
-+    logic condition_met;
++    logic [2:0] direct_order;
++    logic [2:0] reverse_order;
++    logic [2:0] early_miss;
++    value_t compare_left[3];
++    value_t compare_right[3];
 +    always_ff @(posedge clk) begin
 +        x_equal_test <= !r0.insn[14];
 +        x_signed_test <= r0.insn[14:13] == 2;
@@ -3998,10 +4229,38 @@ index 0000000..1618d85
 +        x_direction <= !r0.predicted;
 +        m_repaired <= x_repair;
 +    end
-+    assign compare_left = {executed0.a[31] ^ x_signed_test, executed0.a[30:0]};
-+    assign compare_right = {executed0.b[31] ^ x_signed_test, executed0.b[30:0]};
-+    assign condition_met = x_equal_test ? executed0.a == executed0.b : compare_left < compare_right;
-+    assign x_repair = WIDE && x_valid && x0.d.branch && condition_met != x_expected;
++    // Compare two saved operands or recent primary-lane results
++    // in parallel with forwarding. Other input combinations use the
++    // ordinary branch result in M. The bypasses can arrive in either order.
++    assign compare_left[0] = x0.a.value;
++    assign compare_right[0] = x0.b.value;
++    assign direct_order[0] = x0.a.saved && x0.b.saved;
++    assign reverse_order[0] = 1'b0;
++    assign compare_left[1] = m0.result;
++    assign compare_right[1] = h0.result;
++    assign direct_order[1] = x0.a.primary && x0.b.history;
++    assign reverse_order[1] = x0.b.primary && x0.a.history;
++    assign compare_left[2] = m0.result;
++    assign compare_right[2] = w0;
++    assign direct_order[2] = x0.a.primary && x0.b.writeback;
++    assign reverse_order[2] = x0.b.primary && x0.a.writeback;
++    for (genvar i = 0; i < 3; i++) begin : branch_tests
++        value_t left;
++        value_t right;
++        logic below;
++        logic above;
++        logic equal;
++        logic condition_met;
++        assign left = {compare_left[i][31] ^ x_signed_test, compare_left[i][30:0]};
++        assign right = {compare_right[i][31] ^ x_signed_test, compare_right[i][30:0]};
++        assign below = left < right;
++        assign above = right < left;
++        assign equal = compare_left[i] == compare_right[i];
++        assign condition_met = (x_equal_test && equal) ||
++            (!x_equal_test && ((direct_order[i] && below) || (reverse_order[i] && above)));
++        assign early_miss[i] = (direct_order[i] || reverse_order[i]) && condition_met != x_expected;
++    end
++    assign x_repair = WIDE && x_valid && x0.d.branch && |early_miss;
 +
 +    // A transfer in the younger lane may compute a halfword-aligned
 +    // target. Reissue it alone for precise instruction-address trapping.
@@ -4010,22 +4269,84 @@ index 0000000..1618d85
 +    // Retry the second word on an upper-half address or outside RAM so
 +    // each device operation and each access fault keeps its own PC.
 +    assign m_store_pair = m_pair && m0.d.store && m1.d.store;
-+    assign m_load_math = WIDE && m_pair && m1.d.arithmetic;
++    assign m_paired_math = WIDE && m_pair && m1.d.arithmetic;
 +    // Register reads and their forwarding selectors must follow the
 +    // instruction entering H even when a divide makes its partner retry.
-+    assign m_launch_math = m_load_math && !m0.miss && !retry_second;
++    assign m_launch_math = m_paired_math && !m0.miss && !retry_second;
 +    assign retry_second = m_pair && !m_reverse &&
 +        ((m1.taken && m1.target[1]) || (m_compare && m1.miss) ||
 +        (m_store_pair && (!m_cacheable || m0.address[2])) ||
-+        (m_load_math && (!fp_pair_ready || !fp_enabled || m_rm > 4)));
++        (m_paired_math && (!fp_pair_ready || !fp_enabled || m_rm > 4)));
 +
-+    // Resolve one transfer per edge. An older FCMP and branch take
-+    // priority over training for the next packet, even on a correct guess.
++    // Select operands before M. Slots zero and one can cross.
++    // A coalesced pair exposes only the second result.
++    function automatic logic [4:0] branch_sources(input reg_id_t src);
++        logic first;
++        logic second;
++        logic third;
++        logic saved;
++        third = x_defer_fourth && src != 0 && x2.d.rd == src;
++        second = !third && src != 0 && x1.d.rd == src;
++        first = !third && !second && src != 0 && x0.d.rd == src;
++        saved = !first && !second && !third;
++        return {saved && x_defer_fourth, saved && !x_defer_fourth, third,
++            x_reverse ? first : second, x_reverse ? second : first};
++    endfunction
++
++    function automatic value_t branch_operand(
++        input logic [4:0] choose,
++        input value_t from_third,
++        input value_t from_fourth
++    );
++        return ({32{choose[0]}} & m0.result) | ({32{choose[1]}} & m1.result) |
++            ({32{choose[2]}} & m2.result) | ({32{choose[3]}} & from_third) |
++            ({32{choose[4]}} & from_fourth);
++    endfunction
++
++    logic [4:0] left_sources;
++    logic [4:0] right_sources;
++    decoded_t x_tail;
++    result_t tail_branch;
++    value_t branch_a;
++    value_t branch_b;
++    logic branch_equal;
++    logic branch_signed;
++    logic branch_expected;
++    logic branch_condition;
++    logic branch_taken;
++    logic stale_target;
++    logic branch_miss;
++
++    assign x_tail = x_defer_fourth ? x3.d : x2.d;
++    always_ff @(posedge clk) begin
++        left_sources <= branch_sources(x_tail.rs1);
++        right_sources <= branch_sources(x_tail.rs2);
++        branch_equal <= !x_tail.insn[14];
++        branch_signed <= x_tail.insn[14:13] == 2;
++        branch_expected <= x_tail.predicted ^ x_tail.insn[12];
++        stale_target <= x_tail.predicted && x_tail.guess !=
++            (x_defer_fourth ? x3.relative : x2.relative);
++    end
++
++    assign tail_branch = m_defer_fourth ? m3 : m2;
++    assign branch_a = branch_operand(left_sources, m2.a, m3.a);
++    assign branch_b = branch_operand(right_sources, m2.b, m3.b);
++    assign branch_condition = branch_equal ? branch_a == branch_b :
++        {branch_a[31] ^ branch_signed, branch_a[30:0]} < {branch_b[31] ^ branch_signed, branch_b[30:0]};
++    assign branch_taken = branch_condition ^ tail_branch.d.insn[12];
++    assign branch_miss = (m_defer_third || m_defer_fourth) &&
++        (branch_condition != branch_expected || stale_target);
++
++    // Resolve one transfer per edge. A correct prediction for an FP
++    // comparison can coincide with an M miss on every loop iteration.
++    // Favor the miss so that the younger branch can learn its direction.
 +    assign compare_valid = h_valid && h_pair && h_compare;
 +    assign compare_taken = fp_result[0] == h1.d.insn[12];
 +    assign compare_miss = compare_valid && compare_taken != h1.d.predicted;
 +    // A deferred FP comparison has no memory operation or long-latency
 +    // result to wait for. Train it only if the pair executes in H.
++    logic train_compare;
++    assign train_compare = compare_valid && (compare_miss || !correct);
 +    assign resolve = compare_valid ? execute_head : m_valid && !redirect && !waiting && !(m_pair && m_compare);
 +    logic keep_third;
 +    logic keep_fourth;
@@ -4034,7 +4355,7 @@ index 0000000..1618d85
 +    // A retry can still supersede an X correction.
 +    assign correct = m_valid && (retry_access || retry_second ||
 +        (!m_repaired && (m0.miss || (m_pair && m1.miss) ||
-+        (m_triple && m2.miss) || (m_quad && m3.miss))));
++        (m_triple && m2.miss) || (m_quad && m3.miss) || branch_miss)));
 +    always_comb begin
 +        correction = following_pc(m0);
 +        if (annul_second || (m_pair && !m_reverse && !m0.miss)) begin
@@ -4046,25 +4367,28 @@ index 0000000..1618d85
 +        if (keep_fourth && m3.miss) begin
 +            correction = following_pc(m3);
 +        end
++        if ((m_defer_third && keep_third) || (m_defer_fourth && keep_fourth)) begin
++            correction = branch_taken ? tail_branch.target : tail_branch.sequential;
++        end
 +        if (retry_access) begin
 +            correction = m1.d.pc;
 +        end
-+        if (compare_valid) begin
-+            feedback = train_branch(h1.d, compare_taken, h1.target);
++        if ((m_defer_third && keep_third) || (m_defer_fourth && keep_fourth)) begin
++            later = train_branch(tail_branch.d, branch_taken, tail_branch.target);
 +        end
 +        else if (keep_fourth && (m3.miss ||
 +            (!control_flow(m0.d) && !control_flow(m1.d) && !control_flow(m2.d)))) begin
-+            feedback = train_branch(m3.d, m3.taken, m3.target);
++            later = train_branch(m3.d, m3.taken, m3.target);
 +        end
 +        else if (keep_third && (m2.miss || (!control_flow(m0.d) && !control_flow(m1.d)))) begin
-+            feedback = train_branch(m2.d, m2.taken, m2.target);
++            later = train_branch(m2.d, m2.taken, m2.target);
 +        end
 +        else if (annul_second || (m_pair && !m0.miss &&
 +            (m1.miss || (!control_flow(m0.d) && !m0.d.predicted)))) begin
-+            feedback = train_branch(m1.d, m1.taken, m1.target);
++            later = train_branch(m1.d, m1.taken, m1.target);
 +        end
 +        else begin
-+            feedback = train_branch(m0.d, m0.taken, m0.target);
++            later = train_branch(m0.d, m0.taken, m0.target);
 +        end
 +    end
 +
@@ -4093,9 +4417,17 @@ index 0000000..1618d85
 +            update <= resolve && (feedback.transfer || feedback.predicted);
 +        end
 +    end
++    // Recovery needs the outcome immediately. Register the competing
++    // training records in parallel so the late FP result only has to
++    // select the PC and target on the following cycle.
++    assign earlier = train_branch(h1.d, compare_taken, h1.target);
++    assign feedback = train_compare ? earlier : later;
 +    always_ff @(posedge clk) begin
-+        train <= feedback;
++        choose_earlier <= train_compare;
++        earlier_record <= earlier;
++        later_record <= later;
 +    end
++    assign train = choose_earlier ? earlier_record : later_record;
 +
 +    logic h_cacheable;
 +    logic h_exception;
@@ -4108,7 +4440,7 @@ index 0000000..1618d85
 +
 +    // A disabled FP instruction is illegal before effective-address
 +    // checks. Writes to FS and frm serialize, so both are stable in M.
-+    assign encoded_rm = m_load_math ? m1.d.insn[14:12] : m0.d.insn[14:12];
++    assign encoded_rm = m_paired_math ? m1.d.insn[14:12] : m0.d.insn[14:12];
 +    assign m_rm = encoded_rm == 7 ? frm : encoded_rm;
 +    assign fp_illegal = m0.d.fp && (!fp_enabled || (m0.d.arithmetic && m_rm > 4));
 +
@@ -4173,13 +4505,21 @@ index 0000000..1618d85
 +            h1 <= m1;
 +            h2 <= m2;
 +            h3 <= m3;
-+            h_triple <= keep_third && (!m_load_fold || (m_quick && early_load));
-+            h_quad <= keep_fourth && (!m_load_fold || (m_quick && early_load));
++            // A memory wait resumes at the resolved successor.
++            if (m_defer_third) begin
++                h2.taken <= branch_taken;
++            end
++            if (m_defer_fourth) begin
++                h3.taken <= branch_taken;
++            end
++            h_triple <= keep_third && (!m_load_fold || quick_available);
++            h_quad <= keep_fourth && (!m_load_fold || quick_available);
 +            h_compare <= m_compare;
 +            h_store_pair <= m_store_pair && !m0.miss && !retry_second;
-+            h_load_math <= m_launch_math;
++            h_paired_math <= m_launch_math;
++            h_speculative_fp <= m_speculative_fp;
 +            h_load_fold <= m_load_fold && m_pair && !m0.miss;
-+            h_pair <= m_pair && (m_reverse || (!m0.miss && !retry_second && (!m_load_fold || (m_quick && early_load))));
++            h_pair <= m_pair && (m_reverse || (!m0.miss && !retry_second && (!m_load_fold || quick_available)));
 +            h_annul <= annul_second;
 +            h_reverse <= m_reverse;
 +            h_shadow <= m_shadow;
@@ -4191,8 +4531,9 @@ index 0000000..1618d85
 +        end
 +        else if (h_load_fold) begin
 +            // On a refill or snoop stall the forwarded bits can be stale.
-+            // Complete the load alone and refetch its consumer.
-+            h_pair <= 1'b0;
++            // Keep the older partner of a second-slot load. In
++            // either order refetch everything following the load.
++            h_pair <= h_reverse;
 +            h_triple <= 1'b0;
 +            h_quad <= 1'b0;
 +        end
@@ -4334,18 +4675,27 @@ index 0000000..1618d85
 +    // it starts. Once held, it finishes or faults before any interrupt.
 +    assign take_irq = interrupt && !waiting;
 +    assign execute_head = h_valid && !h_annul && !h_exception && !take_irq;
-+    // A paired arithmetic operation consumes no state until the older
-+    // load succeeds. A reserved rounder slot makes it retry alone in M.
-+    assign fp_valid = execute_head && (h_load_math ? data_ready && !data_error : h0.d.fp);
++    // Launch paired arithmetic at memory completion. If a load
++    // faults, only arithmetic preceding the load survives the trap.
++    // A store queues the pending destination on its completion edge.
++    assign fp_valid = execute_head && (h_paired_math ?
++        data_ready && (h_reverse || !data_error) : h0.d.fp);
 +    assign data_valid = execute_head && h0.d.memory;
 +    assign data_clean = execute_head && h0.d.clean;
 +    assign div_request = execute_head && h0.d.divide;
 +    assign hold = ((data_valid || data_clean) && !data_ready) || (div_request && !div_ready) || fp_stall;
 +
++    // In a reversed pair h1 is the older instruction. Its FP load
++    // survives a synchronous fault on the second access. An interrupt
++    // can precede both instructions only before the second access starts.
++    assign write_speculative_fp = WIDE && h_reverse && h1.d.fp && h1.d.memory && (retire || partial);
++
 +    velocity_fregs #(.LOW_LATENCY(WIDE)) floating (
 +        .clk(clk), .n_rst(tile_n_rst),
 +        .read_insn(m_launch_math ? m1.d.insn : m0.d.insn), .hold(hold),
-+        .paired(h_load_math), .companion(h1.d), .pair_ready(fp_pair_ready),
++        .paired(h_paired_math), .companion(h1.d), .pair_ready(fp_pair_ready),
++        .probe_store(m0.d.store), .probe_tag(m0.d.insn[24:20]),
++        .extra_write(write_speculative_fp), .extra_loaded(h_speculative_fp),
 +        .d(h0.d), .operand(h0.a), .rm(fp_rm),
 +        .execute(fp_valid), .retire(retire), .loaded(data_read), .store_value(fp_store),
 +        .store_pending(fp_deferred), .completion(fp_completion),
@@ -4356,7 +4706,7 @@ index 0000000..1618d85
 +
 +    `PRISM_DCACHE_MODULE #(.DEDICATED(WIDE)) data_cache (
 +        .clk(clk), .n_rst(tile_n_rst), .early_address(early_address),
-+        .early_data(early_data), .early_ready(early_ready), .early_verified(early_verified),
++        .early_data(early_data), .early_sampled(early_sampled), .early_verified(early_verified),
 +        .x_address(x_address), .x_data(x_data), .x_ready(x_ready),
 +        .probe_address(m0.address),
 +        .valid(data_valid), .check_early(h_early && !waiting),
@@ -4402,6 +4752,9 @@ index 0000000..1618d85
 +    // equal data. On a restart H can stall instead of accepting its
 +    // next bypass value, so the discarded X packet has stale sources.
 +    always @(posedge clk or negedge tile_n_rst) begin
++        if (tile_n_rst && issue && !discard && r_reads && pointer && !literal_base) begin
++            assert (x_safe);
++        end
 +        if (tile_n_rst && x_reads && !x0.d.illegal && !redirect) begin
 +            assert (early_address == x_address);
 +        end
@@ -4427,7 +4780,8 @@ index 0000000..1618d85
 +            end
 +            if (x_quad) begin
 +                assert (x_triple && valid_bypass(x3));
-+                assert (depends(x3.d, x2.d.rd) == (x_fourth_fold || x_fourth_chain));
++                assert (!x_defer_third);
++                assert (x_defer_fourth || depends(x3.d, x2.d.rd) == (x_fourth_fold || x_fourth_chain));
 +                if (x_fourth_fold || x_fourth_chain) begin
 +                    assert (!x_transform);
 +                end
@@ -4438,23 +4792,46 @@ index 0000000..1618d85
 +            assert (coalesce(h0.d, h1.d));
 +        end
 +        if (tile_n_rst && x_valid && WIDE && x0.d.branch) begin
-+            assert (x_repair == (executed0.taken != x0.d.predicted));
++            assert ($onehot0({direct_order, reverse_order}));
++            assert (x_repair == ((|direct_order || |reverse_order) && executed0.taken != x0.d.predicted));
 +        end
 +        if (tile_n_rst && m_valid && m_repaired && !retry_second && !retry_access) begin
 +            assert (m0.miss || (m_pair && m1.miss) || (m_triple && m2.miss));
 +            assert (repaired_pc == correction);
 +        end
++        if (tile_n_rst && m_valid && (m_defer_third || m_defer_fourth)) begin
++            assert (m_defer_third ? m_triple && !m_quad : m_quad);
++            assert (tail_branch.d.branch && !tail_branch.d.imm[1] && !tail_branch.miss);
++            assert ($onehot(left_sources) && $onehot(right_sources));
++            assert (branch_miss == (branch_taken != tail_branch.d.predicted ||
++                (branch_taken && tail_branch.d.guess != tail_branch.target)));
++            if (depends(tail_branch.d, m0.d.rd)) begin
++                assert (!late(m0.d) || (m_load_fold && m0.d.memory && !m0.d.store));
++            end
++        end
 +        if (tile_n_rst && m_valid && m_dual) begin
 +            assert (m_pair && m_reverse && !m0.miss && !m1.miss);
 +            if (m_triple) begin
-+                assert (!depends(m2.d, m0.d.rd) && !depends(m2.d, m1.d.rd));
++                assert (!depends(m2.d, m0.d.rd) && (m_defer_third || !depends(m2.d, m1.d.rd)));
 +            end
-+            assert (load_candidate(m1.d) && !m1.d.lr && !m0.d.lr);
-+            assert (load_candidate(m0.d) || m0.d.insn[6:0] == riscv_pkg::STYPE);
++            assert (pair_load(m1.d) && !m1.d.lr && !m0.d.lr);
++            assert (pair_load(m0.d) || m0.d.insn[6:0] == riscv_pkg::STYPE);
++            assert (!(|(fp_access(m1.d) & fp_access(m0.d))));
 +            assert (m1.d.rd == 0 || m1.d.rd != m0.d.rs1);
 +            if (store_bypass(m1.d, m0.d)) begin
 +                assert (m0.b == m1.result);
 +            end
++        end
++        if (tile_n_rst && h_valid && h_reverse && h_paired_math) begin
++            assert (h_pair && h0.d.memory && !h_exception && h_cacheable);
++            assert (h1.d.arithmetic && !h1.d.fp_integer);
++            if (h0.d.store) begin
++                assert (h0.d.fp && h0.d.insn[24:20] == h1.d.insn[11:7]);
++                assert (fp_deferred && !data_error);
++            end
++        end
++        if (tile_n_rst && write_speculative_fp) begin
++            assert (h_pair && h1.d.memory && !h1.d.store && fp_enabled);
 +        end
 +        if (tile_n_rst && r_valid) begin
 +            assert (selected_mask[0] == fp_access(r0));
@@ -4505,7 +4882,8 @@ index 0000000..1618d85
 +        .csr(execute_head && h0.d.csr), .retire(retire || partial),
 +        .pair(h_pair && !h_annul && !trap), .triple(h_triple && !trap),
 +        .quad(h_quad && !trap), .mret(execute_head && h0.d.mret),
-+        .fp_retire(retire && (h0.d.fp || h_load_math)), .raised(raised), .fp_enabled(fp_enabled), .frm(frm),
++        .fp_retire((retire && h0.d.fp) || ((retire || partial) && h_paired_math) || write_speculative_fp),
++        .raised(raised), .fp_enabled(fp_enabled), .frm(frm),
 +        .trap(trap), .trap_pc(h_reverse && take_irq ? h1.d.pc : h0.d.pc), .trap_cause(cause), .trap_value(tval),
 +        .illegal(csr_illegal), .value(csr_value), .mtvec(mtvec), .mepc(mepc),
 +        .interrupt(interrupt), .irq_cause(irq_cause), .wake(wake), .masked(masked)
@@ -4541,8 +4919,12 @@ index 0000000..1618d85
 +    // A synchronous fault in the younger lane preserves the older write.
 +    assign partial = h_valid && h_reverse && !take_irq && (trap || h_annul);
 +    assign invalidate = execute_head && h0.d.fence_i;
++    // An unavailable sample suppresses all lanes after the load.
++    // A second-slot load can feed only the third or fourth lane.
++    logic replay_load;
++    assign replay_load = h_load_fold && !(h_reverse ? h_triple : h_pair);
 +    assign restart = trap || (retire && !waiting &&
-+        (compare_miss || serial(h0.d) || (h_load_fold && !h_pair)));
++        (compare_miss || serial(h0.d) || replay_load));
 +    // A stall cancels an early load's dependent operation, so restart
 +    // after that load even when later instructions were independent.
 +    always_comb begin
@@ -6270,10 +6652,10 @@ index 0000000..24c436f
 +endmodule
 diff --git a/source/core_tiles/velocity/rtl/velocity_float.sv b/source/core_tiles/velocity/rtl/velocity_float.sv
 new file mode 100644
-index 0000000..aa05e7e
+index 0000000..d84f5db
 --- /dev/null
 +++ b/source/core_tiles/velocity/rtl/velocity_float.sv
-@@ -0,0 +1,637 @@
+@@ -0,0 +1,634 @@
 +`include "velocity_float_pkg.vh"
 +
 +// F/D arithmetic on clk with asynchronous active-low n_rst. A valid, ready
@@ -6282,11 +6664,13 @@ index 0000000..aa05e7e
 +// the original register number. Drain before reading or writing fcsr.
 +// Present insn before testing ready. Divide and square root reserve a
 +// future rounder slot. Younger operations can use the following slots.
-+// With pair_ready, a non-iterative operation can start next cycle.
++// With unreserved high and no iterative launch this cycle, a
++// non-iterative operation can start next cycle.
 +// Announce a destination three cycles before complete. launch_release
 +// names insn's destination. release_fp names release_rd, with the
 +// same register decoded as a one-hot release_mask for issue. short_slot
-+// predicts launch_release before classifying the operand values.
++// indicates capacity for a three-cycle result before format and
++// operand checks. Only launch_release commits to that latency.
 +// LOW_LATENCY lets standalone double operations reuse the fused
 +// multiplier and enter rounding ahead of the full addition pipeline.
 +// It also selects three-bit quotient digits for both FP precisions
@@ -6299,7 +6683,7 @@ index 0000000..aa05e7e
 +    input logic n_rst,
 +    input logic valid,
 +    output logic ready,
-+    output logic pair_ready,
++    output logic unreserved,
 +    input logic [31:0] insn,
 +    input logic [31:0] operand,
 +    input logic [2:0] rm,
@@ -6318,12 +6702,7 @@ index 0000000..aa05e7e
 +    output logic [4:0] flags
 +);
 +    import velocity_float_pkg::*;
-+    localparam logic [4:0] FADD = 0;
-+    localparam logic [4:0] FSUB = 1;
-+    localparam logic [4:0] FMUL = 2;
-+    localparam logic [4:0] FDIV = 3;
 +    localparam logic [4:0] FCVT_FORMAT = 8;
-+    localparam logic [4:0] FSQRT = 11;
 +    localparam logic [4:0] FCVT_TO_INT = 24;
 +    localparam logic [4:0] FCVT_FROM_INT = 26;
 +    typedef struct packed {
@@ -6416,12 +6795,10 @@ index 0000000..aa05e7e
 +    // reaches it on edge 12, so reserve the equivalent launch at
 +    // steps + 4 - 12. Fill the history through that edge to interlock
 +    // shorter operations with the same schedule as a multiply-add.
-+    assign iterative_request = insn[4] && (insn[31:27] inside {FDIV, FSQRT});
++    assign iterative_request = iterative_arithmetic(insn);
 +    assign steps = divide_steps(insn[25], LOW_LATENCY && insn[31:27] == FDIV);
-+    assign ready = occupied_tail == 0 && !(iterative_request && iterative_busy && !div_done);
-+    // Even a stalled load can wait for an arbitrarily late response
-+    // after this grant. No younger divide can pass it in retirement.
-+    assign pair_ready = occupied_tail == 0 && !iterative_request;
++    assign unreserved = occupied_tail == 0;
++    assign ready = unreserved && !(iterative_request && iterative_busy && !div_done);
 +    assign accept = valid && ready;
 +    always_ff @(posedge clk or negedge n_rst) begin
 +        if (!n_rst) begin
@@ -6452,15 +6829,15 @@ index 0000000..aa05e7e
 +            end
 +        end
 +    end
++    // The reservation bits carry validity down the pipeline. Sampling
++    // every edge keeps a paired load's ready signal off the operand bank.
 +    always_ff @(posedge clk) begin
-+        if (accept) begin
-+            word <= insn;
-+            mode <= rm;
-+            integer_source <= operand;
-+            first <= a;
-+            second <= b;
-+            third <= c;
-+        end
++        word <= insn;
++        mode <= rm;
++        integer_source <= operand;
++        first <= a;
++        second <= b;
++        third <= c;
 +    end
 +
 +    assign fused = !word[4]; // The four fused opcodes have bit 4 clear.
@@ -6597,7 +6974,7 @@ index 0000000..aa05e7e
 +
 +    assign narrow_fused = !insn[4];
 +    assign narrow_add = !narrow_fused && (insn[31:27] inside {FADD, FSUB});
-+    assign short_format = !insn[25] && (narrow_fused || narrow_add || insn[31:27] == FMUL) &&
++    assign short_format = short_arithmetic(insn) &&
 +        direct_operand(a) && direct_operand(b) && (!narrow_fused || direct_operand(c));
 +    always_comb begin
 +        narrow_x = a[31:0];
@@ -6784,9 +7161,10 @@ index 0000000..aa05e7e
 +    // Like-signed terms cannot cancel. Either a normal addend or a
 +    // product in the fast range guarantees a normal or zero result.
 +    assign fused_range = narrow_op.sign == narrow_z.sign && (normal_range || (|c[30:23]));
-+    assign short_slot = LOW_LATENCY && short_free && !insn[25] &&
-+        (!insn[4] || (insn[31:27] inside {FADD, FSUB, FMUL}));
-+    assign expedite = short_slot && issue_single && (narrow_fused ? fused_range : normal_range);
++    assign short_slot = LOW_LATENCY && short_free;
++    // A free three-cycle slot guarantees that a single can issue.
++    // Use the registered reservation directly at the acceptance edge.
++    assign expedite = accept && short_slot && short_format && (narrow_fused ? fused_range : normal_range);
 +    assign launch_release = expedite;
 +    velocity_single #(.FUSE_EARLY(LOW_LATENCY)) narrow (
 +        .clk(clk), .n_rst(n_rst), .valid(issue_single),
@@ -6901,6 +7279,7 @@ index 0000000..aa05e7e
 +            assert ($onehot0({sum_done, div_done, converting[2], direct[5]}));
 +            assert (!(direct[0] && issue_long));
 +            assert (!(long_release && single_release));
++            assert (!expedite || issue_single);
 +            if (LOW_LATENCY) begin
 +                assert (short_free == (!(|long_pending) && !(|direct) && !(|converting) &&
 +                    !div_done && !sum_done && !single_release));
@@ -7072,15 +7451,34 @@ index 0000000..3cb84d8
 +endmodule
 diff --git a/source/core_tiles/velocity/rtl/velocity_float_pkg.vh b/source/core_tiles/velocity/rtl/velocity_float_pkg.vh
 new file mode 100644
-index 0000000..978f5d3
+index 0000000..53363fb
 --- /dev/null
 +++ b/source/core_tiles/velocity/rtl/velocity_float_pkg.vh
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,182 @@
 +`ifndef VELOCITY_FLOAT_PKG_VH
 +`define VELOCITY_FLOAT_PKG_VH
 +
 +package velocity_float_pkg;
 +    typedef logic [63:0] float_t;
++    localparam logic [4:0] FADD = 0;
++    localparam logic [4:0] FSUB = 1;
++    localparam logic [4:0] FMUL = 2;
++    localparam logic [4:0] FDIV = 3;
++    localparam logic [4:0] FSQRT = 11;
++
++    // The OP-FP opcode has bit 4 set. Fused operations use this
++    // function field for rs3 and always leave bit 4 clear.
++    function automatic logic iterative_arithmetic(input logic [31:0] insn);
++        return insn[4] && (insn[31:27] inside {FDIV, FSQRT});
++    endfunction
++
++    // Only fused instructions and the first three OP-FP functions
++    // have a three-cycle single-precision path. The register file
++    // tests the format before the arithmetic unit sees its operands.
++    function automatic logic short_arithmetic(input logic [31:0] insn);
++        return !insn[25] && (!insn[4] || insn[31:27] inside {FADD, FSUB, FMUL});
++    endfunction
++
 +    typedef logic [52:0] significand_t;
 +    // Covers products of two smallest subnormals through twice the largest
 +    // finite exponent. A normalized significand has its units bit at 52.
@@ -7241,10 +7639,10 @@ index 0000000..978f5d3
 +`endif
 diff --git a/source/core_tiles/velocity/rtl/velocity_fregs.sv b/source/core_tiles/velocity/rtl/velocity_fregs.sv
 new file mode 100644
-index 0000000..548514a
+index 0000000..8298863
 --- /dev/null
 +++ b/source/core_tiles/velocity/rtl/velocity_fregs.sv
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,370 @@
 +`include "core_uarch_pkg.vh"
 +`include "velocity_float_pkg.vh"
 +
@@ -7258,11 +7656,15 @@ index 0000000..548514a
 +// completions with the same destination belong to older instructions.
 +// execute qualifies a legal instruction after IRQ arbitration. Hold it while
 +// stall is high. retire commits fast operations and successful loads.
-+// When pair_ready permits it, paired selects the independent arithmetic
-+// instruction in companion behind a load in d. Supply its instruction
-+// at the read edge. Qualify execute only at successful load completion.
-+// A consumer that issues just after release reads the arithmetic result
-+// on its write edge. Forward both write ports on a matching read.
++// With pair_ready, paired selects arithmetic in companion alongside
++// an independent load or before a RAM store of its result. Supply the
++// arithmetic instruction on the read edge. Use probe_store and probe_tag
++// on that edge for the store. On memory completion, assert execute
++// if the arithmetic commits and retire if the access succeeds.
++// Alternatively, extra_write commits an older load in companion with
++// its boxed value in extra_loaded, even if the younger access traps.
++// A consumer issuing just after release reads the arithmetic result
++// on its write edge. Forward every write port on a matching read.
 +// A consumer using short_slot must check pending again in X. The
 +// three-cycle path can reject operands after the issue decision.
 +// Asynchronous low n_rst on clk invalidates outstanding arithmetic.
@@ -7278,7 +7680,11 @@ index 0000000..548514a
 +    input core_uarch_pkg::decoded_t d,
 +    input logic paired,
 +    input core_uarch_pkg::decoded_t companion,
++    input logic extra_write,
++    input logic [63:0] extra_loaded,
 +    output logic pair_ready,
++    input logic probe_store,
++    input logic [4:0] probe_tag,
 +    input logic [31:0] operand,
 +    input logic [2:0] rm,
 +    input logic execute,
@@ -7299,15 +7705,25 @@ index 0000000..548514a
 +    import velocity_float_pkg::*;
 +    typedef logic [4:0] index_t;
 +
-+    // Independent banks allow a short operation and an older arithmetic
-+    // result to write on the same edge. latest selects the live copy.
++    // Two loads and an older arithmetic operation can all write on
++    // the same edge. extra_owner selects the older load's bank.
++    // For other registers latest selects between slow and fast.
 +    (* ram_style = "distributed" *) float_t fast[32];
 +    (* ram_style = "distributed" *) float_t slow[32];
++    (* ram_style = "distributed" *) float_t extra[32];
++    logic [31:0] extra_owner;
 +    logic [31:0] latest;
++    logic publish_extra;
++    index_t extra_index;
++    float_t extra_value;
 +    logic [31:0] live; // from arithmetic acceptance through writeback
 +    index_t rd;
 +    index_t math_rd;
 +    logic [31:0] math_insn;
++    logic short_capacity;
++    logic unreserved;
++    logic iterative_candidate;
++    logic short_candidate;
 +    float_t a;
 +    float_t b;
 +    float_t c;
@@ -7335,6 +7751,7 @@ index 0000000..548514a
 +    index_t due_rd[2];
 +    logic [1:0] due;
 +    logic [2:0] use_fast;
++    logic [2:0] use_extra;
 +    logic [2:0] use_slow;
 +    float_t input_a;
 +    float_t input_b;
@@ -7347,11 +7764,17 @@ index 0000000..548514a
 +        if (publish && index == write_index) begin
 +            return write_value;
 +        end
++        if (publish_extra && index == extra_index) begin
++            return extra_value;
++        end
++        if (extra_owner[index]) begin
++            return extra[index];
++        end
 +        return latest[index] ? slow[index] : fast[index];
 +    endfunction
 +
-+    // The immediate port takes the load, including its bypass to the
-+    // following instruction. Only the arithmetic port can outlive H.
++    // Load bypasses follow their retirement edge. Only arithmetic
++    // results can remain outstanding after H.
 +    assign rd = d.insn[11:7];
 +    assign math_rd = math_insn[11:7];
 +    // The release arrives three edges ahead of the write. At the
@@ -7376,6 +7799,9 @@ index 0000000..548514a
 +        if (use_fast[source]) begin
 +            return write_value;
 +        end
++        if (use_extra[source]) begin
++            return extra_value;
++        end
 +        return saved;
 +    endfunction
 +
@@ -7387,10 +7813,13 @@ index 0000000..548514a
 +        due_rd[1] <= due_rd[0];
 +        use_slow <= (!hold && due[1]) ? matches_source(due_rd[1]) : '0;
 +        use_fast <= (!hold && fast_write) ? matches_source(rd) : '0;
++        use_extra <= (!hold && extra_write) ? matches_source(companion.insn[11:7]) : '0;
 +        if (!hold) begin
-+            // Resolve pairing before H so the reservation check starts
-+            // directly from the operation bits on the next cycle.
++            // Classify the paired instruction on the read edge. Only
++            // the arithmetic slot reservation remains to be tested in H.
 +            math_insn <= read_insn;
++            short_candidate <= short_arithmetic(read_insn);
++            iterative_candidate <= iterative_arithmetic(read_insn);
 +            a <= read_reg(read_insn[19:15]);
 +            b <= read_reg(read_insn[24:20]);
 +            c <= read_reg(read_insn[31:27]);
@@ -7398,7 +7827,7 @@ index 0000000..548514a
 +        else if (d.fp || paired) begin
 +            // A divide or memory stall can outlast the bypass cycle.
 +            a <= input_a;
-+            if (d.store && slow_write && d.insn[24:20] == destination) begin
++            if (d.store && !paired && slow_write && d.insn[24:20] == destination) begin
 +                b <= result;
 +            end
 +            else begin
@@ -7408,7 +7837,16 @@ index 0000000..548514a
 +        end
 +    end
 +    assign store_value = input_b;
-+    assign store_pending = d.fp && d.store && live[d.insn[24:20]] && !use_slow[1];
++    assign store_pending = d.fp && d.store && (paired || (live[d.insn[24:20]] && !use_slow[1]));
++
++    // The FIFO sees writeback one edge late. A result due on the
++    // store's insertion edge would match the incoming tag one cycle
++    // after insertion. Split that pair to avoid taking the older value.
++    // An iterative launch in H can reserve a future rounder slot.
++    // Otherwise an open schedule stays open across a paired memory
++    // stall because no younger instruction can launch during the wait.
++    assign pair_ready = unreserved && !iterative_candidate &&
++        !(probe_store && due[1] && due_rd[1] == probe_tag);
 +
 +    // Register the result bus to the store queue. Queue entries start
 +    // listening on the edge after insertion, so back-to-back producers
@@ -7426,10 +7864,11 @@ index 0000000..548514a
 +
 +    assign request = execute && (d.arithmetic || paired) && !int_pending;
 +    assign accepted = request && ready;
++    assign short_slot = short_capacity && short_candidate;
 +    velocity_float #(.LOW_LATENCY(LOW_LATENCY)) arithmetic (
 +        .clk(clk), .n_rst(n_rst), .valid(request), .ready(ready),
-+        .insn(math_insn), .pair_ready(pair_ready), .operand(operand), .rm(rm), .a(input_a), .b(input_b), .c(input_c),
-+        .short_slot(short_slot), .launch_release(launch_release),
++        .insn(math_insn), .unreserved(unreserved), .operand(operand), .rm(rm), .a(input_a), .b(input_b), .c(input_c),
++        .short_slot(short_capacity), .launch_release(launch_release),
 +        .release_fp(release_fp), .release_rd(release_rd), .release_mask(releasing),
 +        .complete(complete), .destination(destination), .to_int(to_int),
 +        .result(result), .flags(flags)
@@ -7455,6 +7894,11 @@ index 0000000..548514a
 +    always_ff @(posedge clk) begin
 +        write_index <= rd;
 +        write_value <= immediate;
++        extra_index <= companion.insn[11:7];
++        extra_value <= extra_loaded;
++        if (publish_extra) begin
++            extra[extra_index] <= extra_value;
++        end
 +        if (publish) begin
 +            fast[write_index] <= write_value;
 +        end
@@ -7470,9 +7914,12 @@ index 0000000..548514a
 +            live <= '0;
 +            latest <= '0;
 +            publish <= 1'b0;
++            publish_extra <= 1'b0;
++            extra_owner <= '0;
 +        end
 +        else begin
 +            publish <= fast_write;
++            publish_extra <= extra_write;
 +            if (complete && to_int) begin
 +                int_pending <= 1'b0;
 +            end
@@ -7481,6 +7928,7 @@ index 0000000..548514a
 +            end
 +            if (slow_write) begin
 +                latest[destination] <= 1'b1;
++                extra_owner[destination] <= 1'b0;
 +                live[destination] <= 1'b0;
 +            end
 +            if (accepted && d.fp_integer) begin
@@ -7494,6 +7942,10 @@ index 0000000..548514a
 +            end
 +            if (publish) begin
 +                latest[write_index] <= 1'b0;
++                extra_owner[write_index] <= 1'b0;
++            end
++            if (publish_extra) begin
++                extra_owner[extra_index] <= 1'b1;
 +            end
 +        end
 +    end
@@ -7512,17 +7964,34 @@ index 0000000..548514a
 +            if (slow_write) begin
 +                assert (live[destination]);
 +            end
++            if (extra_write) begin
++                assert (companion.fp && companion.memory && !companion.store && !paired);
++                assert (!fast_write || rd != companion.insn[11:7]);
++                assert (!live[companion.insn[11:7]] || (slow_write && destination == companion.insn[11:7]));
++            end
 +            if (execute) begin
 +                assert (math_insn == (paired ? companion.insn : d.insn));
++                assert (short_candidate == short_arithmetic(math_insn));
++                assert (iterative_candidate == iterative_arithmetic(math_insn));
 +            end
-+            if (execute && !store_pending) begin
-+                if (paired) begin
-+                    assert (accepted && retire && d.memory && !d.store);
-+                    assert (companion.arithmetic && !companion.fp_integer);
++            if (execute && paired) begin
++                assert (accepted && d.memory);
++                assert (retire || !d.store);
++                assert (companion.arithmetic && !companion.fp_integer);
++                if (d.store) begin
++                    assert (store_pending && d.insn[24:20] == math_rd);
++                    assert (!slow_write || destination != math_rd);
++                end
++                else begin
 +                    assert (!(|(core_uarch_pkg::fp_access(d) & core_uarch_pkg::fp_access(companion))));
 +                end
++            end
++            if (execute && (!store_pending || paired)) begin
 +                if (|use_slow) begin
 +                    assert (slow_write && use_slow == matches_current(destination));
++                end
++                if (|use_extra) begin
++                    assert (publish_extra && use_extra == matches_current(extra_index));
 +                end
 +                if (|use_fast) begin
 +                    assert (publish && use_fast == matches_current(write_index));
@@ -7753,18 +8222,19 @@ index 0000000..2c36ca4
 +endmodule
 diff --git a/source/core_tiles/velocity/rtl/velocity_predictor.sv b/source/core_tiles/velocity/rtl/velocity_predictor.sv
 new file mode 100644
-index 0000000..3d52af5
+index 0000000..c803eeb
 --- /dev/null
 +++ b/source/core_tiles/velocity/rtl/velocity_predictor.sv
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,408 @@
 +`include "core_uarch_pkg.vh"
 +
 +// One target per fetch offset and a bimodal base table. USE_HISTORY
 +// adds three tagged tables for longer histories. Present next_pc
 +// on each clk edge with advance. Carry the resulting history with the
 +// group through resolution. Assert extend_group for a second pair when
-+// at most one pair contains transfers. On predict, beyond selects the
-+// second pair and position selects a word in that pair. Train one edge after
++// both pairs share a 128-byte region and at most one pair contains
++// transfers. On predict, beyond selects the second pair and position
++// selects a word in that pair. Train one edge after
 +// resolving the branch, call or return. Discard cancels a predicted
 +// transfer on this edge. Assert repair with discard to append the
 +// direction_taken of a branch resolving one stage early to the
@@ -7809,9 +8279,10 @@ index 0000000..3d52af5
 +    logic [W:0] update_index;
 +    logic [W:0] sweep;
 +    logic clearing;
-+    // An upper pair can be requested directly or after the lower
-+    // pair of the same block. Both lookups share its training events.
-+    (* ram_style = "block" *) logic [$bits(entry_t)-1:0] extensions[1 << (W-1)];
++    // Store the target of a sequential pair under the preceding
++    // pair's index. Both ports can then read with the unmodified PC.
++    (* ram_style = "block" *) logic [$bits(entry_t)-1:0] extensions[1 << W];
++    logic [W-1:0] extension_index;
 +    entry_t first;
 +    entry_t second;
 +    logic first_hit;
@@ -7827,6 +8298,8 @@ index 0000000..3d52af5
 +    logic predicted_return;
 +    logic missed_call;
 +    logic missed_return;
++    logic push;
++    logic pop;
 +    logic [31:2] link;
 +
 +    // One PC counter plus three tagged tables with successively longer
@@ -7893,7 +8366,10 @@ index 0000000..3d52af5
 +        first.tag == pc[W+3 +: TAG] && (first.position || !pc[2]);
 +    assign second_hit = initialized && second.live && second.tag == pc[W+3 +: TAG];
 +    assign use_second = extend_group && !first_hit && second_hit;
-+    assign prediction = use_second ? second : first;
++    // A hit in the first pair always wins. Select the alternate
++    // target in parallel with the extension tag and capacity checks.
++    // Only predict makes either target or its stack operation valid.
++    assign prediction = first_hit ? first : second;
 +    assign conditional_lookup = (first_hit && first.conditional) || (use_second && second.conditional);
 +
 +    // Keep the prediction-time counters out of the instruction queue.
@@ -7924,8 +8400,10 @@ index 0000000..3d52af5
 +    end
 +    always_ff @(posedge clk) begin
 +        records[history] <= lookup;
-+        trained <= records[resolved.history];
 +    end
++    // The training index selects the record after the priority decision.
++    // The bounded fetch window keeps the slot live through this read.
++    assign trained = records[train.history];
 +
 +    assign train_direction = update && train.conditional;
 +    assign lookup.base = current;
@@ -8076,34 +8554,39 @@ index 0000000..3d52af5
 +    assign position = prediction.position;
 +    assign target = prediction.ret && depth != 0 ? {stack[top], 2'b00} : {prediction.target, 2'b00};
 +
-+    // Use the speculative link as soon as a call enters fetch, including
-+    // when the callee returns before the call reaches execution. A missed
-+    // transfer updates the stack on redirection. A wrong-path push or pop
-+    // can cost a correction, like an alias in the target table.
++    // A predicted call supplies its link to the next fetch. Repair a
++    // missed call or return from registered training data so a late
++    // FP comparison never drives the stack. An immediate predicted
++    // return cancels the missed push. For two calls keep the newer
++    // link. An incomplete stack can cost a prediction miss.
 +    assign predicted_call = advance && !discard && predict && prediction.call;
 +    assign predicted_return = advance && !discard && predict && prediction.ret;
-+    assign missed_call = resolve && resolved.call && !resolved.predicted;
-+    assign missed_return = resolve && resolved.ret && !resolved.predicted;
-+    assign link = {pc[31:4], pc[3] || use_second, prediction.position} + 1'b1;
++    assign missed_call = update && train.call && !train.predicted;
++    assign missed_return = update && train.ret && !train.predicted;
++    assign push = predicted_call || (missed_call && !predicted_return);
++    assign pop = missed_return || (predicted_return && !missed_call);
++    // A call in the second pair is two words farther from the PC.
++    assign link = {pc[31:3], prediction.position} + (first_hit ? 30'd1 : 30'd3);
++    assign extension_index = update_index[W:1] - 1'b1;
 +    always_ff @(posedge clk or negedge n_rst) begin
 +        if (!n_rst) begin
 +            top <= 0;
 +            depth <= 0;
 +        end
-+        else if (predicted_call || missed_call) begin
++        else if (push) begin
 +            top <= top + 1'b1;
 +            if (depth != 8) begin
 +                depth <= depth + 1'b1;
 +            end
 +        end
-+        else if ((predicted_return || missed_return) && depth != 0) begin
++        else if (pop && depth != 0) begin
 +            top <= top - 1'b1;
 +            depth <= depth - 1'b1;
 +        end
 +    end
 +    always_ff @(posedge clk) begin
-+        if (predicted_call || missed_call) begin
-+            stack[top + 1'b1] <= missed_call ? resolved.pc[31:2] + 1'b1 : link;
++        if (push) begin
++            stack[top + 1'b1] <= predicted_call ? link : train.pc[31:2] + 1'b1;
 +        end
 +    end
 +
@@ -8123,13 +8606,13 @@ index 0000000..3d52af5
 +    always_ff @(posedge clk) begin
 +        if (advance) begin
 +            first <= entries[next_pc[2 +: W+1]];
-+            second <= extensions[next_pc[4 +: W-1]];
++            second <= extensions[next_pc[3 +: W]];
 +        end
 +        if (clearing || update) begin
 +            entries[update_index] <= clearing ? '0 : replacement;
 +        end
-+        if (clearing || (update && train.pc[3] && !upper_start)) begin
-+            extensions[update_index[W:2]] <= clearing ? '0 : replacement;
++        if (clearing || (update && !upper_start)) begin
++            extensions[extension_index] <= clearing ? '0 : replacement;
 +        end
 +    end
 +
@@ -9006,7 +9489,7 @@ index 0000000..55f10d8
 +endmodule
 diff --git a/source/core_tiles/velocity/tb/core_tile_tb.sv b/source/core_tiles/velocity/tb/core_tile_tb.sv
 new file mode 100644
-index 0000000..134a683
+index 0000000..50428d4
 --- /dev/null
 +++ b/source/core_tiles/velocity/tb/core_tile_tb.sv
 @@ -0,0 +1,548 @@
@@ -9041,8 +9524,8 @@ index 0000000..134a683
 +    logic [7:0] pair_index;
 +    logic [4:0] row;
 +    logic [63:0] merged;
-+    update_t issued;
-+    update_t pipeline[2];
++    coherent_update_t issued;
++    coherent_update_t pipeline[2];
 +    logic halted;
 +    logic flushed;
 +    cache_fabric_if cache_bus();
@@ -9558,6 +10041,237 @@ index 0000000..134a683
 +        $fatal(1, "Velocity program failed to reach its final device store");
 +    end
 +endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_csrs_tb.sv b/source/core_tiles/velocity/tb/velocity_csrs_tb.sv
+new file mode 100644
+index 0000000..b06dd7b
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_csrs_tb.sv
+@@ -0,0 +1,148 @@
++`include "riscv_pkg.vh"
++`include "trap_causes_pkg.vh"
++
++// Drive the retirement inputs of the machine CSR bank with groups of
++// one through four instructions. Check carry, write priority, FP state,
++// locally enabled wakeup, interrupt priority and trap return.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_csrs_tb
++module velocity_csrs_tb;
++    import riscv_pkg::*;
++    import trap_causes_pkg::*;
++    localparam logic [31:0] ID = 3;
++    localparam logic [11:0] FCSR = 12'h003;
++    localparam logic [31:0] FS_INITIAL = 1 << 13;
++
++    logic clk = 0;
++    logic n_rst = 0;
++    logic soft_irq = 0;
++    logic timer_irq = 0;
++    logic external_irq = 0;
++    logic [31:0] insn = 0;
++    logic [31:0] operand = 0;
++    logic csr = 0;
++    logic retire = 0;
++    logic pair = 0;
++    logic triple = 0;
++    logic quad = 0;
++    logic mret = 0;
++    logic fp_retire = 0;
++    logic [4:0] raised = 0;
++    logic fp_enabled;
++    logic [2:0] frm;
++    logic trap = 0;
++    logic [31:0] trap_pc;
++    logic [31:0] trap_cause;
++    logic [31:0] trap_value;
++    logic illegal;
++    logic [31:0] value;
++    logic [31:0] mtvec;
++    logic [31:0] mepc;
++    logic interrupt;
++    logic [31:0] irq_cause;
++    logic wake;
++    logic masked;
++
++    velocity_csrs #(.HART_ID(ID)) dut (.*);
++    always #5 clk = !clk;
++
++    task automatic write_csr(input logic [11:0] address, input word_t data);
++        insn = {address, 5'd1, 3'b001, 5'd0, 7'h73}; // csrrw x0,csr,x1
++        operand = data;
++        csr = 1;
++        retire = 1;
++        #1;
++        assert (!illegal);
++        @(negedge clk);
++        csr = 0;
++        retire = 0;
++    endtask
++
++    task automatic read_csr(input logic [11:0] address, input word_t expected);
++        insn = {address, 5'd0, 3'b010, 5'd1, 7'h73}; // csrrs x1,csr,x0
++        #1;
++        if (illegal || value !== expected) begin
++            $fatal(1, "CSR %03x expected %08x got %08x illegal=%b", address, expected, value, illegal);
++        end
++    endtask
++
++    initial begin
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        assert (masked && !interrupt && !fp_enabled);
++        read_csr(CSR_MHARTID, ID);
++        insn = {CSR_MHARTID, 5'd0, 3'b001, 5'd0, 7'h73}; // csrrw x0,mhartid,x0
++        #1;
++        assert (illegal);
++        insn = {FCSR, 5'd0, 3'b010, 5'd1, 7'h73}; // csrrs x1,fcsr,x0
++        #1;
++        assert (illegal);
++
++        // A software write suppresses the implicit increment on that edge.
++        write_csr(CSR_MINSTRET, 32'hffff_fffc);
++        for (int i = 1; i <= 4; i++) begin
++            retire = 1;
++            pair = i >= 2;
++            triple = i >= 3;
++            quad = i == 4;
++            @(negedge clk);
++        end
++        retire = 0;
++        pair = 0;
++        triple = 0;
++        quad = 0;
++        read_csr(CSR_MINSTRET, 6);
++        read_csr(CSR_MINSTRETH, 1);
++        write_csr(CSR_MCYCLE, '1);
++        read_csr(CSR_MCYCLE, '1);
++        @(negedge clk);
++        read_csr(CSR_MCYCLEH, 1);
++        read_csr(CSR_MCYCLE, 0);
++
++        write_csr(CSR_MSTATUS, FS_INITIAL);
++        write_csr(FCSR, 32'h41); // RDN and inexact
++        assert (fp_enabled && frm == 2);
++        raised = 5'b10000; // invalid
++        fp_retire = 1;
++        retire = 1;
++        @(negedge clk);
++        raised = 0;
++        fp_retire = 0;
++        retire = 0;
++        read_csr(FCSR, 32'h51);
++        write_csr(CSR_MTVEC, 32'h100);
++        write_csr(CSR_MIE, MIE_MEIE_MASK | MIE_MTIE_MASK | MIE_MSIE_MASK);
++        soft_irq = 1;
++        timer_irq = 1;
++        external_irq = 1;
++        @(negedge clk);
++        assert (wake && !masked && !interrupt);
++        write_csr(CSR_MSTATUS, MSTATUS_MIE_MASK);
++        assert (interrupt && irq_cause == (INTERRUPT_BIT | IRQ_EXTERNAL));
++
++        trap = 1;
++        trap_pc = 32'h8000_00fc;
++        trap_cause = irq_cause;
++        trap_value = 0;
++        external_irq = 0;
++        @(negedge clk);
++        trap = 0;
++        assert (!interrupt && wake && mepc == trap_pc && mtvec == 32'h100);
++        read_csr(CSR_MCAUSE, trap_cause);
++        mret = 1;
++        retire = 1;
++        @(negedge clk);
++        mret = 0;
++        retire = 0;
++        assert (interrupt && irq_cause == (INTERRUPT_BIT | IRQ_SOFTWARE));
++        soft_irq = 0;
++        @(negedge clk);
++        assert (interrupt && irq_cause == (INTERRUPT_BIT | IRQ_TIMER));
++        timer_irq = 0;
++        @(negedge clk);
++        assert (!wake && !interrupt);
++        $display("PASS velocity_csrs_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_decode_tb.sv b/source/core_tiles/velocity/tb/velocity_decode_tb.sv
+new file mode 100644
+index 0000000..d0e8e21
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_decode_tb.sv
+@@ -0,0 +1,71 @@
++`include "core_uarch_pkg.vh"
++
++// Expand each cache word after one combinational decode. Check signed
++// displacements, integer and FP port selection, fences and reserved words.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_decode_tb
++module velocity_decode_tb;
++    import core_uarch_pkg::*;
++    value_t insn;
++    cached_t word;
++    decoded_t d;
++
++    velocity_decode dut (.*);
++    assign d = expand_word(word, '0, '0, 1'b0, '0, 1'b0);
++
++    task automatic decode(input value_t bits, input reg_id_t a, b, dest);
++        insn = bits;
++        #1;
++        if (d.illegal || d.insn !== bits || {d.rs1, d.rs2, d.rd} !== {a, b, dest}) begin
++            $fatal(1, "Instruction %08x expected x%0d,x%0d -> x%0d, got x%0d,x%0d -> x%0d, illegal=%b",
++                bits, a, b, dest, d.rs1, d.rs2, d.rd, d.illegal);
++        end
++    endtask
++
++    initial begin
++        decode(32'hfdb1_0193, 2, 0, 3); // addi x3,x2,-37
++        assert (d.immediate && d.imm == -37);
++        decode(32'h8003_a203, 7, 0, 4); // lw x4,-2048(x7)
++        assert (d.memory && !d.store && d.imm == -2048);
++        decode(32'h00b1_0ea3, 2, 11, 0); // sb x11,29(x2)
++        assert (d.store && d.imm == 29);
++        decode(32'hfe41_eae3, 3, 4, 0); // bltu x3,x4,.-12
++        assert (d.branch && d.imm == -12);
++        decode(32'h0010_00ef, 0, 0, 1); // jal x1,.+2048
++        assert (d.jump && !d.indirect && d.imm == 2048);
++        decode(32'h1403_a22f, 7, 0, 4); // lr.w.aq x4,(x7)
++        assert (d.lr && d.imm == 0);
++        decode(32'h033b_242f, 22, 19, 8); // amoadd.w.rl x8,x19,(x22)
++        assert (d.amo && d.store && d.imm == 0);
++
++        decode(32'h82c4_0243, 0, 0, 0); // fmadd.d f4,f8,f12,f16,rne
++        assert (d.arithmetic && d.reads_frs1 && d.reads_frs2 && d.reads_frs3 && d.writes_frd);
++        decode(32'hff82_b207, 5, 0, 0); // fld f4,-8(x5)
++        assert (d.memory && d.writes_frd && d.imm == -8);
++        decode(32'h0023_a227, 7, 0, 0); // fsw f2,4(x7)
++        assert (d.store && d.reads_frs2 && d.imm == 4);
++        decode(32'he005_92d3, 0, 0, 5); // fclass.s x5,f11
++        assert (d.reads_frs1 && !d.reads_frs2 && d.fp_integer);
++        decode(32'h3004_62f3, 0, 0, 5); // csrrsi x5,mstatus,8
++        assert (d.csr);
++
++        decode(32'h0120_000f, 0, 0, 0); // fence w,r
++        assert (d.barrier);
++        decode(32'h0000_100f, 0, 0, 0); // fence.i
++        assert (d.fence_i);
++        decode(32'h0e31_7233, 2, 3, 4); // czero.nez x4,x2,x3
++        assert (d.op == CZERO_NEZ);
++        decode(32'h6879_d293, 19, 0, 5); // brev8 x5,x19
++        assert (d.op == BREV8);
++        decode(32'h2048_6333, 16, 4, 6); // sh3add x6,x16,x4
++        assert (d.op == SH3ADD);
++
++        insn = '0; // permanently illegal instruction
++        #1;
++        assert (d.illegal);
++        insn = '1; // permanently illegal instruction
++        #1;
++        assert (d.illegal);
++        $display("PASS velocity_decode_tb");
++        $finish;
++    end
++endmodule
 diff --git a/source/core_tiles/velocity/tb/velocity_divider_tb.sv b/source/core_tiles/velocity/tb/velocity_divider_tb.sv
 new file mode 100644
 index 0000000..f34ae0c
@@ -9655,6 +10369,936 @@ index 0000000..f34ae0c
 +            check($urandom, $urandom_range(0, 65535));
 +        end
 +        $display("PASS velocity_divider_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_execute_tb.sv b/source/core_tiles/velocity/tb/velocity_execute_tb.sv
+new file mode 100644
+index 0000000..4ee82dc
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_execute_tb.sv
+@@ -0,0 +1,111 @@
++`include "core_uarch_pkg.vh"
++
++// Drive one combinational lane with saved operands and each forwarding
++// source. Check shift distances, signed comparisons and target recovery.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_execute_tb
++module velocity_execute_tb;
++    import core_uarch_pkg::*;
++    execute_t x;
++    value_t m0;
++    value_t m1;
++    value_t m2;
++    value_t m3;
++    value_t h0;
++    value_t w0;
++    result_t result;
++
++    velocity_execute dut (.*);
++
++    // The even packed positions recover the low half of the source.
++    function automatic value_t interleave(input value_t a);
++        value_t out;
++        for (int i = 0; i < 32; i++) begin
++            out[i] = a[i / 2 + (i % 2) * 16];
++        end
++        return out;
++    endfunction
++
++    task automatic calculate(input operation_t op, input value_t expected);
++        x.d.op = op;
++        x.mode = lane_mode(op);
++        #1;
++        if (result.result !== expected) begin
++            $fatal(1, "%s %08x %08x expected %08x got %08x",
++                op.name(), result.a, result.b, expected, result.result);
++        end
++    endtask
++
++    initial begin
++        value_t a;
++        value_t b;
++        x = '0;
++        x.a.saved = 1;
++        x.b.saved = 1;
++        for (int i = 0; i < 1024; i++) begin
++            a = $urandom;
++            // Exercise every shift distance and both conditional-zero outcomes.
++            b = i % 32 == 0 ? 0 : ($urandom & ~32'd31) | (i % 32);
++            x.a.value = a;
++            x.b.value = b;
++            calculate(SUB, a - b);
++            calculate(SH3ADD, 8 * a + b);
++            calculate(SRA, $signed(a) >>> (i % 32));
++            calculate(ROR, (a >> (i % 32)) | (a << (32 - i % 32)));
++            calculate(ROL, (a << (i % 32)) | (a >> (32 - i % 32)));
++            calculate(CZERO_EQZ, b == 0 ? 0 : a);
++            calculate(CZERO_NEZ, b == 0 ? a : 0);
++            calculate(BEXT, 32'(a[b[4:0]]));
++            calculate(SLT, 32'($signed(a) < $signed(b)));
++            calculate(SLTU, 32'(a < b));
++            x.d.insn[13:12] = 0; // MIN
++            calculate(MINMAX, $signed(a) < $signed(b) ? a : b);
++            x.d.insn[13:12] = 3; // MAXU
++            calculate(MINMAX, a > b ? a : b);
++            calculate(ZIP, interleave(a));
++            x.a.value = result.result;
++            calculate(UNZIP, a);
++        end
++
++        m0 = 1;
++        m1 = 2;
++        m2 = 4;
++        m3 = 8;
++        h0 = 16;
++        w0 = 32;
++        x = '0;
++        x.a.primary = 1;
++        x.b.secondary = 1;
++        calculate(ADD, 3);
++        x = '0;
++        x.a.third = 1;
++        x.b.fourth = 1;
++        calculate(ADD, 12);
++        x = '0;
++        x.a.history = 1;
++        x.b.writeback = 1;
++        calculate(ADD, 48);
++
++        // Both sums with and without the low bit match the same JALR target.
++        x = '0;
++        x.a.saved = 1;
++        x.d.pc = 32'h100;
++        x.d.guess = 32'h200;
++        x.d.jump = 1;
++        x.d.indirect = 1;
++        x.d.predicted = 1;
++        x.d.imm = 4;
++        x.even_base = x.d.guess - x.d.imm;
++        x.odd_base = x.even_base + 1;
++        for (int i = 0; i < 4; i++) begin
++            x.a.value = x.even_base + i;
++            calculate(LINK, 32'h104);
++            assert (result.target == x.d.guess + (i & 2));
++            assert (result.taken && result.miss == (i >= 2));
++        end
++        x.d.jump = 0;
++        calculate(ADD, x.a.value);
++        assert (!result.taken && result.miss);
++        $display("PASS velocity_execute_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_float_fast_tb.sv b/source/core_tiles/velocity/tb/velocity_float_fast_tb.sv
+new file mode 100644
+index 0000000..6c86792
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_float_fast_tb.sv
+@@ -0,0 +1,63 @@
++`include "velocity_float_pkg.vh"
++
++// Drive the combinational FP operations with signed zeros, subnormals,
++// quiet and signaling NaNs and malformed NaN boxes. Check invalid flags
++// and the difference between a computation and a raw register move.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_float_fast_tb
++module velocity_float_fast_tb;
++    import velocity_float_pkg::*;
++    localparam float_t POS_ZERO = 64'hffff_ffff_0000_0000;
++    localparam float_t NEG_ZERO = 64'hffff_ffff_8000_0000;
++    localparam float_t BAD_BOX = 64'h0000_0000_3f80_0000;
++    localparam float_t SINGLE_SIGNAL = 64'hffff_ffff_7f80_0001;
++    localparam float_t DOUBLE_SIGNAL = 64'h7ff0_0000_0000_0001;
++    logic [31:0] insn;
++    logic [31:0] operand;
++    float_t a;
++    float_t b;
++    float_t result;
++    logic [31:0] integer_result;
++    flags_t flags;
++    velocity_float_fast dut (.*);
++
++    task automatic apply(input logic [31:0] instruction, input float_t left, right);
++        insn = instruction;
++        a = left;
++        b = right;
++        #1;
++    endtask
++
++    initial begin
++        // FMIN and FMAX distinguish the sign of a zero even though FEQ does not.
++        apply(32'h2820_81d3, NEG_ZERO, POS_ZERO); // fmin.s f3,f1,f2
++        assert (result == NEG_ZERO && flags == 0);
++        apply(32'h2a20_91d3, 0, 64'h8000_0000_0000_0000); // fmax.d f3,f1,f2
++        assert (result == 0 && flags == 0);
++        apply(32'ha020_a1d3, NEG_ZERO, POS_ZERO); // feq.s x3,f1,f2
++        assert (integer_result == 1 && flags == 0);
++        apply(32'ha020_a1d3, SINGLE_NAN, SINGLE_NAN); // feq.s x3,f1,f2
++        assert (integer_result == 0 && flags == 0);
++        apply(32'ha220_91d3, DOUBLE_NAN, 0); // flt.d x3,f1,f2
++        assert (integer_result == 0 && flags == NV);
++        apply(32'h2820_81d3, NEG_ZERO, SINGLE_SIGNAL); // fmin.s f3,f1,f2
++        assert (result == NEG_ZERO && flags == NV);
++        apply(32'h2a20_91d3, DOUBLE_SIGNAL, DOUBLE_NAN); // fmax.d f3,f1,f2
++        assert (result == DOUBLE_NAN && flags == NV);
++
++        apply(32'he200_91d3, DOUBLE_SIGNAL, 0); // fclass.d x3,f1
++        assert (integer_result == 1 << 8 && flags == 0);
++        apply(32'he200_91d3, 64'h8000_0000_0000_0001, 0); // fclass.d x3,f1
++        assert (integer_result == 1 << 2 && flags == 0);
++        apply(32'he005_92d3, BAD_BOX, 0); // fclass.s x5,f11
++        assert (integer_result == 1 << 9 && flags == 0);
++        apply(32'h2020_91d3, BAD_BOX, NEG_ZERO); // fsgnjn.s f3,f1,f2
++        assert (result == SINGLE_NAN && flags == 0);
++        apply(32'he000_81d3, BAD_BOX, 0); // fmv.x.w x3,f1
++        assert (integer_result == BAD_BOX[31:0] && flags == 0);
++        operand = SINGLE_SIGNAL[31:0];
++        apply(32'hf000_81d3, 0, 0); // fmv.w.x f3,x1
++        assert (result == SINGLE_SIGNAL && flags == 0);
++        $display("PASS velocity_float_fast_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_float_tb.sv b/source/core_tiles/velocity/tb/velocity_float_tb.sv
+new file mode 100644
+index 0000000..baac58a
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_float_tb.sv
+@@ -0,0 +1,103 @@
++`include "velocity_float_pkg.vh"
++
++// Run one operation at a time in both scheduling modes. Compare the
++// three-cycle release notices, writeback values and flags across paths
++// with different latencies, including a conversion to an integer.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_float_tb
++module velocity_float_tb;
++    import velocity_float_pkg::*;
++    logic clk = 0;
++    logic n_rst = 0;
++    logic valid = 0;
++    logic [31:0] insn;
++    logic [31:0] operand = 0;
++    logic [2:0] rm;
++    float_t a;
++    float_t b;
++    float_t c;
++    logic [1:0] ready;
++    logic [1:0] launch_release;
++    logic [1:0] release_fp;
++    logic [4:0] release_rd[2];
++    logic [31:0] release_mask[2];
++    logic [1:0] complete;
++    logic [4:0] destination[2];
++    logic [1:0] to_int;
++    float_t result[2];
++    flags_t flags[2];
++
++    // Trial zero uses the shared pipeline. Trial one enables the shorter paths.
++    for (genvar i = 0; i < 2; i++) begin : trials
++        velocity_float #(.LOW_LATENCY(i != 0)) dut (
++            .clk(clk), .n_rst(n_rst), .valid(valid), .insn(insn), .operand(operand), .rm(rm),
++            .a(a), .b(b), .c(c), .ready(ready[i]), .short_slot(), .unreserved(),
++            .launch_release(launch_release[i]), .release_fp(release_fp[i]), .release_rd(release_rd[i]),
++            .release_mask(release_mask[i]), .complete(complete[i]), .destination(destination[i]),
++            .to_int(to_int[i]), .result(result[i]), .flags(flags[i])
++        );
++    end
++    always #5 clk = !clk;
++
++    task automatic check(
++        input logic [31:0] bits,
++        input float_t expected,
++        input flags_t exceptions,
++        input logic integer_dest
++    );
++        int due[2];
++        logic [1:0] seen;
++        insn = bits;
++        rm = bits[14:12];
++        seen = 0;
++        valid = 1;
++        #1;
++        assert (&ready);
++        for (int i = 0; i < 2; i++) begin
++            due[i] = launch_release[i] ? 3 : -1;
++        end
++        // Include a full double-precision divide and a drain interval.
++        for (int step = 1; step <= 48; step++) begin
++            @(negedge clk);
++            valid = 0;
++            for (int i = 0; i < 2; i++) begin
++                if (release_fp[i]) begin
++                    assert (!integer_dest && due[i] == -1);
++                    assert (release_rd[i] == insn[11:7] && release_mask[i] == (32'd1 << insn[11:7]));
++                    due[i] = step + 3;
++                end
++                if (complete[i]) begin
++                    assert (!seen[i] && destination[i] == insn[11:7]);
++                    assert (to_int[i] == integer_dest && (integer_dest || step == due[i]));
++                    if (result[i] !== expected || flags[i] !== exceptions) begin
++                        $fatal(1, "Trial %0d instruction %08x expected %h flags %b got %h flags %b",
++                            i, bits, expected, exceptions, result[i], flags[i]);
++                    end
++                    seen[i] = 1;
++                end
++            end
++        end
++        assert (&seen);
++    endtask
++
++    initial begin
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        a = 64'hffff_ffff_3f80_0000; // 1.0f
++        b = 64'hffff_ffff_4000_0000; // 2.0f
++        c = '0;
++        check(32'h0020_81d3, 64'hffff_ffff_4040_0000, 0, 0); // fadd.s f3,f1,f2,rne
++        b = 64'hffff_ffff_0000_0000;
++        check(32'h1820_82d3, 64'hffff_ffff_7f80_0000, DZ, 0); // fdiv.s f5,f1,f2,rne
++        a = 64'h3ff8_0000_0000_0000; // 1.5
++        b = 64'h4000_0000_0000_0000; // 2
++        c = 64'hc008_0000_0000_0000; // -3
++        check(32'h1220_8253, 64'h4008_0000_0000_0000, 0, 0); // fmul.d f4,f1,f2,rne
++        check(32'h82c4_0243, 0, 0, 0); // fmadd.d f4,f8,f12,f16,rne
++        check(32'h1a20_81d3, 64'h3fe8_0000_0000_0000, 0, 0); // fdiv.d f3,f1,f2,rne
++        check(32'hc200_9353, 1, 1, 1); // fcvt.w.d x6,f1,rtz raises NX
++        $display("PASS velocity_float_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_fregs_tb.sv b/source/core_tiles/velocity/tb/velocity_fregs_tb.sv
+new file mode 100644
+index 0000000..92c8905
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_fregs_tb.sv
+@@ -0,0 +1,118 @@
++`include "core_uarch_pkg.vh"
++
++// Commit adjacent loads, their sum and a dependent store on both
++// pipelines. Check the store's pending tag, completion value, later
++// read from the slow bank and bypass of a boxed single-precision load.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_fregs_tb
++module velocity_fregs_tb;
++    import core_uarch_pkg::*;
++
++    localparam logic [31:0] LOAD_A = 32'h0000_b087; // fld f1,0(x1)
++    localparam logic [31:0] LOAD_B = 32'h0000_b107; // fld f2,0(x1)
++    localparam logic [31:0] ADD_DOUBLE = 32'h0220_81d3; // fadd.d f3,f1,f2,rne
++    localparam logic [31:0] STORE = 32'h0030_b027; // fsd f3,0(x1)
++    localparam logic [31:0] LOAD_SINGLE = 32'h0000_a187; // flw f3,0(x1)
++    localparam logic [63:0] SUM = 64'h4010_0000_0000_0000; // 4.0
++
++    logic clk = 0;
++    logic n_rst = 0;
++    logic [31:0] read_insn;
++    logic hold = 0;
++    decoded_t d;
++    logic paired = 0;
++    decoded_t companion = '0;
++    logic extra_write = 0;
++    logic [63:0] extra_loaded = 0;
++    logic probe_store = 0;
++    logic [4:0] probe_tag = 0;
++    logic [31:0] operand = 0;
++    logic [2:0] rm = 0;
++    logic execute = 0;
++    logic retire = 0;
++    logic [63:0] loaded;
++    logic [63:0] store_value[2];
++    logic [1:0] store_pending;
++    logic [1:0] completion;
++    logic [4:0] completed_rd[2];
++    logic [63:0] completed_value[2];
++    logic [1:0] stall;
++    logic [4:0] raised[2];
++    logic [1:0] seen;
++
++    // Trial zero uses the shared pipeline. Trial one enables shorter paths.
++    for (genvar i = 0; i < 2; i++) begin : trials
++        velocity_fregs #(.LOW_LATENCY(i != 0)) dut (
++            .stall(stall[i]), .store_pending(store_pending[i]), .store_value(store_value[i]),
++            .raised(raised[i]), .completion(completion[i]), .completed_rd(completed_rd[i]),
++            .completed_value(completed_value[i]), .pair_ready(), .short_slot(),
++            .pending(), .releasing(), .integer_result(), .*
++        );
++    end
++
++    always #5 clk = !clk;
++
++    task automatic commit(input logic [31:0] bits, input logic [31:0] following);
++        read_insn = following;
++        d = '0;
++        d.insn = bits;
++        d.fp = 1;
++        d.arithmetic = bits == ADD_DOUBLE;
++        d.memory = bits != ADD_DOUBLE;
++        d.store = bits == STORE;
++        execute = 1;
++        retire = 1;
++        #1;
++        assert (!stall);
++        assert (!raised[0] && !raised[1]);
++    endtask
++
++    initial begin
++        d = '0;
++        seen = 0;
++        read_insn = LOAD_A;
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        @(negedge clk);
++        loaded = 64'h3ff8_0000_0000_0000; // 1.5
++        commit(LOAD_A, LOAD_B);
++        @(negedge clk);
++        loaded = 64'h4004_0000_0000_0000; // 2.5
++        commit(LOAD_B, ADD_DOUBLE);
++        @(negedge clk);
++        commit(ADD_DOUBLE, STORE);
++        @(negedge clk);
++        commit(STORE, STORE);
++        assert (&store_pending);
++        // Allow both add pipelines to drain before reading the sum.
++        repeat (24) begin
++            @(negedge clk);
++            retire = 0;
++            execute = 0;
++            d = '0;
++            for (int i = 0; i < 2; i++) begin
++                assert (!raised[i]);
++                if (completion[i]) begin
++                    assert (!seen[i] && completed_rd[i] == 3 && completed_value[i] == SUM);
++                    seen[i] = 1;
++                end
++            end
++        end
++        assert (&seen);
++        commit(STORE, LOAD_SINGLE);
++        assert (!store_pending && store_value[0] == SUM && store_value[1] == SUM);
++        @(negedge clk);
++        loaded = 64'h0000_0000_bf80_0000; // -1.0f with the upper half clear
++        commit(LOAD_SINGLE, STORE);
++        @(negedge clk);
++        commit(STORE, 0);
++        assert (!store_pending);
++        for (int i = 0; i < 2; i++) begin
++            assert (store_value[i] == 64'hffff_ffff_bf80_0000);
++        end
++        @(negedge clk);
++        $display("PASS velocity_fregs_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_madd_tb.sv b/source/core_tiles/velocity/tb/velocity_madd_tb.sv
+new file mode 100644
+index 0000000..fb230e1
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_madd_tb.sv
+@@ -0,0 +1,78 @@
++`include "velocity_float_pkg.vh"
++
++// Send three consecutive normalized triples to the fused pipeline.
++// Check exact products, cancellation signs and the leading bit of a
++// small difference before rounding.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_madd_tb
++module velocity_madd_tb;
++    import velocity_float_pkg::*;
++    logic clk = 0;
++    logic n_rst = 0;
++    localparam significand_t UNIT = 53'd1 << 52;
++    localparam logic [55:0] NORMAL = 56'd1 << 55;
++    logic valid = 0;
++    control_t op = '0;
++    number_t x = '0;
++    number_t y = '0;
++    number_t z = '0;
++    logic done;
++    logic [105:0] product;
++    normalized_t result;
++
++    velocity_madd dut (.*);
++    always #5 clk = !clk;
++
++    function automatic number_t finite_number(
++        input significand_t sig, input exponent_t exp, input logic sign
++    );
++        number_t term;
++        term = '0;
++        term.sign = sign;
++        term.exp = exp;
++        term.sig = sig;
++        return term;
++    endfunction
++
++    initial begin
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        op.wide = 1;
++        valid = 1;
++        // 1.5 * 1.5 - 2 = 0.25 exactly.
++        x = finite_number(UNIT + (UNIT >> 1), 0, 0);
++        y = x;
++        z = finite_number(UNIT, 1, 1);
++        op.rd = 1;
++        @(negedge clk);
++        // 1 * 1 - 1 is +0 under RNE and -0 under RDN.
++        x = finite_number(UNIT, 0, 0);
++        y = x;
++        z = finite_number(UNIT, 0, 1);
++        op.rd = 2;
++        @(negedge clk);
++        op.rd = 3;
++        op.rm = RDN;
++        @(negedge clk);
++        valid = 0;
++        @(negedge clk);
++        assert (product == (106'd9 << 102)); // units at bit 104
++        repeat (4) begin
++            assert (!done);
++            @(negedge clk);
++        end
++        assert (!done);
++        @(negedge clk);
++        assert (done && result.op.rd == 1 && !result.sign);
++        assert (result.exp == -2 && result.fraction == NORMAL);
++        @(negedge clk);
++        assert (done && result.op.rd == 2 && !result.sign && result.fraction == 0);
++        @(negedge clk);
++        assert (done && result.op.rd == 3 && result.sign && result.fraction == 0);
++        @(negedge clk);
++        assert (!done);
++        $display("PASS velocity_madd_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_predictor_tb.sv b/source/core_tiles/velocity/tb/velocity_predictor_tb.sv
+new file mode 100644
+index 0000000..95ffcc0
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_predictor_tb.sv
+@@ -0,0 +1,140 @@
++`include "core_uarch_pkg.vh"
++
++// Feed identical requests to the bimodal and tagged predictors. Check
++// target placement, return links, a held response, alias rejection and
++// replacement by a non-transfer. Hold the PC between requests.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_predictor_tb
++module velocity_predictor_tb;
++    import core_uarch_pkg::*;
++    localparam value_t BASE = 32'h8000_0080;
++    // Keep the row index and flip the lowest target-table tag bit.
++    localparam value_t ALIAS = BASE ^ (32'd1 << (BTB_INDEX_W + 3));
++
++    logic clk = 0;
++    logic n_rst = 0;
++    value_t pc = 0;
++    logic advance = 0;
++    logic discard = 0;
++    logic repair = 0;
++    logic direction_taken = 0;
++    value_t next_pc = 0;
++    history_t history[2];
++    logic [1:0] predict;
++    logic extend_group = 0;
++    logic [1:0] beyond;
++    logic [1:0] position;
++    value_t target[2];
++    logic update = 0;
++    training_t train = '0;
++    logic resolve = 0;
++    training_t resolved = '0;
++
++    // Trial zero uses the PC table alone. Trial one enables history.
++    for (genvar i = 0; i < 2; i++) begin : trials
++        velocity_predictor #(.USE_HISTORY(i != 0)) dut (
++            .history(history[i]), .predict(predict[i]), .beyond(beyond[i]),
++            .position(position[i]), .target(target[i]), .*
++        );
++    end
++    always #5 clk = !clk;
++
++    task automatic probe(input value_t address, input logic extend_pair);
++        advance = 1;
++        next_pc = address;
++        @(negedge clk);
++        pc = address;
++        advance = 0;
++        extend_group = extend_pair;
++        #1;
++        assert (history[0] == history[1]);
++    endtask
++
++    task automatic teach(input value_t address, input value_t dest, input logic transfer,
++        input logic call = 0, input logic ret = 0);
++        // Allow the predictor to record the lookup before resolution.
++        @(negedge clk);
++        resolved = '0;
++        resolved.pc = address;
++        resolved.target = dest;
++        resolved.transfer = transfer;
++        resolved.call = call;
++        resolved.ret = ret;
++        resolved.taken = transfer;
++        resolved.history = history[0];
++        resolve = 1;
++        @(negedge clk);
++        resolve = 0;
++        update = 1;
++        train = resolved;
++        @(negedge clk);
++        update = 0;
++    endtask
++
++    initial begin
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        // One target per word offset, two per pair.
++        repeat (2 << BTB_INDEX_W) begin
++            @(negedge clk);
++        end
++        probe(BASE + 8, 0);
++        assert (predict == 0);
++        teach(BASE + 8, BASE + 64, 1);
++        probe(BASE, 0);
++        assert (predict == 0);
++        extend_group = 1;
++        next_pc = ALIAS;
++        repeat (3) begin
++            @(negedge clk);
++            assert (&predict && &beyond && position == 0);
++            assert (target[0] == BASE + 64 && target[1] == BASE + 64);
++        end
++
++        // The first pair has priority even when the transfer is its
++        // second word. A request starting at that word has its own row.
++        teach(BASE + 4, BASE + 32, 1);
++        probe(BASE, 1);
++        assert (&predict && beyond == 0 && &position);
++        assert (target[0] == BASE + 32 && target[1] == BASE + 32);
++        probe(BASE + 4, 0);
++        assert (predict == 0);
++        probe(ALIAS, 1);
++        assert (predict == 0);
++        probe(BASE, 0);
++        assert (&predict);
++        teach(BASE + 4, 0, 0);
++        probe(BASE, 0);
++        assert (predict == 0);
++        // Probe from the second word of an odd pair. A prediction
++        // for the following even pair uses that pair's normal PC tag.
++        probe(BASE + 28, 1);
++        assert (predict == 0);
++        teach(BASE + 36, BASE + 96, 1);
++        probe(BASE + 28, 1);
++        assert (&predict && &beyond && &position);
++        assert (target[0] == BASE + 96 && target[1] == BASE + 96);
++        probe(BASE + 32, 0);
++        assert (&predict && beyond == 0 && &position);
++        // Train a return with an empty stack. A missed call must
++        // supply its link when the return is encountered again.
++        probe(BASE + 80, 0);
++        teach(BASE + 80, BASE + 8, 1, 0, 1);
++        probe(BASE + 48, 0);
++        assert (predict == 0);
++        teach(BASE + 48, BASE + 80, 1, 1);
++        probe(BASE + 80, 0);
++        assert (&predict && target[0] == BASE + 52 && target[1] == BASE + 52);
++        // A hit on the call pushes the same link. After one pop the
++        // next return must fall back to its trained target.
++        probe(BASE + 48, 0);
++        assert (&predict && target[0] == BASE + 80 && target[1] == BASE + 80);
++        probe(BASE + 80, 0);
++        assert (&predict && target[0] == BASE + 52 && target[1] == BASE + 52);
++        probe(BASE + 80, 0);
++        assert (&predict && target[0] == BASE + 8 && target[1] == BASE + 8);
++        $display("PASS velocity_predictor_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_root_divide_tb.sv b/source/core_tiles/velocity/tb/velocity_root_divide_tb.sv
+new file mode 100644
+index 0000000..2237f67
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_root_divide_tb.sv
+@@ -0,0 +1,88 @@
++`include "velocity_float_pkg.vh"
++
++// Compare both divider radices at both precisions. Use exact powers
++// and normalized fractions to check exponent correction, digit count
++// and sticky bits, including a square root with an odd exponent.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_root_divide_tb
++module velocity_root_divide_tb;
++    import velocity_float_pkg::*;
++    logic clk = 0;
++    logic n_rst = 0;
++    localparam significand_t UNIT = 53'd1 << 52;
++    localparam logic [55:0] NORMAL = 56'd1 << 55;
++    logic start = 0;
++    logic square_root;
++    control_t op = '0;
++    exponent_t ax;
++    exponent_t bx;
++    significand_t a;
++    significand_t b;
++    logic [1:0] done;
++    normalized_t result[2];
++
++    // Trial zero uses two-bit digits. Trial one divides three bits at a time.
++    for (genvar i = 0; i < 2; i++) begin : trials
++        velocity_root_divide #(.RADIX8(i != 0)) dut (
++            .done(done[i]), .result(result[i]), .*
++        );
++    end
++    always #5 clk = !clk;
++
++    task automatic check(input exponent_t exponent, input logic [55:0] fraction, input logic exact);
++        int length;
++        start = 1;
++        @(negedge clk);
++        start = 0;
++        for (int step = 1; step <= (op.wide ? 28 : 13); step++) begin
++            @(negedge clk);
++            for (int i = 0; i < 2; i++) begin
++                // Generate 55 or 26 bits, rounded up to a whole digit.
++                if (i == 1 && !square_root) begin
++                    length = op.wide ? 19 : 9;
++                end
++                else begin
++                    length = op.wide ? 28 : 13;
++                end
++                assert (done[i] == (step == length));
++                if (done[i]) begin
++                    assert (result[i].op == op && result[i].exp == exponent);
++                    if (exact) begin
++                        assert (result[i].fraction == fraction);
++                    end
++                    else begin
++                        assert (result[i].fraction[55:52] == fraction[55:52] && result[i].fraction[0]);
++                    end
++                end
++            end
++        end
++    endtask
++
++    initial begin
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        for (int wide = 0; wide <= 1; wide++) begin
++            op.wide = wide != 0;
++            square_root = 0;
++            ax = -3;
++            bx = 2;
++            a = UNIT + (UNIT >> 1);
++            b = UNIT;
++            check(-5, NORMAL + (NORMAL >> 1), 1);
++            // A quotient of two thirds normalizes to 1.0101... in binary.
++            a = UNIT;
++            b = UNIT + (UNIT >> 1);
++            check(-6, 56'ha0_0000_0000_0000, 0);
++            square_root = 1;
++            ax = 1;
++            a = UNIT + (UNIT >> 3); // sqrt(1.125 * 2) = 1.5
++            check(0, NORMAL + (NORMAL >> 1), 1);
++            ax = -4;
++            a = UNIT;
++            check(-2, NORMAL, 1);
++        end
++        $display("PASS velocity_root_divide_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_round_tb.sv b/source/core_tiles/velocity/tb/velocity_round_tb.sv
+new file mode 100644
+index 0000000..2293763
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_round_tb.sv
+@@ -0,0 +1,91 @@
++`include "velocity_float_pkg.vh"
++
++// Drive normalized significands into the three-stage rounder. Check
++// release, completion, ties, subnormals, overflow and clipping to integers.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_round_tb
++module velocity_round_tb;
++    import velocity_float_pkg::*;
++    logic clk = 0;
++    logic n_rst = 0;
++    localparam logic [55:0] UNIT = 56'd1 << 55;
++    localparam flags_t NX = 5'b00001;
++    localparam flags_t UF = 5'b00010;
++    localparam flags_t OF = 5'b00100;
++    logic valid = 0;
++    normalized_t number = '0;
++    normalized_t stimulus = '0;
++    logic release_fp;
++    logic [4:0] release_rd;
++    logic complete;
++    logic [4:0] destination;
++    logic to_int;
++    float_t result;
++    flags_t flags;
++
++    velocity_round dut (.*);
++    always #5 clk = !clk;
++
++    task automatic check(input float_t expected, input flags_t exceptions);
++        number = stimulus;
++        valid = 1;
++        #1;
++        assert (release_fp == !number.op.to_int);
++        if (release_fp) begin
++            assert (release_rd == number.op.rd);
++        end
++        @(negedge clk);
++        valid = 0;
++        assert (!complete);
++        @(negedge clk);
++        assert (!complete);
++        @(negedge clk);
++        assert (complete && destination == number.op.rd && to_int == number.op.to_int);
++        if (result !== expected || flags !== exceptions) begin
++            $fatal(1, "Round %h expected %h flags %b got %h flags %b",
++                number, expected, exceptions, result, flags);
++        end
++        stimulus.op.rd++;
++    endtask
++
++    initial begin
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        // A binary64 half ULP has its guard bit at position two.
++        stimulus.op.wide = 1;
++        stimulus.fraction = UNIT + 4;
++        check(64'h3ff0_0000_0000_0000, NX);
++        stimulus.fraction = UNIT + 12;
++        check(64'h3ff0_0000_0000_0002, NX);
++        stimulus.fraction = UNIT;
++        stimulus.exp = -1074;
++        check(1, 0);
++        stimulus.exp = -1075;
++        check(0, UF | NX);
++        stimulus.op.rm = RUP;
++        check(1, UF | NX);
++        stimulus.op.wide = 0;
++        stimulus.op.rm = RMM;
++        stimulus.exp = 0;
++        stimulus.fraction = UNIT + (56'd1 << 31); // binary32 half ULP
++        check(64'hffff_ffff_3f80_0001, NX);
++        stimulus.fraction = UNIT;
++        stimulus.exp = 128;
++        check(64'hffff_ffff_7f80_0000, OF | NX);
++        stimulus.op.rm = RTZ;
++        check(64'hffff_ffff_7f7f_ffff, OF | NX);
++
++        // The signed integer range includes only the negative endpoint.
++        stimulus.op.to_int = 1;
++        stimulus.exp = 31;
++        check(64'h0000_0000_7fff_ffff, NV);
++        stimulus.sign = 1;
++        stimulus.op.sign = 1;
++        check(64'h0000_0000_8000_0000, 0);
++        stimulus.op.unsigned_int = 1;
++        check(0, NV);
++        $display("PASS velocity_round_tb");
++        $finish;
++    end
++endmodule
+diff --git a/source/core_tiles/velocity/tb/velocity_single_tb.sv b/source/core_tiles/velocity/tb/velocity_single_tb.sv
+new file mode 100644
+index 0000000..60b9fdf
+--- /dev/null
++++ b/source/core_tiles/velocity/tb/velocity_single_tb.sv
+@@ -0,0 +1,84 @@
++`include "velocity_float_pkg.vh"
++
++// Drive the same normal binary32 operations through both single
++// pipelines. Check result slots, destination release and cancellation
++// under subtraction, then use expedited multiply and addition.
++// Run: make sim source/core_tiles/velocity/core.toml BENCH=velocity_single_tb
++module velocity_single_tb;
++    import velocity_float_pkg::*;
++    logic clk = 0;
++    logic n_rst = 0;
++    logic valid = 0;
++    logic addition;
++    logic fused;
++    logic expedite;
++    control_t op = '0;
++    binary32_t x;
++    binary32_t y;
++    binary32_t z;
++    logic [1:0] release_fp;
++    logic [4:0] release_rd[2];
++    logic [1:0] complete;
++    logic [4:0] destination[2];
++    float_t result[2];
++    flags_t flags[2];
++
++    // Trial zero has five stages. Trial one accepts a three- or four-cycle request.
++    for (genvar i = 0; i < 2; i++) begin : trials
++        velocity_single #(.FUSE_EARLY(i != 0)) dut (
++            .expedite(expedite && i != 0), .release_fp(release_fp[i]), .release_rd(release_rd[i]),
++            .complete(complete[i]), .destination(destination[i]), .result(result[i]), .flags(flags[i]), .*
++        );
++    end
++    always #5 clk = !clk;
++
++    task automatic check(input logic fast, input logic [31:0] expected);
++        int latency;
++        op.rd++;
++        valid = 1;
++        expedite = fast;
++        for (int step = 1; step <= 5; step++) begin
++            @(negedge clk);
++            valid = 0;
++            expedite = 0;
++            for (int i = 0; i < 2; i++) begin
++                latency = i == 0 ? 5 : 4 - int'(fast);
++                assert (release_fp[i] == (step == latency - 3));
++                if (release_fp[i]) begin
++                    assert (release_rd[i] == op.rd);
++                end
++                assert (complete[i] == (step == latency));
++                if (complete[i]) begin
++                    assert (destination[i] == op.rd && flags[i] == 0);
++                    assert (result[i] == {32'hffff_ffff, expected});
++                end
++            end
++        end
++    endtask
++
++    initial begin
++        repeat (2) begin
++            @(negedge clk);
++        end
++        n_rst = 1;
++        x = 32'h3fc0_0000; // 1.5
++        y = x;
++        z = 32'hc000_0000; // -2
++        fused = 1;
++        addition = 0;
++        check(0, 32'h3e80_0000); // 1.5 * 1.5 - 2 = 0.25
++        z = 32'h4000_0000;
++        check(1, 32'h4088_0000); // 1.5 * 1.5 + 2 = 4.25
++        fused = 0;
++        z = '0;
++        check(1, 32'h4010_0000); // 1.5 * 1.5 = 2.25
++        addition = 1;
++        y = 32'h3f80_0000;
++        z = x;
++        check(1, 32'h4040_0000); // 1.5 + 1.5 = 3
++        z.sign = 1;
++        check(0, 0);
++        $display("PASS velocity_single_tb");
 +        $finish;
 +    end
 +endmodule
@@ -10006,7 +11650,7 @@ index 0000000..6e2330a
 +endmodule
 diff --git a/source/memory_fabrics/velocity/tb/velocity_bus_tb.sv b/source/memory_fabrics/velocity/tb/velocity_bus_tb.sv
 new file mode 100644
-index 0000000..11c03bf
+index 0000000..136ec81
 --- /dev/null
 +++ b/source/memory_fabrics/velocity/tb/velocity_bus_tb.sv
 @@ -0,0 +1,273 @@
@@ -10055,9 +11699,9 @@ index 0000000..11c03bf
 +        logic complete;
 +        logic posting;
 +        integer count[n];
-+        update_t granted;
-+        update_t pipeline[2];
-+        update_t multicast;
++        coherent_update_t granted;
++        coherent_update_t pipeline[2];
++        coherent_update_t multicast;
 +        wire data_error = links[0].data_error;
 +        wire beat_t data_response = links[0].data_read_data;
 +        wire pending = port.valid;
@@ -10284,10 +11928,27 @@ index 0000000..11c03bf
 +    end
 +endmodule
 diff --git a/source/soc/buses/rtl/mmio_decode_bus.sv b/source/soc/buses/rtl/mmio_decode_bus.sv
-index ed63420..70e3586 100644
+index ed63420..b0c63e7 100644
 --- a/source/soc/buses/rtl/mmio_decode_bus.sv
 +++ b/source/soc/buses/rtl/mmio_decode_bus.sv
-@@ -38,9 +38,20 @@ module mmio_decode_bus #(
+@@ -23,24 +23,34 @@ module mmio_decode_bus #(
+ );
+     logic response_valid;
+     logic response_error;
+-    logic [63:0] response_data;
++    logic [PORTS:0] response_source;
++    logic [63:0] captured_data[PORTS+1];
+     logic selected_ready;
+     logic selected_error;
+-    logic [63:0] selected_data;
+     logic [32:0] decode_address;
+     logic [PORTS-1:0] selected;
+     logic [PORTS-1:0] device_ready;
+     logic [PORTS-1:0] device_error;
+-    logic [63:0] device_read_data[PORTS];
+ 
+     // An enabled upper half selects offset +4 even for a malformed mixed-half
+     // mask. The selected device receives the original fields and checks them.
      assign decode_address = {1'b0, bus.address[31:3], 3'b0} +
          ((|bus.byte_enable[7:4]) ? 33'd4 : 33'd0);
      for (genvar device = 0; device < PORTS; device++) begin : devices
@@ -10311,6 +11972,76 @@ index ed63420..70e3586 100644
          assign downstream[device].clk = bus.clk;
          assign downstream[device].n_rst = bus.n_rst;
          assign downstream[device].valid = bus.valid && !response_valid && selected[device];
+@@ -50,7 +60,9 @@ module mmio_decode_bus #(
+         assign downstream[device].byte_enable = bus.byte_enable;
+         assign device_ready[device] = downstream[device].ready;
+         assign device_error[device] = downstream[device].error;
+-        assign device_read_data[device] = downstream[device].read_data;
++        always_ff @(posedge bus.clk) begin
++            captured_data[device] <= downstream[device].read_data;
++        end
+     end
+ 
+     // Internal windows win over the optional external fallback.
+@@ -66,40 +78,52 @@ module mmio_decode_bus #(
+     always_comb begin
+         selected_ready = 1'b1;
+         selected_error = 1'b1;
+-        selected_data = '0;
+         if (|selected) begin
+             for (int device = 0; device < PORTS; device++) begin
+                 if (selected[device]) begin
+                     selected_ready = device_ready[device];
+                     selected_error = device_error[device];
+-                    selected_data = device_read_data[device];
+                 end
+             end
+         end
+         else if (ENABLE_EXTERNAL) begin
+             selected_ready = external_bus.ready;
+             selected_error = external_bus.error;
+-            selected_data = external_bus.read_data;
+         end
+     end
+ 
+     assign bus.ready = response_valid;
+     assign bus.error = response_error;
+-    assign bus.read_data = response_data;
++
++    // Sample every port on the device edge. Selecting its registered
++    // value on the host side keeps the device read path separate from
++    // the return mux. Only a completion marks a sample for use.
++    always_ff @(posedge bus.clk) begin
++        captured_data[PORTS] <= external_bus.read_data;
++    end
++    always_comb begin
++        bus.read_data = '0;
++        for (int device = 0; device <= PORTS; device++) begin
++            if (response_source[device]) begin
++                bus.read_data |= captured_data[device];
++            end
++        end
++    end
+ 
+     always_ff @(posedge bus.clk or negedge bus.n_rst) begin
+         if (!bus.n_rst) begin
+             response_valid <= 1'b0;
+             response_error <= 1'b0;
+-            response_data <= '0;
++            response_source <= '0;
+         end
+         else if (response_valid) begin
+             response_valid <= 1'b0;
++            response_source <= '0;
+         end
+         else if (bus.valid && selected_ready) begin
+             response_valid <= 1'b1;
+             response_error <= selected_error;
+-            response_data <= selected_data;
++            response_source <= {ENABLE_EXTERNAL && !(|selected), selected};
+         end
+     end
+ endmodule
 diff --git a/source/soc/memory/rtl/ram.sv b/source/soc/memory/rtl/ram.sv
 index bdb56b2..42966a3 100644
 --- a/source/soc/memory/rtl/ram.sv

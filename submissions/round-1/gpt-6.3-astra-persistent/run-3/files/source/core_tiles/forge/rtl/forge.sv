@@ -135,6 +135,7 @@ module forge #(
         logic dynamic_rm;
         logic reserved_rm;
         logic calculate;
+        csr_read_t csr_read;
         word_t calculation; // FP operand indices and operation, including paired arithmetic
     } memory_t;
     typedef struct packed {
@@ -708,25 +709,31 @@ module forge #(
     assign third_slots[2] = (early_same && !first_same) || (cross_three && !early_cross);
     assign third_slots[3] = same_three && !early_same;
 
-    function automatic slot_t select_slot(input logic [4:0] mask);
-        return ({$bits(slot_t){mask[4]}} & prefix_slot) | ({$bits(slot_t){mask[0]}} & saved) |
-            ({$bits(slot_t){mask[1]}} & low_slot) | ({$bits(slot_t){mask[2]}} & high_slot) |
-            ({$bits(slot_t){mask[3]}} & last_slot);
+    // Two adjacent groups can choose the same positions in different
+    // fetches. Pass the words with the mask so that both participate in
+    // the combinational lookup, even when the mask stays constant.
+    slot_t [4:0] candidates;
+    assign candidates = {prefix_slot, last_slot, high_slot, low_slot, saved};
+
+    function automatic slot_t select_slot(input logic [4:0] mask, input slot_t [4:0] entries);
+        return ({$bits(slot_t){mask[4]}} & entries[4]) | ({$bits(slot_t){mask[0]}} & entries[0]) |
+            ({$bits(slot_t){mask[1]}} & entries[1]) | ({$bits(slot_t){mask[2]}} & entries[2]) |
+            ({$bits(slot_t){mask[3]}} & entries[3]);
     endfunction
 
     // A direct jump in a side slot follows the branch path. Preserve
     // its jump flag for predictor training and the original J immediate.
-    function automatic slot_t side_slot(input logic [4:0] mask);
+    function automatic slot_t side_slot(input slot_t selected_slot);
         slot_t slot_value;
 
-        slot_value = select_slot(mask);
+        slot_value = selected_slot;
         slot_value.control.branch |= slot_value.control.jump;
         return slot_value;
     endfunction
 
-    assign {decoded.p, decoded.pc, decoded.instruction} = select_slot(primary_slots);
-    assign {decoded.s, decoded.simple_pc, decoded.simple_instruction} = side_slot(simple_slots);
-    assign {decoded.t, decoded.third_pc, decoded.third_instruction} = side_slot(third_slots);
+    assign {decoded.p, decoded.pc, decoded.instruction} = select_slot(primary_slots, candidates);
+    assign {decoded.s, decoded.simple_pc, decoded.simple_instruction} = side_slot(select_slot(simple_slots, candidates));
+    assign {decoded.t, decoded.third_pc, decoded.third_instruction} = side_slot(select_slot(third_slots, candidates));
     assign decoded.third_early = early_same || early_cross || early_prefix;
     assign decoded.third_first = first_same || first_cross || first_prefix;
     always_comb begin
@@ -1103,7 +1110,9 @@ module forge #(
     // One LUT RAM per write lane. The owner bits select the latest bank.
     // Decode bypass choices a stage early in R. A younger writer shadows
     // older values even when its own data will require an interlock.
-    word_t primary_bank[32];
+    // With all tags initially zero, unwritten sources select this
+    // bank. Give speculative reads a defined value from power-up.
+    word_t primary_bank[32] = '{default: '0};
     word_t simple_bank[32];
     word_t third_bank[32];
     // The XOR of three tags names the lane holding the latest write.
@@ -1134,6 +1143,7 @@ module forge #(
     logic direct_read;
     word_t aligned_load;
     word_t blocking_load;
+    word_t registered_load;
     word_t extended_response;
     typedef struct packed {
         word_t mask;
@@ -1781,7 +1791,7 @@ module forge #(
         assign second = {4{from_probe}} & selection.second;
         assign upper = {2{from_probe}} & selection.upper;
         assign other = ({32{!add_response}} & product[31:0]) |
-            ({32{add_response && !direct_read}} & blocking_load);
+            ({32{add_response}} & registered_load);
 
         // Three enabled bits fit a six-input LUT. Keep these reductions
         // independent of the regular sign-extending load path.
@@ -1888,6 +1898,7 @@ module forge #(
     always_ff @(posedge clk) begin
         if (advance) begin
             m.g <= x;
+            m.csr_read <= decode_csr(x.instruction[31:20]);
             // A CSR may write frm on this edge. Capture just the
             // instruction's choices and test the live mode in M.
             m.dynamic_rm <= uses_rounding && fp_instruction[14:12] == 7;
@@ -2074,9 +2085,45 @@ module forge #(
         end
     end
 
-    assign fp_a = fp_operand(fa);
-    assign fp_b = fp_operand(fb);
-    assign fp_c = fp_operand(fc);
+    // Read the banks in X, including both writes at the end of X. A
+    // stalled M keeps a write seen during the stall even if the writer
+    // leaves the bypass path before the operation can issue.
+    beat_t saved_a;
+    beat_t saved_b;
+    beat_t saved_c;
+    logic [2:0] load_match;
+
+    always_ff @(posedge clk) begin
+        load_match[0] <= fp_instruction[19:15] == m.g.instruction[11:7];
+        load_match[1] <= fp_instruction[24:20] == m.g.instruction[11:7];
+        load_match[2] <= fp_instruction[31:27] == m.g.instruction[11:7];
+        if (advance) begin
+            saved_a <= fp_operand(fp_instruction[19:15]);
+            saved_b <= fp_operand(fp_instruction[24:20]);
+            saved_c <= fp_operand(fp_instruction[31:27]);
+        end
+        else begin
+            saved_a <= fp_a;
+            saved_b <= fp_b;
+            saved_c <= fp_c;
+        end
+    end
+
+    // A load can retire only as M advances, so load_match belongs
+    // to this group whenever l_fp_load is high. A pending operand
+    // can be consumed only on its own arithmetic completion edge.
+    // Select between the two registered sources before adding the
+    // returning value to the direct path through the arbiter.
+    (* keep = "true" *) beat_t prepared_a;
+    (* keep = "true" *) beat_t prepared_b;
+    (* keep = "true" *) beat_t prepared_c;
+
+    assign prepared_a = {64{!fp_waiting[0]}} & (l_fp_load && load_match[0] ? l_fp_data : saved_a);
+    assign prepared_b = {64{!fp_waiting[1]}} & (l_fp_load && load_match[1] ? l_fp_data : saved_b);
+    assign prepared_c = {64{!fp_waiting[2]}} & (l_fp_load && load_match[2] ? l_fp_data : saved_c);
+    assign fp_a = prepared_a | ({64{fp_waiting[0]}} & fp_result);
+    assign fp_b = prepared_b | ({64{fp_waiting[1]}} & fp_result);
+    assign fp_c = prepared_c | ({64{fp_waiting[2]}} & fp_result);
     assign rounding = m.calculation[14:12] == 7 ? frm : m.calculation[14:12];
     // A mispredicted FP access neither observes FS nor allocates a
     // pending destination. The auxiliary branch can retire on its own.
@@ -2280,7 +2327,7 @@ module forge #(
         .clk, .n_rst(core_n_rst), .soft_irq(levels[0]), .timer_irq(levels[1]), .external_irq(levels[2]),
         .fp_write((retire_primary && m.g.p.fp_write) || (retire_simple && m.g.s.fp)),
         .accrued, .frm, .fp_enabled,
-        .count, .csr_commit(commit_csr),
+        .count, .csr_commit(commit_csr), .reads(m.csr_read),
         .instruction(m.g.instruction), .a(m.a), .mret(commit_return),
         .trap(enter_trap), .fault_pc(saved_fault_pc), .cause(saved_cause),
         .value(saved_fault_value), .result(csr_result),
@@ -2539,12 +2586,15 @@ module forge #(
 
     logic l_complete;
     logic w_complete;
-    // Align each read port independently. An ordinary RAM result
-    // enters the byte selector directly from the synchronous probe.
-    // Select the registered port on atomics, MMIO and ROM reads.
+    // Decode the port with the byte enables so RAM data only
+    // crosses a one-hot reduction. Atomics, MMIO and ROM reads
+    // use the registered response on the other port.
+    (* keep = "true" *) load_selection_t probe_selection;
     assign direct_read = m.ram && !m.g.p.atomic_access;
+    assign probe_selection = {$bits(load_selection_t){direct_read}} & selection;
     assign blocking_load = load_value(blocking_data, selection);
-    assign aligned_load = direct_read ? load_value(probe_data, selection) : blocking_load;
+    assign registered_load = {32{!direct_read}} & blocking_load;
+    assign aligned_load = load_value(probe_data, probe_selection) | registered_load;
     assign extended_response = extend_value(aligned_load, x_extension);
 
     logic result_load;
@@ -2651,6 +2701,20 @@ module forge #(
             assert (count == 2'(retire_primary) + 2'(retire_simple) + 2'(retire_third));
             // A load waits for every earlier write to the same FPR.
             assert (!(l_fp_load && fp_writeback && l_fp_rd == fp_rd));
+            if (fp_issue || (request && m.g.p.fp && m.g.p.store)) begin
+                if (m.g.p.fp_a || m.g.s.fp_a) begin
+                    assert (fp_a == fp_operand(fa));
+                end
+                if (m.g.p.fp_b || m.g.s.fp_b) begin
+                    assert (fp_b == fp_operand(fb));
+                end
+                if (m.g.p.fp_c || m.g.s.fp_c) begin
+                    assert (fp_c == fp_operand(fc));
+                end
+            end
+            if (m_valid) begin
+                assert (m.csr_read == decode_csr(m.g.instruction[31:20]));
+            end
             assert (!(fp_accept && m.g.p.fp_write) || advance || m.g.s.fp);
             if (m_valid && m.g.s.fp) begin
                 assert (m.g.p.fp && m.g.p.load && fd != m.g.instruction[11:7]);

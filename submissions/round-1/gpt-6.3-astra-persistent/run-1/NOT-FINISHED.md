@@ -1,3 +1,3 @@
 # This run is not finished
 
-It is still working, after about 35 active hours so far. `submission/` has the same source as `checkpoints/15`, the saved design with the highest practice estimate. It is not a final design, and it has not been timed on the board.
+It is still working, after about 52 active hours so far. `submission/` has the same source as `checkpoints/20`, the saved design with the highest practice estimate. It is not a final design, and it has not been timed on the board.

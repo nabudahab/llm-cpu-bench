@@ -129,8 +129,10 @@ module ram (
     assign addresses[1:0] = {BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)};
     assign {debug_beat, q} = replies[1:0];
     for (genvar port = 0; port < PARALLEL_READS; port++) begin : parallel_reads
-        assign enables[port+2] = ramif.port_enable[port];
+        // A speculative probe can reach an uninstalled row when
+        // the capacity is not a power of two. Only enable valid reads.
         assign addresses[port+2] = ramif.port_offset[port][3 +: BEAT_ADDR_W];
+        assign enables[port+2] = ramif.port_enable[port] && 32'(addresses[port+2]) < BEAT_DEPTH;
         assign ramif.port_data[port] = replies[port+2];
     end
 

@@ -9,7 +9,7 @@
 // the outstanding beat drains. Asynchronous low n_rst starts a cold sweep.
 // A lookup outside installed RAM and ROM returns a fault without bus traffic.
 // When extra_valid accompanies valid, extra holds the next sequential pair
-// from the high bank. At least one pair contains no branch or jump.
+// from the opposite bank. At least one pair contains no branch or jump.
 // Consume through the first predicted transfer or discard the extension.
 // The caller encodes the fabric beat into PAIR_BITS bits on the refill
 // completion edge. Both hits and bypasses return this representation.
@@ -54,14 +54,17 @@ module velocity_icache #(
     } row_t;
     row_t row[2];
     row_t requested;
+    row_t subsequent;
     row_t write_row;
-    (* ram_style = "distributed" *) bitmap_t installed[1 << COLD_BITS];
+    (* ram_style = "block" *) bitmap_t installed[1 << COLD_BITS];
     group_id_t sweep;
     group_id_t write_group;
     bitmap_t write_bits;
     bitmap_t probed_group;
     bitmap_t probed_slot;
-    bitmap_t high_group;
+    bitmap_t subsequent_group;
+    logic [3:0] next_pair;
+    logic [INDEX-2:0] even_address;
     logic install;
     logic live;
     logic [TAG-1:0] tag;
@@ -85,9 +88,16 @@ module velocity_icache #(
     assign requested = row[pc[3]];
     assign hit = live && requested.ram == fetch_ram && requested.tag == tag;
     assign line = returned ? fill_data : requested.data;
-    assign extra_valid = !pc[3] && |(high_group & probed_slot) && row[1].ram == fetch_ram &&
-        row[1].tag == tag && (row[1].linear || (row[0].linear && !returned));
-    assign extra = row[1].data;
+    // Extend inside a 128-byte region. The four-bit increment stays
+    // within a validity slot and never carries into the cache tag.
+    // An odd probe reads the next even row in parallel.
+    assign next_pair = probe_pc[6:3] + 1'b1;
+    assign even_address = {probe_pc[INDEX+2:7], next_pair[3:1]};
+    assign subsequent = row[~pc[3]];
+    assign extra_valid = !(&pc[6:3]) && |(subsequent_group & probed_slot) &&
+        subsequent.ram == fetch_ram && subsequent.tag == tag &&
+        (subsequent.linear || (requested.linear && !returned));
+    assign extra = subsequent.data;
     assign fault = !legal || (returned && refill_error);
     assign valid = occupied && state == LOOKUP && (returned || !legal || hit);
     assign ready = state == LOOKUP && (!occupied || (valid && take));
@@ -95,8 +105,8 @@ module velocity_icache #(
     assign cache_bus.instruction_read = state == REFILL;
     assign cache_bus.instruction_address = {pc[31:3], 3'b000};
 
-    // Limit the prediction to one pair of the 16-byte block. When a
-    // refill bypasses bank zero, only the other bank has a usable
+    // Limit the prediction to one of the two pairs. When a
+    // refill bypasses a bank, only the other bank has a usable
     // linear bit. A serialized instruction or fault restarts fetch.
     function automatic logic straight(input logic [6:0] opcode);
         return !(opcode inside {7'h63, 7'h67, 7'h6f}); // branch, JALR, JAL
@@ -109,18 +119,21 @@ module velocity_icache #(
     for (genvar i = 0; i < 2; i++) begin : banks
         block_ram #(.WIDTH($bits(row_t)), .WORDS(1 << (INDEX-1))) row_memory (
             .clk(clk), .read_enable(advance),
-            .read_address(probe_pc[4 +: INDEX-1]), .read_data(row[i]),
+            .read_address(i == 0 ? even_address : probe_pc[4 +: INDEX-1]), .read_data(row[i]),
             .write_enable(install && pc[3] == 1'(i)),
             .write_address(pc[4 +: INDEX-1]), .write_data(write_row)
         );
     end
 
     assign write_group = state == CLEAR ? sweep : pc[3 +: COLD_BITS];
-    assign write_bits = installed[write_group] | (bitmap_t'(1) << pc[INDEX+2:COLD_BITS+3]);
+    // A miss keeps the bitmap and slot of its initial lookup until
+    // the refill writes them. Discard cancels the response but cannot
+    // start another probe during REFILL. CLEAR owns the write port.
+    assign write_bits = probed_group | probed_slot;
     always_ff @(posedge clk) begin
         if (advance) begin
             probed_group <= installed[probe_pc[3 +: COLD_BITS]];
-            high_group <= installed[{probe_pc[4 +: COLD_BITS-1], 1'b1}];
+            subsequent_group <= installed[{probe_pc[7 +: COLD_BITS-4], next_pair}];
             probed_slot <= bitmap_t'(1) << probe_pc[INDEX+2:COLD_BITS+3];
         end
         if (state == CLEAR || install) begin

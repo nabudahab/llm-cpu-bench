@@ -4,8 +4,9 @@
 // adds three tagged tables for longer histories. Present next_pc
 // on each clk edge with advance. Carry the resulting history with the
 // group through resolution. Assert extend_group for a second pair when
-// at most one pair contains transfers. On predict, beyond selects the
-// second pair and position selects a word in that pair. Train one edge after
+// both pairs share a 128-byte region and at most one pair contains
+// transfers. On predict, beyond selects the second pair and position
+// selects a word in that pair. Train one edge after
 // resolving the branch, call or return. Discard cancels a predicted
 // transfer on this edge. Assert repair with discard to append the
 // direction_taken of a branch resolving one stage early to the
@@ -50,9 +51,10 @@ module velocity_predictor #(
     logic [W:0] update_index;
     logic [W:0] sweep;
     logic clearing;
-    // An upper pair can be requested directly or after the lower
-    // pair of the same block. Both lookups share its training events.
-    (* ram_style = "block" *) logic [$bits(entry_t)-1:0] extensions[1 << (W-1)];
+    // Store the target of a sequential pair under the preceding
+    // pair's index. Both ports can then read with the unmodified PC.
+    (* ram_style = "block" *) logic [$bits(entry_t)-1:0] extensions[1 << W];
+    logic [W-1:0] extension_index;
     entry_t first;
     entry_t second;
     logic first_hit;
@@ -68,6 +70,8 @@ module velocity_predictor #(
     logic predicted_return;
     logic missed_call;
     logic missed_return;
+    logic push;
+    logic pop;
     logic [31:2] link;
 
     // One PC counter plus three tagged tables with successively longer
@@ -134,7 +138,10 @@ module velocity_predictor #(
         first.tag == pc[W+3 +: TAG] && (first.position || !pc[2]);
     assign second_hit = initialized && second.live && second.tag == pc[W+3 +: TAG];
     assign use_second = extend_group && !first_hit && second_hit;
-    assign prediction = use_second ? second : first;
+    // A hit in the first pair always wins. Select the alternate
+    // target in parallel with the extension tag and capacity checks.
+    // Only predict makes either target or its stack operation valid.
+    assign prediction = first_hit ? first : second;
     assign conditional_lookup = (first_hit && first.conditional) || (use_second && second.conditional);
 
     // Keep the prediction-time counters out of the instruction queue.
@@ -165,8 +172,10 @@ module velocity_predictor #(
     end
     always_ff @(posedge clk) begin
         records[history] <= lookup;
-        trained <= records[resolved.history];
     end
+    // The training index selects the record after the priority decision.
+    // The bounded fetch window keeps the slot live through this read.
+    assign trained = records[train.history];
 
     assign train_direction = update && train.conditional;
     assign lookup.base = current;
@@ -317,34 +326,39 @@ module velocity_predictor #(
     assign position = prediction.position;
     assign target = prediction.ret && depth != 0 ? {stack[top], 2'b00} : {prediction.target, 2'b00};
 
-    // Use the speculative link as soon as a call enters fetch, including
-    // when the callee returns before the call reaches execution. A missed
-    // transfer updates the stack on redirection. A wrong-path push or pop
-    // can cost a correction, like an alias in the target table.
+    // A predicted call supplies its link to the next fetch. Repair a
+    // missed call or return from registered training data so a late
+    // FP comparison never drives the stack. An immediate predicted
+    // return cancels the missed push. For two calls keep the newer
+    // link. An incomplete stack can cost a prediction miss.
     assign predicted_call = advance && !discard && predict && prediction.call;
     assign predicted_return = advance && !discard && predict && prediction.ret;
-    assign missed_call = resolve && resolved.call && !resolved.predicted;
-    assign missed_return = resolve && resolved.ret && !resolved.predicted;
-    assign link = {pc[31:4], pc[3] || use_second, prediction.position} + 1'b1;
+    assign missed_call = update && train.call && !train.predicted;
+    assign missed_return = update && train.ret && !train.predicted;
+    assign push = predicted_call || (missed_call && !predicted_return);
+    assign pop = missed_return || (predicted_return && !missed_call);
+    // A call in the second pair is two words farther from the PC.
+    assign link = {pc[31:3], prediction.position} + (first_hit ? 30'd1 : 30'd3);
+    assign extension_index = update_index[W:1] - 1'b1;
     always_ff @(posedge clk or negedge n_rst) begin
         if (!n_rst) begin
             top <= 0;
             depth <= 0;
         end
-        else if (predicted_call || missed_call) begin
+        else if (push) begin
             top <= top + 1'b1;
             if (depth != 8) begin
                 depth <= depth + 1'b1;
             end
         end
-        else if ((predicted_return || missed_return) && depth != 0) begin
+        else if (pop && depth != 0) begin
             top <= top - 1'b1;
             depth <= depth - 1'b1;
         end
     end
     always_ff @(posedge clk) begin
-        if (predicted_call || missed_call) begin
-            stack[top + 1'b1] <= missed_call ? resolved.pc[31:2] + 1'b1 : link;
+        if (push) begin
+            stack[top + 1'b1] <= predicted_call ? link : train.pc[31:2] + 1'b1;
         end
     end
 
@@ -364,13 +378,13 @@ module velocity_predictor #(
     always_ff @(posedge clk) begin
         if (advance) begin
             first <= entries[next_pc[2 +: W+1]];
-            second <= extensions[next_pc[4 +: W-1]];
+            second <= extensions[next_pc[3 +: W]];
         end
         if (clearing || update) begin
             entries[update_index] <= clearing ? '0 : replacement;
         end
-        if (clearing || (update && train.pc[3] && !upper_start)) begin
-            extensions[update_index[W:2]] <= clearing ? '0 : replacement;
+        if (clearing || (update && !upper_start)) begin
+            extensions[extension_index] <= clearing ? '0 : replacement;
         end
     end
 

@@ -26,7 +26,7 @@ package coherence_pkg;
         riscv_pkg::word_t address;
         memory_bus_pkg::beat_t data;
         memory_bus_pkg::byte_mask_t mask;
-    } update_t;
+    } coherent_update_t;
 
     // Line states a coherent cache uses. Both protocols share the bus
     // transactions; the choice sets only the clean state of a line this cache

@@ -6,8 +6,9 @@
 
 // A full RAM replica on clk. Probe one cycle before valid, then hold
 // valid and the aligned access until ready. The completion edge can
-// also probe the next address. An accepted early_address reads
-// the speculative port two or three cycles before valid. DEDICATED
+// also probe the next address. Present early_address two or three
+// cycles before valid. Sample early_data on the next edge only when
+// early_sampled is high. A concurrent write can take the port. DEDICATED
 // gives that port a private copy of each installed row and lets
 // x_address use the shared port two cycles before valid. Otherwise
 // present the X address on early_address and use the same port for
@@ -40,7 +41,7 @@ module velocity_dcache #(
     input logic n_rst,
     input logic [31:0] early_address,
     output logic [63:0] early_data,
-    output logic early_ready,
+    output logic early_sampled,
     output logic early_verified,
     input logic [31:0] x_address,
     output logic [63:0] x_data,
@@ -117,6 +118,7 @@ module velocity_dcache #(
     index_t index;
     index_t read_index;
     index_t early_index;
+    index_t checking;
     index_t shared_index;
     logic [7:0] mask;
     logic [63:0] aligned_store;
@@ -149,17 +151,22 @@ module velocity_dcache #(
     logic writing;
     logic space;
     logic accept;
-    logic dequeue;
     logic launched;
-    logic [DEPTH-1:0] queued;
-    entry_t queue[DEPTH];
+    logic append;
+    // Slot zero also holds the store granted on the last edge.
+    // It remains a bypass source until the update reaches main_data.
+    localparam int PENDING = DEPTH + 1;
+    logic [PENDING-1:0] queued;
+    entry_t queue[PENDING];
     entry_t input_store;
-    entry_t completed[DEPTH];
+    entry_t completed[PENDING];
+    entry_t head;
+    logic have_store;
     logic available;
     logic [7:0] pending_bytes;
     logic [7:0] deferred_mask;
     logic [PIPE-1:0] sending;
-    entry_t sent[PIPE];
+    index_t sent_row;
     logic [PIPE-1:0] received;
     index_t updated_row[PIPE];
     index_t update_index;
@@ -252,16 +259,20 @@ module velocity_dcache #(
         endcase
     end
 
-    // A data-port grant hands one entry to the merge pipeline. Track
-    // its row through the visibility edge just like a queued store.
-    assign input_store = {index, aligned_store, mask, defer_write, write_tag};
-    assign available = queued[0] && !queue[0].deferred;
+    // A grant frees FIFO space immediately. Delay the physical shift
+    // one cycle to keep bus arbitration off the data registers.
+    // During that cycle slot one already owns the request port.
+    assign input_store = {index, state == SEND ? replacement : aligned_store, mask, defer_write, write_tag};
+    assign head = sending[0] ? queue[1] : queue[0];
+    assign have_store = sending[0] ? queued[1] : queued[0];
+    assign available = have_store && !head.deferred;
     for (genvar i = 0; i < 4; i++) begin : capacity
-        assign store_room[i] = !queued[DEPTH-1-i];
+        assign store_room[i] = sending[0] ? !queued[DEPTH-i] : !queued[DEPTH-1-i];
     end
     assign space = store_room[0];
-    assign dequeue = available && !cache_bus.data_wait;
-    assign launched = dequeue || (state == SEND && !cache_bus.data_wait);
+    assign launched = (available || state == SEND) && !cache_bus.data_wait;
+    // A locked write uses the empty FIFO to track its visibility.
+    assign append = accept || (state == SEND && !cache_bus.data_wait);
     assign ordered = !(|queued) && !(|sending);
     assign writing = write && !amo && !sc;
     assign accept = valid && ready && state == RUN && writing;
@@ -271,7 +282,7 @@ module velocity_dcache #(
     // A single-precision store places the low word on either half.
     always_comb begin
         pending_bytes = accept && defer_write && index == read_index ? mask : '0;
-        for (int i = 0; i < DEPTH; i++) begin
+        for (int i = 0; i < PENDING; i++) begin
             completed[i] = queue[i];
             if (queue[i].deferred) begin
                 if (queued[i] && queue[i].row == read_index) begin
@@ -295,32 +306,31 @@ module velocity_dcache #(
         else begin
             sending <= {sending[PIPE-2:0], launched};
             received <= {received[PIPE-2:0], coherent.update.valid};
-            if (accept && !dequeue) begin
-                queued <= {queued[DEPTH-2:0], 1'b1};
+            if (append && !sending[0]) begin
+                queued <= {queued[PENDING-2:0], 1'b1};
             end
-            else if (dequeue && !accept) begin
+            else if (sending[0] && !append) begin
                 queued <= queued >> 1;
             end
         end
     end
 
-    // Empty entries sample the incoming store. On a simultaneous grant
-    // and enqueue it replaces the final occupied entry after the shift.
+    // Empty slots sample the incoming store. A shift on the insertion
+    // edge places it directly behind the youngest surviving store.
     always_ff @(posedge clk) begin
-        for (int i = 0; i < DEPTH-1; i++) begin
-            if (dequeue) begin
+        for (int i = 0; i < PENDING-1; i++) begin
+            if (sending[0]) begin
                 queue[i] <= queued[i+1] ? completed[i+1] : input_store;
             end
             else begin
                 queue[i] <= queued[i] ? completed[i] : input_store;
             end
         end
-        queue[DEPTH-1] <= (!queued[DEPTH-1] || dequeue) ? input_store : completed[DEPTH-1];
-        sent[0] <= queued[0] ? queue[0] : input_store;
+        queue[PENDING-1] <= (!queued[PENDING-1] || sending[0]) ? input_store : completed[PENDING-1];
+        sent_row <= queue[0].row;
         updated_row[0] <= update_index;
         recent_mask[0] <= coherent.update.mask;
         for (int i = 1; i < PIPE; i++) begin
-            sent[i] <= sent[i-1];
             recent_mask[i] <= recent_mask[i-1];
             updated_row[i] <= updated_row[i-1];
         end
@@ -330,23 +340,12 @@ module velocity_dcache #(
     // reaching visibility on the probe edge is already in main_data.
     // The one retiring on that edge has a separate bypass for store data
     // arriving late from the floating-point bank.
-    localparam int PENDING = DEPTH + PIPE - 1;
-    entry_t older[PENDING];
-    logic [PENDING-1:0] older_valid;
     logic [7:0] match[PENDING];
     logic [63:0] pending_data;
     logic [7:0] pending_mask;
 
-    for (genvar i = 0; i < PIPE-1; i++) begin : issued_stores
-        assign older[i] = sent[PIPE-2-i];
-        assign older_valid[i] = sending[PIPE-2-i];
-    end
-    for (genvar i = 0; i < DEPTH; i++) begin : queued_stores
-        assign older[PIPE-1+i] = queue[i];
-        assign older_valid[PIPE-1+i] = queued[i];
-    end
     for (genvar i = 0; i < PENDING; i++) begin : address_match
-        assign match[i] = older_valid[i] && older[i].row == read_index ? older[i].mask : 0;
+        assign match[i] = queued[i] && queue[i].row == read_index ? queue[i].mask : 0;
     end
     // Resolve priority on the masks before selecting the data bytes.
     // Each pair of store inputs can share a LUT with its select bits.
@@ -361,7 +360,7 @@ module velocity_dcache #(
         always_comb begin
             pending_data[8*b +: 8] = '0;
             for (int i = 0; i < PENDING; i++) begin
-                pending_data[8*b +: 8] |= {8{winner[i]}} & older[i].data[8*b +: 8];
+                pending_data[8*b +: 8] |= {8{winner[i]}} & queue[i].data[8*b +: 8];
             end
         end
     end
@@ -433,7 +432,9 @@ module velocity_dcache #(
         // Keep the write address off the early read path. A landing
         // on this exact row makes the mixed-port read unusable.
         (* ram_style = "block" *) logic [63:0] mirror[ROWS];
-        assign early_ready = !landing_write || landing_index != early_index;
+        // Compare after the RAM read. The second history entry
+        // records the write on that same edge.
+        assign early_sampled = !received[1] || updated_row[1] != checking;
 
         always_ff @(posedge clk) begin
             if (32'(early_index) < ROWS) begin
@@ -449,7 +450,9 @@ module velocity_dcache #(
         end
     end
     else begin : shared_port
-        assign early_ready = x_ready;
+        always_ff @(posedge clk) begin
+            early_sampled <= x_ready;
+        end
         assign early_data = x_data;
     end
 
@@ -526,9 +529,7 @@ module velocity_dcache #(
     // A second load can use the primary port while the earlier one
     // reads the speculative port. Reject any pending local write or
     // intervening multicast to the speculative row. A write arriving
-    // before the read clears early_ready on a conflicting address.
-    index_t checking;
-    logic sampled;
+    // on the read edge suppresses early_sampled on a collision.
     logic modified_row;
     logic installed;
     assign installed = live[checking[GROUP_BITS-1:0]][checking[INDEX-1:GROUP_BITS]];
@@ -537,13 +538,12 @@ module velocity_dcache #(
             (received[0] && updated_row[0] == checking) ||
             (valid && write && index == checking);
         for (int i = 0; i < PENDING; i++) begin
-            modified_row |= older_valid[i] && older[i].row == checking;
+            modified_row |= queued[i] && queue[i].row == checking;
         end
     end
     always_ff @(posedge clk) begin
         checking <= early_index;
-        sampled <= early_ready;
-        early_verified <= state == RUN && sampled && installed && !modified_row;
+        early_verified <= state == RUN && early_sampled && installed && !modified_row;
     end
 
     // An LR samples the value before a coincident multicast. A peer's
@@ -579,10 +579,10 @@ module velocity_dcache #(
     assign coherent.publish = state == PUBLISH;
     assign cache_bus.data_read = state == FILL || (state == IO && !write);
     assign cache_bus.data_write = available || state == SEND || (state == IO && write);
-    assign cache_bus.data_address = queued[0] ?
-        RAM_BASE + 32'({queue[0].row, 3'b000}) : {address[31:3], 3'b000};
-    assign cache_bus.data_mask = queued[0] ? queue[0].mask : (state == FILL ? 8'hff : mask);
-    assign cache_bus.data_write_data = queued[0] ? queue[0].data :
+    assign cache_bus.data_address = have_store ?
+        RAM_BASE + 32'({head.row, 3'b000}) : {address[31:3], 3'b000};
+    assign cache_bus.data_mask = have_store ? head.mask : (state == FILL ? 8'hff : mask);
+    assign cache_bus.data_write_data = have_store ? head.data :
         (state == SEND ? replacement : aligned_store);
     assign local_value = size == 3 ? loaded :
         {32'b0, address[2] ? loaded[63:32] : loaded[31:0]};
@@ -741,7 +741,13 @@ module velocity_dcache #(
     always @(posedge clk) begin
         if (n_rst && sending[PIPE-1]) begin
             assert (coherent.update.valid && !coherent.update.fill &&
-                sent[PIPE-1].row == update_index);
+                sent_row == update_index);
+        end
+        if (n_rst && sending[0]) begin
+            assert (queued[0] && !queue[0].deferred);
+        end
+        if (n_rst && queued[PENDING-1]) begin
+            assert (sending[0]);
         end
         if (n_rst && launched) begin
             assert (!cache_bus.data_error);

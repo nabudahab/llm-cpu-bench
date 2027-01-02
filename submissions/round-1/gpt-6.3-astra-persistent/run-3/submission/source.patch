@@ -195,7 +195,7 @@ index f3f485f..2774541 100644
  
  The [memory map](glossary.md), `source/soc/memory.toml`, sets the storage sizes.
 diff --git a/docs/cores.md b/docs/cores.md
-index b7c1491..33865a8 100644
+index b7c1491..b6730d4 100644
 --- a/docs/cores.md
 +++ b/docs/cores.md
 @@ -16,12 +16,14 @@ Choose a core for your SoC, then add a NOR instruction to the Base core.
@@ -216,7 +216,7 @@ index b7c1491..33865a8 100644
  [Base](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/base), [Singlecycle](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/singlecycle) and [Hazard3](https://nabudahab.github.io/Prism-Docs/#/architecture/datapath/hazard3).
  
  To switch cores, point the `tile` line of your SoC manifest at a supplied tile
-@@ -444,6 +446,184 @@ retires. The aq and rl bits need no action because each access completes before
+@@ -444,6 +446,188 @@ retires. The aq and rl bits need no action because each access completes before
  the next instruction starts. The [data-channel rules](interfaces.md#core-and-cache-channels)
  define the line lock.
  
@@ -317,13 +317,12 @@ index b7c1491..33865a8 100644
 +Both results reach the register file unless
 +a fault suppresses them or the second instruction overwrites the first destination.
 +
-+Integer division takes absolute values in the execution stage. Hart 0
-+skips leading zero digits and produces three quotient bits per step.
-+The other harts start at the most significant bit and divide two bits
-+per step to save logic.
++Integer division takes absolute values in the execution stage. The divider
++skips leading groups of four zero quotient bits. Hart 0 produces four bits
++per step. The other harts produce two bits per step to save logic.
 +A divisor of zero, one or signed minus one needs no extra cycles.
 +Two nonnegative operands also need no extra cycles when the quotient
-+is zero or one. The divider saves both results of a longer operation.
++is less than four. The divider saves both results of a longer operation.
 +A request with the same operands and signedness can reuse either result.
 +
 +The memory stage resolves the group in program order. A control transfer
@@ -345,8 +344,10 @@ index b7c1491..33865a8 100644
 +after the read. A fault preserves the first instruction when the second traps.
 +
 +Floating-point arithmetic can overlap independent instructions. A pending bit
-+per floating-point register holds dependent readers and writers. A separate
-+integer port returns comparisons, FMV.X.W and FCLASS one cycle after
++per floating-point register holds dependent readers and writers. The execution
++stage reads the floating-point registers. The memory stage forwards a load
++or arithmetic result to a dependent calculation or store on the write edge.
++It saves the result across stalls. A separate integer port returns comparisons, FMV.X.W and FCLASS one cycle after
 +dispatch. A conversion to a signed or unsigned word uses the same port
 +after three cycles. Its rounding and range checks can overlap an older product.
 +
@@ -374,10 +375,11 @@ index b7c1491..33865a8 100644
 +product aligns to the addend. It can finish in two if the addend
 +has enough room to absorb the product without changing the exponent.
 +The trailing zeros of both factors determine exact results and ties.
-+Binary64 multiplication with two normal operands can finish in four
-+cycles. A fused operation can also finish in four cycles when the
++Binary64 multiplication with two normal operands can finish in three
++cycles. A fused operation can also finish in three cycles when the
 +addend fits beside the partial products and the sum needs at most
-+three places of left normalization.
++three places of left normalization. The result stays available for
++two more cycles if older operations need the write port.
 +Every unit can finish a product in five cycles in either precision.
 +A fused operation can finish in seven when the wide adder can determine
 +the rounded result and the inexact flag. When the addend trails
@@ -386,10 +388,12 @@ index b7c1491..33865a8 100644
 +Converting a word or a binary32 value to binary64 is exact for finite
 +operands. A conversion from a word or binary64 to binary32 can finish
 +in three cycles when the exponent allows direct rounding.
-+Division and square root produce three bits per cycle.
++Division and square root produce three bits per cycle. A quotient waits
++for older sums before entering the shared rounding pipeline.
 +Normal inputs start the recurrence during unpacking. An in-range
 +result can use a single rounding step in round-to-nearest-even mode
 +when older operations have drained.
++Execution decodes the CSR address. The memory stage reads its current value.
 +A CSR access waits for older results so software sees all
 +accrued exception flags.
 +The boot service enables floating point and saves the floating-point context
@@ -651,7 +655,7 @@ index 1cec045..e50072a 100644
  describes. Before a master reads RAM, the fabric writes a cache's modified copy of
  the line to memory; a master write invalidates every cached copy after that
 diff --git a/docs/test-catalog.md b/docs/test-catalog.md
-index 5a32df3..f4d912b 100644
+index 5a32df3..74d3e4a 100644
 --- a/docs/test-catalog.md
 +++ b/docs/test-catalog.md
 @@ -26,7 +26,7 @@ applicable case, and `CASE` runs one case by name. A
@@ -669,8 +673,8 @@ index 5a32df3..f4d912b 100644
  | --- | --- | --- | --- |
 +| `source/core_tiles/forge/tb/forge_tb.sv` | Reset during division, two- and three-wide retirement, pointer chains, load-to-ALU forwarding, leading and trailing branches, MMIO forwarding and annulment, trap CSRs, retirement count, MRET, fences, FP dependencies and paired FP load faults | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
 +| `source/core_tiles/forge/tb/forge_alu_tb.sv` | Integer arithmetic, shifts, bit operations and conditional zero | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
-+| `source/core_tiles/forge/tb/forge_csr_tb.sv` | Interrupts, traps, wakeup, counters and floating-point control | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
-+| `source/core_tiles/forge/tb/forge_divider_tb.sv` | Radix four and eight, signed and unsigned division, reuse, cancellation, overflow, divide by zero and reset | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
++| `source/core_tiles/forge/tb/forge_csr_tb.sv` | CSR address sweep, interrupts, traps, wakeup, counters and floating-point control | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
++| `source/core_tiles/forge/tb/forge_divider_tb.sv` | Radix four and sixteen, signed and unsigned division, reuse, cancellation, overflow, divide by zero and reset | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
 +| `source/core_tiles/forge/tb/forge_predictor_tb.sv` | Both target table sizes, history repair, coroutine links and speculative return addresses | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
 +| `source/core_tiles/forge/tb/forge_double_tb.sv` | Double fused rounding, sticky bits and cancellation | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
 +| `source/core_tiles/forge/tb/forge_fast_tb.sv` | Ties, cancellation, exponent gaps and fallback | `source/core_tiles/forge/core.toml` | [Forge](cores.md#how-forge-executes-an-instruction) |
@@ -1871,10 +1875,10 @@ index 0000000..f648ec1
 +evidence = ["rtl/forge.sv", "rtl/forge_fpu.sv", "rtl/forge_csr.sv", "../../memory_fabrics/broadcast/rtl/broadcast_fabric.sv"]
 diff --git a/source/core_tiles/forge/rtl/core_uarch_pkg.vh b/source/core_tiles/forge/rtl/core_uarch_pkg.vh
 new file mode 100644
-index 0000000..c6dd111
+index 0000000..ead72cb
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/core_uarch_pkg.vh
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,676 @@
 +`ifndef CORE_UARCH_PKG_VH
 +`define CORE_UARCH_PKG_VH
 +`include "riscv_pkg.vh"
@@ -1892,6 +1896,61 @@ index 0000000..c6dd111
 +
 +    localparam int FAST_HARTS = `PRISM_CORE_FAST_HARTS; // hart IDs below this use private FP
 +    localparam int WIDE_HARTS = `PRISM_CORE_WIDE_HARTS; // hart IDs below this can issue triples
++
++    // Floating-point CSR addresses from the unprivileged specification.
++    localparam csridx_t CSR_FFLAGS = 12'h001;
++    localparam csridx_t CSR_FRM = 12'h002;
++    localparam csridx_t CSR_FCSR = 12'h003;
++
++    // X selects a single source for the CSR read in M. The selection
++    // stays with the instruction while the CSR value can still change.
++    typedef struct packed {
++        logic mstatus;
++        logic fflags;
++        logic frm;
++        logic fcsr;
++        logic misa;
++        logic mie;
++        logic mtvec;
++        logic mip;
++        logic mscratch;
++        logic mepc;
++        logic mcause;
++        logic mtval;
++        logic mhartid;
++        logic cycle_lo;
++        logic cycle_hi;
++        logic instret_lo;
++        logic instret_hi;
++        logic zero;
++    } csr_read_t;
++
++    function automatic csr_read_t decode_csr(input csridx_t address);
++        csr_read_t reads;
++        reads.mstatus = address == CSR_MSTATUS;
++        reads.fflags = address == CSR_FFLAGS;
++        reads.frm = address == CSR_FRM;
++        reads.fcsr = address == CSR_FCSR;
++        reads.misa = address == CSR_MISA;
++        reads.mie = address == CSR_MIE;
++        reads.mtvec = address == CSR_MTVEC;
++        reads.mip = address == CSR_MIP;
++        reads.mscratch = address == CSR_MSCRATCH;
++        reads.mepc = address == CSR_MEPC;
++        reads.mcause = address == CSR_MCAUSE;
++        reads.mtval = address == CSR_MTVAL;
++        reads.mhartid = address == CSR_MHARTID;
++        // The read-only counter aliases share the machine counters.
++        reads.cycle_lo = address inside {CSR_MCYCLE, 12'hc00};
++        reads.cycle_hi = address inside {CSR_MCYCLEH, 12'hc80};
++        reads.instret_lo = address inside {CSR_MINSTRET, 12'hc02};
++        reads.instret_hi = address inside {CSR_MINSTRETH, 12'hc82};
++        // The remaining WARL fields and identification registers read
++        // zero, including mcounteren, menvcfg(h) and mcountinhibit.
++        reads.zero = address inside {CSR_MSTATUSH, CSR_MWBERR, 12'h306, 12'h30a, 12'h31a, 12'h320,
++            12'hf11, 12'hf12, 12'hf13, 12'hf15};
++        return reads;
++    endfunction
 +
 +    typedef enum logic [5:0] {
 +        OP_ADD, OP_SUB, OP_SLL, OP_SRL, OP_SRA, OP_SLT, OP_SLTU,
@@ -2498,10 +2557,10 @@ index 0000000..c6dd111
 +`endif
 diff --git a/source/core_tiles/forge/rtl/forge.sv b/source/core_tiles/forge/rtl/forge.sv
 new file mode 100644
-index 0000000..4632bee
+index 0000000..b4c9f2f
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge.sv
-@@ -0,0 +1,2999 @@
+@@ -0,0 +1,3063 @@
 +`include "tile_selection.vh"
 +`include "core_uarch_pkg.vh"
 +`include "cache_fabric_if.vh"
@@ -2639,6 +2698,7 @@ index 0000000..4632bee
 +        logic dynamic_rm;
 +        logic reserved_rm;
 +        logic calculate;
++        csr_read_t csr_read;
 +        word_t calculation; // FP operand indices and operation, including paired arithmetic
 +    } memory_t;
 +    typedef struct packed {
@@ -3212,25 +3272,31 @@ index 0000000..4632bee
 +    assign third_slots[2] = (early_same && !first_same) || (cross_three && !early_cross);
 +    assign third_slots[3] = same_three && !early_same;
 +
-+    function automatic slot_t select_slot(input logic [4:0] mask);
-+        return ({$bits(slot_t){mask[4]}} & prefix_slot) | ({$bits(slot_t){mask[0]}} & saved) |
-+            ({$bits(slot_t){mask[1]}} & low_slot) | ({$bits(slot_t){mask[2]}} & high_slot) |
-+            ({$bits(slot_t){mask[3]}} & last_slot);
++    // Two adjacent groups can choose the same positions in different
++    // fetches. Pass the words with the mask so that both participate in
++    // the combinational lookup, even when the mask stays constant.
++    slot_t [4:0] candidates;
++    assign candidates = {prefix_slot, last_slot, high_slot, low_slot, saved};
++
++    function automatic slot_t select_slot(input logic [4:0] mask, input slot_t [4:0] entries);
++        return ({$bits(slot_t){mask[4]}} & entries[4]) | ({$bits(slot_t){mask[0]}} & entries[0]) |
++            ({$bits(slot_t){mask[1]}} & entries[1]) | ({$bits(slot_t){mask[2]}} & entries[2]) |
++            ({$bits(slot_t){mask[3]}} & entries[3]);
 +    endfunction
 +
 +    // A direct jump in a side slot follows the branch path. Preserve
 +    // its jump flag for predictor training and the original J immediate.
-+    function automatic slot_t side_slot(input logic [4:0] mask);
++    function automatic slot_t side_slot(input slot_t selected_slot);
 +        slot_t slot_value;
 +
-+        slot_value = select_slot(mask);
++        slot_value = selected_slot;
 +        slot_value.control.branch |= slot_value.control.jump;
 +        return slot_value;
 +    endfunction
 +
-+    assign {decoded.p, decoded.pc, decoded.instruction} = select_slot(primary_slots);
-+    assign {decoded.s, decoded.simple_pc, decoded.simple_instruction} = side_slot(simple_slots);
-+    assign {decoded.t, decoded.third_pc, decoded.third_instruction} = side_slot(third_slots);
++    assign {decoded.p, decoded.pc, decoded.instruction} = select_slot(primary_slots, candidates);
++    assign {decoded.s, decoded.simple_pc, decoded.simple_instruction} = side_slot(select_slot(simple_slots, candidates));
++    assign {decoded.t, decoded.third_pc, decoded.third_instruction} = side_slot(select_slot(third_slots, candidates));
 +    assign decoded.third_early = early_same || early_cross || early_prefix;
 +    assign decoded.third_first = first_same || first_cross || first_prefix;
 +    always_comb begin
@@ -3607,7 +3673,9 @@ index 0000000..4632bee
 +    // One LUT RAM per write lane. The owner bits select the latest bank.
 +    // Decode bypass choices a stage early in R. A younger writer shadows
 +    // older values even when its own data will require an interlock.
-+    word_t primary_bank[32];
++    // With all tags initially zero, unwritten sources select this
++    // bank. Give speculative reads a defined value from power-up.
++    word_t primary_bank[32] = '{default: '0};
 +    word_t simple_bank[32];
 +    word_t third_bank[32];
 +    // The XOR of three tags names the lane holding the latest write.
@@ -3638,6 +3706,7 @@ index 0000000..4632bee
 +    logic direct_read;
 +    word_t aligned_load;
 +    word_t blocking_load;
++    word_t registered_load;
 +    word_t extended_response;
 +    typedef struct packed {
 +        word_t mask;
@@ -4285,7 +4354,7 @@ index 0000000..4632bee
 +        assign second = {4{from_probe}} & selection.second;
 +        assign upper = {2{from_probe}} & selection.upper;
 +        assign other = ({32{!add_response}} & product[31:0]) |
-+            ({32{add_response && !direct_read}} & blocking_load);
++            ({32{add_response}} & registered_load);
 +
 +        // Three enabled bits fit a six-input LUT. Keep these reductions
 +        // independent of the regular sign-extending load path.
@@ -4392,6 +4461,7 @@ index 0000000..4632bee
 +    always_ff @(posedge clk) begin
 +        if (advance) begin
 +            m.g <= x;
++            m.csr_read <= decode_csr(x.instruction[31:20]);
 +            // A CSR may write frm on this edge. Capture just the
 +            // instruction's choices and test the live mode in M.
 +            m.dynamic_rm <= uses_rounding && fp_instruction[14:12] == 7;
@@ -4578,9 +4648,45 @@ index 0000000..4632bee
 +        end
 +    end
 +
-+    assign fp_a = fp_operand(fa);
-+    assign fp_b = fp_operand(fb);
-+    assign fp_c = fp_operand(fc);
++    // Read the banks in X, including both writes at the end of X. A
++    // stalled M keeps a write seen during the stall even if the writer
++    // leaves the bypass path before the operation can issue.
++    beat_t saved_a;
++    beat_t saved_b;
++    beat_t saved_c;
++    logic [2:0] load_match;
++
++    always_ff @(posedge clk) begin
++        load_match[0] <= fp_instruction[19:15] == m.g.instruction[11:7];
++        load_match[1] <= fp_instruction[24:20] == m.g.instruction[11:7];
++        load_match[2] <= fp_instruction[31:27] == m.g.instruction[11:7];
++        if (advance) begin
++            saved_a <= fp_operand(fp_instruction[19:15]);
++            saved_b <= fp_operand(fp_instruction[24:20]);
++            saved_c <= fp_operand(fp_instruction[31:27]);
++        end
++        else begin
++            saved_a <= fp_a;
++            saved_b <= fp_b;
++            saved_c <= fp_c;
++        end
++    end
++
++    // A load can retire only as M advances, so load_match belongs
++    // to this group whenever l_fp_load is high. A pending operand
++    // can be consumed only on its own arithmetic completion edge.
++    // Select between the two registered sources before adding the
++    // returning value to the direct path through the arbiter.
++    (* keep = "true" *) beat_t prepared_a;
++    (* keep = "true" *) beat_t prepared_b;
++    (* keep = "true" *) beat_t prepared_c;
++
++    assign prepared_a = {64{!fp_waiting[0]}} & (l_fp_load && load_match[0] ? l_fp_data : saved_a);
++    assign prepared_b = {64{!fp_waiting[1]}} & (l_fp_load && load_match[1] ? l_fp_data : saved_b);
++    assign prepared_c = {64{!fp_waiting[2]}} & (l_fp_load && load_match[2] ? l_fp_data : saved_c);
++    assign fp_a = prepared_a | ({64{fp_waiting[0]}} & fp_result);
++    assign fp_b = prepared_b | ({64{fp_waiting[1]}} & fp_result);
++    assign fp_c = prepared_c | ({64{fp_waiting[2]}} & fp_result);
 +    assign rounding = m.calculation[14:12] == 7 ? frm : m.calculation[14:12];
 +    // A mispredicted FP access neither observes FS nor allocates a
 +    // pending destination. The auxiliary branch can retire on its own.
@@ -4784,7 +4890,7 @@ index 0000000..4632bee
 +        .clk, .n_rst(core_n_rst), .soft_irq(levels[0]), .timer_irq(levels[1]), .external_irq(levels[2]),
 +        .fp_write((retire_primary && m.g.p.fp_write) || (retire_simple && m.g.s.fp)),
 +        .accrued, .frm, .fp_enabled,
-+        .count, .csr_commit(commit_csr),
++        .count, .csr_commit(commit_csr), .reads(m.csr_read),
 +        .instruction(m.g.instruction), .a(m.a), .mret(commit_return),
 +        .trap(enter_trap), .fault_pc(saved_fault_pc), .cause(saved_cause),
 +        .value(saved_fault_value), .result(csr_result),
@@ -5043,12 +5149,15 @@ index 0000000..4632bee
 +
 +    logic l_complete;
 +    logic w_complete;
-+    // Align each read port independently. An ordinary RAM result
-+    // enters the byte selector directly from the synchronous probe.
-+    // Select the registered port on atomics, MMIO and ROM reads.
++    // Decode the port with the byte enables so RAM data only
++    // crosses a one-hot reduction. Atomics, MMIO and ROM reads
++    // use the registered response on the other port.
++    (* keep = "true" *) load_selection_t probe_selection;
 +    assign direct_read = m.ram && !m.g.p.atomic_access;
++    assign probe_selection = {$bits(load_selection_t){direct_read}} & selection;
 +    assign blocking_load = load_value(blocking_data, selection);
-+    assign aligned_load = direct_read ? load_value(probe_data, selection) : blocking_load;
++    assign registered_load = {32{!direct_read}} & blocking_load;
++    assign aligned_load = load_value(probe_data, probe_selection) | registered_load;
 +    assign extended_response = extend_value(aligned_load, x_extension);
 +
 +    logic result_load;
@@ -5155,6 +5264,20 @@ index 0000000..4632bee
 +            assert (count == 2'(retire_primary) + 2'(retire_simple) + 2'(retire_third));
 +            // A load waits for every earlier write to the same FPR.
 +            assert (!(l_fp_load && fp_writeback && l_fp_rd == fp_rd));
++            if (fp_issue || (request && m.g.p.fp && m.g.p.store)) begin
++                if (m.g.p.fp_a || m.g.s.fp_a) begin
++                    assert (fp_a == fp_operand(fa));
++                end
++                if (m.g.p.fp_b || m.g.s.fp_b) begin
++                    assert (fp_b == fp_operand(fb));
++                end
++                if (m.g.p.fp_c || m.g.s.fp_c) begin
++                    assert (fp_c == fp_operand(fc));
++                end
++            end
++            if (m_valid) begin
++                assert (m.csr_read == decode_csr(m.g.instruction[31:20]));
++            end
 +            assert (!(fp_accept && m.g.p.fp_write) || advance || m.g.s.fp);
 +            if (m_valid && m.g.s.fp) begin
 +                assert (m.g.p.fp && m.g.p.load && fd != m.g.instruction[11:7]);
@@ -5682,14 +5805,15 @@ index 0000000..5c42c50
 +endmodule
 diff --git a/source/core_tiles/forge/rtl/forge_csr.sv b/source/core_tiles/forge/rtl/forge_csr.sv
 new file mode 100644
-index 0000000..c5d6370
+index 0000000..f18b8d6
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge_csr.sv
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,286 @@
 +`include "core_uarch_pkg.vh"
 +`include "trap_causes_pkg.vh"
 +
-+// Machine-mode state for HART_ID. Read the old CSR value combinationally,
++// Machine-mode state for HART_ID. Supply reads from decode_csr on the
++// same instruction. Read the old CSR value combinationally and
 +// commit each CSR, MRET or trap once at the rising clk edge. Count excludes
 +// trap entries. Asynchronous low n_rst masks interrupts and clears counters.
 +// WFI uses wake independently of mstatus.MIE.
@@ -5707,6 +5831,7 @@ index 0000000..c5d6370
 +    output logic [2:0] frm,
 +    output logic fp_enabled,
 +    input logic csr_commit,
++    input core_uarch_pkg::csr_read_t reads,
 +    input riscv_pkg::word_t instruction,
 +    input riscv_pkg::word_t a,
 +    input logic mret,
@@ -5726,10 +5851,7 @@ index 0000000..c5d6370
 +    import riscv_pkg::*;
 +    import trap_causes_pkg::*;
 +
-+    // Floating-point CSR addresses from the unprivileged specification.
-+    localparam csridx_t FFLAGS = 12'h001;
-+    localparam csridx_t FRM = 12'h002;
-+    localparam csridx_t FCSR = 12'h003;
++    word_t mstatus;
 +    logic [4:0] fflags;
 +    logic [1:0] fs;
 +    logic mie_global;
@@ -5781,96 +5903,36 @@ index 0000000..c5d6370
 +        end
 +    end
 +
++    // Use the current flags, counters and interrupt levels even if
++    // this instruction had to wait for a previous floating-point write.
++    assign present = |reads && (fp_enabled || !(reads.fflags || reads.frm || reads.fcsr));
 +    always_comb begin
-+        result = '0;
-+        present = 1'b1;
-+        case (address)
-+            CSR_MSTATUS: begin
-+                result = MSTATUS_MPP_MASK;
-+                result[MSTATUS_MIE_BIT] = mie_global;
-+                result[MSTATUS_MPIE_BIT] = mpie;
-+                result[MSTATUS_FS_MSB:MSTATUS_FS_LSB] = fs;
-+                result[MSTATUS_SD_BIT] = fs == 2'b11;
-+            end
++        mstatus = MSTATUS_MPP_MASK;
++        mstatus[MSTATUS_MIE_BIT] = mie_global;
++        mstatus[MSTATUS_MPIE_BIT] = mpie;
++        mstatus[MSTATUS_FS_MSB:MSTATUS_FS_LSB] = fs;
++        mstatus[MSTATUS_SD_BIT] = fs == 2'b11;
++    end
 +
-+            FFLAGS: begin
-+                present = fp_enabled;
-+                result[4:0] = fflags;
-+            end
++    assign result = ({32{reads.mstatus}} & mstatus) |
++        ({32{reads.fflags}} & {27'b0, fflags}) |
++        ({32{reads.frm}} & {29'b0, frm}) |
++        ({32{reads.fcsr}} & {24'b0, frm, fflags}) |
++        ({32{reads.misa}} & {2'b01, 4'b0, core_uarch_pkg::ISA_EXTENSIONS}) |
++        ({32{reads.mie}} & mie) |
++        ({32{reads.mtvec}} & mtvec) |
++        ({32{reads.mip}} & mip) |
++        ({32{reads.mscratch}} & mscratch) |
++        ({32{reads.mepc}} & mepc) |
++        ({32{reads.mcause}} & mcause) |
++        ({32{reads.mtval}} & mtval) |
++        ({32{reads.mhartid}} & HART_ID) |
++        ({32{reads.cycle_lo}} & cycles[31:0]) |
++        ({32{reads.cycle_hi}} & cycles[63:32]) |
++        ({32{reads.instret_lo}} & instret[31:0]) |
++        ({32{reads.instret_hi}} & instret[63:32]);
 +
-+            FRM: begin
-+                present = fp_enabled;
-+                result[2:0] = frm;
-+            end
-+
-+            FCSR: begin
-+                present = fp_enabled;
-+                result[7:0] = {frm, fflags};
-+            end
-+
-+            CSR_MISA: begin
-+                result = {2'b01, 4'b0, core_uarch_pkg::ISA_EXTENSIONS};
-+            end
-+
-+            CSR_MIE: begin
-+                result = mie;
-+            end
-+
-+            CSR_MTVEC: begin
-+                result = mtvec;
-+            end
-+
-+            CSR_MIP: begin
-+                result = mip;
-+            end
-+
-+            CSR_MSCRATCH: begin
-+                result = mscratch;
-+            end
-+
-+            CSR_MEPC: begin
-+                result = mepc;
-+            end
-+
-+            CSR_MCAUSE: begin
-+                result = mcause;
-+            end
-+
-+            CSR_MTVAL: begin
-+                result = mtval;
-+            end
-+
-+            CSR_MHARTID: begin
-+                result = HART_ID;
-+            end
-+
-+            CSR_MCYCLE, 12'hc00: begin // cycle
-+                result = cycles[31:0];
-+            end
-+
-+            CSR_MCYCLEH, 12'hc80: begin // cycleh
-+                result = cycles[63:32];
-+            end
-+
-+            CSR_MINSTRET, 12'hc02: begin // instret
-+                result = instret[31:0];
-+            end
-+
-+            CSR_MINSTRETH, 12'hc82: begin // instreth
-+                result = instret[63:32];
-+            end
-+
-+            // mcounteren, menvcfg(h), mcountinhibit and implementation IDs.
-+            CSR_MSTATUSH, CSR_MWBERR, 12'h306, 12'h30a, 12'h31a, 12'h320,
-+            12'hf11, 12'hf12, 12'hf13, 12'hf15: begin
-+                result = '0;
-+            end
-+
-+            default: begin
-+                present = 1'b0;
-+            end
-+        endcase
-+
++    always_comb begin
 +        case (action)
 +            2'd2: begin
 +                replacement = result | operand;
@@ -5905,17 +5967,17 @@ index 0000000..c5d6370
 +                        fs <= replacement[MSTATUS_FS_MSB:MSTATUS_FS_LSB];
 +                    end
 +
-+                    FFLAGS: begin
++                    core_uarch_pkg::CSR_FFLAGS: begin
 +                        fflags <= replacement[4:0];
 +                        fs <= 2'b11;
 +                    end
 +
-+                    FRM: begin
++                    core_uarch_pkg::CSR_FRM: begin
 +                        frm <= replacement[2:0];
 +                        fs <= 2'b11;
 +                    end
 +
-+                    FCSR: begin
++                    core_uarch_pkg::CSR_FCSR: begin
 +                        fflags <= replacement[4:0];
 +                        frm <= replacement[7:5];
 +                        fs <= 2'b11;
@@ -6035,14 +6097,14 @@ index 0000000..c5d6370
 +endmodule
 diff --git a/source/core_tiles/forge/rtl/forge_divider.sv b/source/core_tiles/forge/rtl/forge_divider.sv
 new file mode 100644
-index 0000000..5a9439c
+index 0000000..e0b69a7
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge_divider.sv
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,238 @@
 +`include "riscv_pkg.vh"
 +
-+// RV32M divider. COMPACT uses two bits per step and a fixed alignment.
-+// The full divider skips leading zero digits in radix eight.
++// RV32M divider. Each operation skips leading zero nibbles.
++// STEP consumes four bits per clk edge or two with COMPACT.
 +// Prepare captures both operands at the rising clk edge. In the next
 +// cycle assert request and hold it through done, or discard the operation.
 +// Sample done and result only with request. Prepare can coincide
@@ -6068,10 +6130,10 @@ index 0000000..5a9439c
 +    // magnitudes so a following operation can use either of them.
 +    typedef enum logic [1:0] {IDLE, STEP, FINISH} state_t;
 +    state_t state;
-+    localparam int BITS = COMPACT ? 2 : 3;
++    localparam int BITS = COMPACT ? 2 : 4;
 +    localparam int RADIX = 1 << BITS;
-+    localparam int DIGITS = (32 + BITS - 1) / BITS;
-+    localparam int WIDTH = BITS * DIGITS;
++    localparam int NIBBLES = 32 / 4;
++    localparam int PARTIAL_BITS = 32 + BITS;
 +    word_t prior_a;
 +    word_t prior_b;
 +    logic prior_unsigned;
@@ -6089,14 +6151,16 @@ index 0000000..5a9439c
 +    logic unit_magnitude;
 +    logic negative_unit;
 +    logic small_unsigned;
-+    logic quotient_one;
++    logic at_least_one;
++    logic at_least_two;
++    word_t minus_three;
 +    logic reuse;
 +    logic is_unit;
-+    logic below_two;
++    logic below_four;
 +    word_t numerator;
 +    word_t denominator;
 +    word_t residual;
-+    logic [WIDTH-1:0] quotient;
++    word_t quotient;
 +    logic [3:0] remaining; // digits after the current one
 +    word_t magnitude;
 +
@@ -6105,7 +6169,7 @@ index 0000000..5a9439c
 +    // For nonnegative inputs the comparisons can use the X operands
 +    // directly. Recognize both signed unit divisors before alignment.
 +    assign is_unit = divisor == 1 || (!kind[0] && divisor == '1);
-+    assign below_two = !negative_a && !negative_b && (dividend >> 1) < divisor;
++    assign below_four = !negative_a && !negative_b && (dividend >> 2) < divisor;
 +    assign reuse = prior_valid && kind[0] == prior_unsigned &&
 +        dividend == prior_a && divisor == prior_b;
 +    always_ff @(posedge clk) begin
@@ -6117,12 +6181,13 @@ index 0000000..5a9439c
 +            numerator <= negative_a ? -dividend : dividend;
 +            denominator <= negative_b ? -divisor : divisor;
 +            negate <= kind[1] ? negative_a : negative_a ^ negative_b;
-+            quick <= divisor == '0 || is_unit || below_two || reuse;
++            quick <= divisor == '0 || is_unit || below_four || reuse;
 +            zero <= divisor == '0;
 +            unit_magnitude <= is_unit;
 +            negative_unit <= negative_b;
-+            small_unsigned <= below_two;
-+            quotient_one <= dividend >= divisor;
++            small_unsigned <= below_four;
++            at_least_one <= dividend >= divisor;
++            at_least_two <= (dividend >> 1) >= divisor;
 +        end
 +    end
 +
@@ -6131,6 +6196,11 @@ index 0000000..5a9439c
 +    // Announce a bypass from the captured operands independently of
 +    // request. A trap can discard it without delaying M's stall decision.
 +    assign done = state == FINISH || (prepared && quick);
++
++    // For 2D <= A < 4D the divisor is at most 2^31 - 1. The
++    // difference A - 3D lies in [-D,D), so its sign fits in bit 31
++    // even when 3D alone exceeds a word.
++    assign minus_three = raw_a - raw_b - (raw_b << 1);
 +    always_comb begin
 +        if (zero) begin
 +            result = remainder_op ? raw_a : '1;
@@ -6139,7 +6209,15 @@ index 0000000..5a9439c
 +            result = remainder_op ? '0 : (negative_unit ? -raw_a : raw_a);
 +        end
 +        else if (small_unsigned) begin
-+            result = remainder_op ? (quotient_one ? raw_a - raw_b : raw_a) : {31'b0, quotient_one};
++            if (!at_least_two) begin
++                result = remainder_op ? (at_least_one ? raw_a - raw_b : raw_a) : {31'b0, at_least_one};
++            end
++            else if (minus_three[31]) begin
++                result = remainder_op ? raw_a - (raw_b << 1) : 32'd2;
++            end
++            else begin
++                result = remainder_op ? minus_three : 32'd3;
++            end
 +        end
 +        else begin
 +            result = negate ? -magnitude : magnitude;
@@ -6148,64 +6226,50 @@ index 0000000..5a9439c
 +
 +    logic small_result;
 +    word_t prefix;
-+    logic [WIDTH-1:0] tail;
++    word_t tail;
 +    logic [3:0] count;
++    logic [NIBBLES:0] fits;
 +
-+    if (COMPACT) begin : fixed_alignment
-+        // Feed all digits through STEP to save the prefix shifter.
-+        assign small_result = 1'b0;
-+        assign prefix = '0;
-+        assign tail = numerator;
-+        assign count = 4'(DIGITS-1);
++    // Keep the largest prefix below D. All skipped quotient nibbles
++    // are zero. Each remaining nibble takes one or two steps.
++    assign small_result = (numerator >> 1) < denominator;
++    assign fits[0] = 1'b0;
++    for (genvar i = 1; i <= NIBBLES; i++) begin : initial_fit
++        assign fits[i] = (numerator >> (4*i)) < denominator;
 +    end
-+    else begin : align
-+        // Choose the shortest tail leaving a residual below D. The omitted
-+        // digits are zero. A magnitude of zero or one can skip STEP.
-+        logic [DIGITS:0] fits;
-+        assign small_result = (numerator >> 1) < denominator;
-+        assign fits[0] = 1'b0;
-+        for (genvar i = 1; i <= DIGITS; i++) begin : initial_fit
-+            assign fits[i] = (numerator >> (BITS*i)) < denominator;
-+        end
 +
-+        always_comb begin
-+            prefix = '0;
-+            tail = '0;
-+            count = '0;
-+            for (int i = 1; i <= DIGITS; i++) begin
-+                if (fits[i] && !fits[i-1]) begin
-+                    prefix |= numerator >> (BITS*i);
-+                    tail |= WIDTH'(numerator) << (WIDTH-BITS*i);
-+                    count |= 4'(i-1);
-+                end
++    always_comb begin
++        prefix = '0;
++        tail = '0;
++        count = '0;
++        for (int i = 1; i <= NIBBLES; i++) begin
++            if (fits[i] && !fits[i-1]) begin
++                prefix |= numerator >> (4*i);
++                tail |= numerator << (32-4*i);
++                count |= 4'((4*i)/BITS-1);
 +            end
 +        end
 +    end
 +
-+    // The partial dividend stays below RADIX times the divisor.
-+    // At the largest radix that product fits 35 bits. Bit 35 indicates
-+    // borrow. Adjacent borrows select exactly one digit and residual.
-+    logic [34:0] triple;
-+    logic [34:0] five;
-+    logic [34:0] seven;
-+    logic [35:0] partial;
-+    logic [35:0] difference[8];
++    // The partial dividend and every multiple fit PARTIAL_BITS
++    // since the old residual is below D. The extra subtraction bit
++    // indicates borrow. Adjacent borrows select one digit and residual.
++    logic [PARTIAL_BITS-1:0] multiple[1:RADIX-1];
++    logic [PARTIAL_BITS-1:0] partial;
++    logic [PARTIAL_BITS:0] difference[RADIX];
 +    logic [RADIX:0] borrow;
 +    word_t next_residual;
 +    logic [BITS-1:0] digit;
-+    assign partial = 36'({residual, quotient[WIDTH-1 -: BITS]});
-+    assign difference[0] = partial;
-+    assign difference[1] = partial - {4'b0, denominator};
-+    assign difference[2] = partial - {3'b0, denominator, 1'b0};
-+    assign difference[3] = partial - {1'b0, triple};
-+    assign difference[4] = partial - {2'b0, denominator, 2'b0};
-+    assign difference[5] = partial - {1'b0, five};
-+    assign difference[6] = partial - {triple, 1'b0};
-+    assign difference[7] = partial - {1'b0, seven};
++
++    assign partial = {residual, quotient[31 -: BITS]};
++    assign difference[0] = {1'b0, partial};
++    assign borrow[0] = 1'b0;
 +    assign borrow[RADIX] = 1'b1;
-+    for (genvar i = 0; i < RADIX; i++) begin : subtractions
-+        assign borrow[i] = difference[i][35];
++    for (genvar i = 1; i < RADIX; i++) begin : subtractions
++        assign difference[i] = {1'b0, partial} - {1'b0, multiple[i]};
++        assign borrow[i] = difference[i][PARTIAL_BITS];
 +    end
++
 +    always_comb begin
 +        digit = '0;
 +        next_residual = '0;
@@ -6253,12 +6317,14 @@ index 0000000..5a9439c
 +            prior_a <= raw_a;
 +            prior_b <= raw_b;
 +            prior_unsigned <= unsigned_op;
-+            triple <= {3'b0, denominator} + {2'b0, denominator, 1'b0};
-+            five <= {3'b0, denominator} + {1'b0, denominator, 2'b0};
-+            seven <= {denominator, 3'b0} - {3'b0, denominator};
++            // Form all thresholds during alignment to leave just one
++            // subtraction and the residual selector on the feedback path.
++            for (int i = 1; i < RADIX; i++) begin
++                multiple[i] <= PARTIAL_BITS'(i) * PARTIAL_BITS'(denominator);
++            end
 +            remaining <= count;
 +            if (small_result) begin
-+                quotient <= WIDTH'(numerator >= denominator);
++                quotient <= 32'(numerator >= denominator);
 +                residual <= numerator < denominator ? numerator : numerator - denominator;
 +            end
 +            else begin
@@ -6267,7 +6333,7 @@ index 0000000..5a9439c
 +            end
 +        end
 +        else if (state == STEP) begin
-+            quotient <= {quotient[WIDTH-BITS-1:0], digit};
++            quotient <= {quotient[31-BITS:0], digit};
 +            residual <= next_residual;
 +            remaining <= remaining - 1'b1;
 +        end
@@ -7203,10 +7269,10 @@ index 0000000..90421ed
 +`endif
 diff --git a/source/core_tiles/forge/rtl/forge_fpu.sv b/source/core_tiles/forge/rtl/forge_fpu.sv
 new file mode 100644
-index 0000000..c9f507b
+index 0000000..7bd590a
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge_fpu.sv
-@@ -0,0 +1,1127 @@
+@@ -0,0 +1,1166 @@
 +`include "riscv_pkg.vh"
 +`include "forge_fp_pkg.vh"
 +
@@ -7408,8 +7474,8 @@ index 0000000..c9f507b
 +    assign u_op = u_insn[31:27];
 +    assign u_kind = u_insn[14:12];
 +
-+    // Nine iterations let every older product enter the rounding
-+    // pipeline before the quotient can claim its input.
++    // A divide or root owns the pipeline through its handoff to
++    // rounding. Its operands and tag can then be replaced together.
 +    always_ff @(posedge clk or negedge n_rst) begin
 +        if (!n_rst) begin
 +            busy <= 1'b0;
@@ -7819,6 +7885,9 @@ index 0000000..c9f507b
 +    logic unpacked_launch;
 +    logic already_started;
 +    logic normalized_launch;
++    logic fraction_available;
++    logic hold_fraction;
++    logic product_waiting;
 +    assign unpacked_launch = u_valid && !u_fused && a.fraction[52] &&
 +        (u_op == FSQRT || (u_op == FDIV && b.fraction[52]));
 +    always_ff @(posedge clk) begin
@@ -7836,7 +7905,7 @@ index 0000000..c9f507b
 +        .single_precision(unpacked_launch ? u_single : norm.info.is_single),
 +        .a(unpacked_launch ? a.fraction : norm.a.fraction),
 +        .b(unpacked_launch ? b.fraction : norm.b.fraction),
-+        .done(fraction_done), .result(quotient), .sticky(residual)
++        .done(fraction_available), .result(quotient), .sticky(residual)
 +    );
 +
 +    always_ff @(posedge clk) begin
@@ -7915,8 +7984,8 @@ index 0000000..c9f507b
 +    logic [11:0] exponent_sum;
 +    logic [12:0] c_shift;
 +    logic [117:0] fused_total;
-+    logic [1:0] fused_range;
-+    logic [10:0] fused_base[2];
++    logic fused_range;
++    logic [10:0] fused_base;
 +    logic normal_inputs;
 +    logic [5:0] initial_shift;
 +    logic has_addend;
@@ -7952,10 +8021,8 @@ index 0000000..c9f507b
 +    // growth plus rounding. The product exponent Ea+Eb must stay in
 +    // [-1019,1010], corresponding to biased input sums [1027,3056].
 +    always_ff @(posedge clk) begin
-+        fused_range[0] <= normal_inputs && exponent_sum >= 1027 && exponent_sum <= 3056;
-+        fused_range[1] <= fused_range[0];
-+        fused_base[0] <= 11'(exponent_sum - 12'd1026); // bias of 1023 plus three places below bit 104
-+        fused_base[1] <= fused_base[0];
++        fused_range <= normal_inputs && exponent_sum >= 1027 && exponent_sum <= 3056;
++        fused_base <= 11'(exponent_sum - 12'd1026); // bias of 1023 plus three places below bit 104
 +    end
 +
 +    // Encode the leading bit within four nibbles in parallel. Its
@@ -7986,10 +8053,15 @@ index 0000000..c9f507b
 +    end
 +    assign group_index = highest(occupied);
 +    assign fused_index = {group_index, position[group_index]};
++    logic fast_fused_usable;
++    logic fast_fused_inexact;
++    fp_t fast_fused_data;
++    logic fast_fused_next;
++    logic fast_fused_response;
 +    logic issue_usable;
 +    logic issue_inexact;
 +    fp_t issue_data;
-+    assign issue_usable = SHORTCUTS && fused_range[1] && |occupied;
++    assign fast_fused_usable = SHORTCUTS && fused_range && |occupied;
 +
 +    // Bit 48 is the guard when the leading bit is at 101. For a
 +    // negative difference the complement is one unit below the
@@ -8007,14 +8079,18 @@ index 0000000..c9f507b
 +    assign guard = aligned_sum[0];
 +    assign last_bit = aligned_sum[1];
 +    assign tail = residue[fused_index];
-+    assign fused_exponent = fused_base[1] + 11'(fused_index);
++    assign fused_exponent = fused_base + 11'(fused_index);
 +    assign fused_up = complement ? guard || (last_bit && !tail) : guard && (last_bit || tail);
-+    assign fused_truncated = {norm.a.sign_bit ^ norm.b.sign_bit ^ complement, fused_exponent, aligned_sum[52:1]};
-+    // Keep the same result available one edge later if an older
-+    // operation owns the port at the first opportunity.
++    assign fused_truncated = {raw.a.sign_bit ^ raw.b.sign_bit ^ complement, fused_exponent, aligned_sum[52:1]};
++
++    // Hold copies for two later writeback opportunities. Only the
++    // oldest live operation can claim the port on any of these edges.
 +    always_ff @(posedge clk) begin
-+        issue_data <= fused_up ? fused_truncated + 64'd1 : fused_truncated;
-+        issue_inexact <= tail || (guard ^ complement);
++        fast_fused_data <= fused_up ? fused_truncated + 64'd1 : fused_truncated;
++        fast_fused_inexact <= tail || (guard ^ complement);
++        issue_data <= fast_fused_data;
++        issue_inexact <= fast_fused_inexact;
++        issue_usable <= fast_fused_usable;
 +        fused_data <= issue_data;
 +        fused_inexact <= issue_inexact;
 +        fused_usable <= issue_usable;
@@ -8147,6 +8223,19 @@ index 0000000..c9f507b
 +    fp_t rounded;
 +    logic [4:0] exceptions;
 +
++    // Keep issue stopped and leave the quotient in the recurrence
++    // unit until every older product has entered normalization.
++    assign product_waiting = |product_valid || a_valid || s_valid || t_valid;
++    assign fraction_done = (fraction_available || hold_fraction) && !product_waiting;
++    always_ff @(posedge clk or negedge n_rst) begin
++        if (!n_rst) begin
++            hold_fraction <= 1'b0;
++        end
++        else begin
++            hold_fraction <= (fraction_available || hold_fraction) && product_waiting;
++        end
++    end
++
 +    // Conversions outside the normal range can enter the rounding
 +    // pipeline once every older operation has reached it. Under
 +    // contention they keep their position in the product pipeline.
@@ -8231,9 +8320,12 @@ index 0000000..c9f507b
 +        (issue_next || norm.widen || (norm.narrow && norm.info.bypass) || (single_arithmetic[1] && (norm.info.bypass ||
 +        (single_usable_next && norm.info.rm == 0))));
 +    assign norm_empty_next = !norm_valid && !(|product_valid[2:0]) && suffix_empty_next;
-+    assign rapid_next = next_norm && norm_empty_next && (raw.widen || (raw.narrow && special.bypass) ||
++    assign fast_fused_next = next_norm && norm_empty_next && fast_fused_usable &&
++        !special.bypass && raw.info.rm == 0;
++    assign rapid_next = fast_fused_next || (next_norm && norm_empty_next &&
++        (raw.widen || (raw.narrow && special.bypass) ||
 +        ((single_arithmetic[0] || double_add) &&
-+        (special.bypass || (rapid_usable_next && raw.info.rm == 0))));
++        (special.bypass || (rapid_usable_next && raw.info.rm == 0)))));
 +    assign two_cycle_op = u_fused || u_op inside {FADD, FSUB, FMUL};
 +    assign direct_next = u_valid && !next_norm && norm_empty_next &&
 +        (non_arithmetic.bypass || (two_cycle_op && two_cycle_usable_next && u_rm == 0));
@@ -8260,6 +8352,7 @@ index 0000000..c9f507b
 +            double_response <= 1'b0;
 +            fused_response <= 1'b0;
 +            issue_response <= 1'b0;
++            fast_fused_response <= 1'b0;
 +            fraction_response <= 1'b0;
 +            short_response <= 1'b0;
 +            single_response <= 1'b0;
@@ -8273,7 +8366,8 @@ index 0000000..c9f507b
 +            fraction_response <= fraction_short;
 +            complete <= rounding_valid[3] || fraction_short || double_next || short_next || double_product ||
 +                single_next || rapid_next || direct_next;
-+            rapid_response <= rapid_next && !special.bypass;
++            rapid_response <= rapid_next && !special.bypass && !fast_fused_next;
++            fast_fused_response <= fast_fused_next;
 +            double_response <= double_next || (double_product && !fused_usable);
 +            fused_response <= double_product && fused_usable;
 +            issue_response <= issue_next;
@@ -8299,17 +8393,28 @@ index 0000000..c9f507b
 +            ({5{bypass_short}} & pipeline[1].info.flags) | ({5{bypass_full}} & rounding_info[3].flags);
 +    end
 +
-+    assign result = ({64{rounded_response}} & rounded) |
-+        ({64{fraction_response}} & fraction_data) |
-+        ({64{bypass_response}} & bypass_data) | ({64{direct_response}} & raw.info.data) |
-+        ({64{fused_response}} & fused_data) | ({64{issue_response}} & issue_data) |
-+        ({64{double_response}} & double_data) | ({64{short_response}} & short_data) |
-+        ({64{single_response}} & {32'hffffffff, single_data}) |
++    // A dependent multiply can consume result on the same edge.
++    // Keep groups of three one-hot sources so each bit takes one
++    // LUT6 per group and a final four-input OR.
++    (* keep = "true" *) fp_t long_result;
++    (* keep = "true" *) fp_t direct_result;
++    (* keep = "true" *) fp_t product_result;
++    (* keep = "true" *) fp_t fast_result;
++
++    assign long_result = ({64{rounded_response}} & rounded) |
++        ({64{fraction_response}} & fraction_data) | ({64{bypass_response}} & bypass_data);
++    assign direct_result = ({64{direct_response}} & raw.info.data) |
++        ({64{double_response}} & double_data) | ({64{short_response}} & short_data);
++    assign product_result = ({64{fast_fused_response}} & fast_fused_data) |
++        ({64{fused_response}} & fused_data) | ({64{issue_response}} & issue_data);
++    assign fast_result = ({64{single_response}} & {32'hffffffff, single_data}) |
 +        ({64{two_cycle_response}} & {32'hffffffff, two_cycle_data}) |
 +        ({64{rapid_response}} & rapid_data);
++    assign result = long_result | direct_result | product_result | fast_result;
 +    assign flags = ({5{rounded_response}} & exceptions) |
 +        ({5{bypass_response}} & bypass_flags) | ({5{direct_response}} & raw.info.flags) |
 +        {4'b0, (fraction_response && fraction_inexact) ||
++            (fast_fused_response && fast_fused_inexact) ||
 +            (fused_response && fused_inexact) || (issue_response && issue_inexact) ||
 +            (double_response && double_inexact) || (short_response && short_inexact) ||
 +            (single_response && single_inexact) || (rapid_response && rapid_inexact) ||
@@ -8326,7 +8431,7 @@ index 0000000..c9f507b
 +                assert (fraction_info.bypass || |quotient[55:54]);
 +            end
 +            assert ($onehot({!complete, fraction_response, rounded_response, bypass_response, direct_response,
-+                two_cycle_response, double_response, fused_response, issue_response, short_response,
++                two_cycle_response, double_response, fast_fused_response, fused_response, issue_response, short_response,
 +                single_response, rapid_response}));
 +            assert ($onehot0({rounding_valid[3], fraction_short, double_next, short_next, double_product,
 +                single_next, rapid_next, direct_next}));
@@ -8452,10 +8557,10 @@ index 0000000..577041f
 +endmodule
 diff --git a/source/core_tiles/forge/rtl/forge_predictor.sv b/source/core_tiles/forge/rtl/forge_predictor.sv
 new file mode 100644
-index 0000000..1ad8a4d
+index 0000000..30d7c6f
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge_predictor.sv
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,298 @@
 +`include "riscv_pkg.vh"
 +
 +// COMPACT uses 256 target slots and five taken sites in the path
@@ -8543,7 +8648,12 @@ index 0000000..1ad8a4d
 +    // A branch selects its own counter or the counter shared by matching
 +    // path hashes. Train both and move the selector on disagreements.
 +    history_t committed;
-+    history_t after_commit;
++    history_t prior_commits;
++    history_t predicted_history;
++    logic restore_history;
++    logic update_valid;
++    logic update_taken;
++    site_t update_site;
 +    history_t speculative;
 +    hash_t train_hash;
 +    hash_t lookup_hash;
@@ -8579,7 +8689,11 @@ index 0000000..1ad8a4d
 +
 +    word_t window_pc;
 +    assign window_pc = origin - {28'b0, position, 2'b0};
-+    assign after_commit = train ? follow(committed, origin[9:2], taken) : committed;
++    // Include the latest resolution in each lookup. A redirect selects
++    // this same history for the next fetch. Both choices depend only
++    // on registered state, so the path bits need no enable from M.
++    assign committed = update_valid ? follow(prior_commits, update_site, update_taken) : prior_commits;
++    assign speculative = restore_history ? committed : predicted_history;
 +    assign lookup_hash = hash(speculative, pc);
 +    assign path_lookup = path_counts[lookup_hash];
 +    assign path_train = path_counts[train_hash];
@@ -8587,28 +8701,27 @@ index 0000000..1ad8a4d
 +
 +    always_ff @(posedge clk or negedge n_rst) begin
 +        if (!n_rst) begin
-+            committed <= '0;
-+            speculative <= '0;
++            prior_commits <= '0;
++            predicted_history <= '0;
++            restore_history <= 1'b0;
 +        end
 +        else begin
-+            committed <= after_commit;
-+            if (redirect) begin
-+                speculative <= after_commit;
++            prior_commits <= committed;
++            restore_history <= redirect;
++            if (fetch && hit) begin
++                predicted_history <= follow(speculative, lookup.site, predict);
 +            end
-+            else if (fetch && hit) begin
-+                speculative <= follow(speculative, lookup.site, predict);
++            else begin
++                predicted_history <= speculative;
 +            end
 +        end
 +    end
 +
 +    // Keep the table write enables off the retirement path. The stack
 +    // sees the call immediately so short callees can use its return PC.
-+    logic update_valid;
 +    word_t update_pc;
 +    word_t update_target;
-+    logic update_taken;
 +    logic [1:0] update_slot;
-+    site_t update_site;
 +    logic update_jump;
 +    logic update_call;
 +    logic update_return;
@@ -8748,13 +8861,14 @@ index 0000000..1ad8a4d
 +endmodule
 diff --git a/source/core_tiles/forge/rtl/forge_product.sv b/source/core_tiles/forge/rtl/forge_product.sv
 new file mode 100644
-index 0000000..872d303
+index 0000000..9790133
 --- /dev/null
 +++ b/source/core_tiles/forge/rtl/forge_product.sv
-@@ -0,0 +1,77 @@
-+// Unsigned 53 x 53 significand product with three register stages on clk.
-+// The signed total output on the same edge adds or subtracts c << shift
-+// exactly. The caller pipelines validity alongside the partial products.
+@@ -0,0 +1,133 @@
++// Accept a 53 x 53 significand multiply on each rising clk edge.
++// The second edge delivers total = a*b +/- (c << shift), including
++// the sign. The third edge delivers the unsigned product alone.
++// The caller pipelines validity alongside the partial products.
 +// The 17-bit slices leave the signed DSP input's high bit clear.
 +module forge_product (
 +    input logic clk,
@@ -8768,6 +8882,7 @@ index 0000000..872d303
 +);
 +    logic [53:0] padded;
 +    logic [70:0] rows[3];
++    logic [34:0] partial[3][4];
 +    assign padded = {1'b0, a};
 +
 +    for (genvar i = 0; i < 3; i++) begin : row
@@ -8781,6 +8896,10 @@ index 0000000..872d303
 +        logic [70:0] overlap;
 +
 +        assign factor = padded[18*i +: 18];
++        assign partial[i][0] = p0;
++        assign partial[i][1] = p1;
++        assign partial[i][2] = p2;
++        assign partial[i][3] = {15'b0, p3};
 +        // Adjacent terms are 17 places apart. Interleave the low
 +        // 34 bits of each pair and add the two overlapping bits
 +        // at their original weights on the same edge.
@@ -8807,26 +8926,76 @@ index 0000000..872d303
 +    assign right = {rows[2][69:0], 36'b0};
 +    assign sum = left ^ middle ^ right;
 +    assign carry = (left & middle) | ((left | middle) & right);
-+    // C can reach bit 115 after the largest shift. Reserve one
-+    // more bit for a carry and one for the sign of a difference.
++
++    always_ff @(posedge clk) begin
++        product <= sum + (carry << 1);
++    end
++
++    // Along one diagonal the factors advance by 18 and 17 bits.
++    // The next term starts just beyond the 35 bits of its predecessor.
++    // Grouping by column minus row puts all twelve terms on six wires
++    // per bit position. Only the total output needs this reduction.
++    typedef logic [117:0] wide_t;
++    wide_t diagonal[6];
++    always_comb begin
++        for (int d = 0; d < 6; d++) begin
++            diagonal[d] = '0;
++        end
++        for (int i = 0; i < 3; i++) begin
++            for (int j = 0; j < 4; j++) begin
++                diagonal[2+j-i] |= wide_t'(partial[i][j]) << (18*i + 17*j);
++            end
++        end
++    end
++
++    // Each column has at most six bits. In each group of three,
++    // parity has weight one and majority has weight two. Combining
++    // both parities yields one more carry of weight two. Each final
++    // bit plane depends on only the six bits of its own column.
++    function automatic wide_t majority(input wide_t x, input wide_t y, input wide_t z);
++        return (x & y) | ((x | y) & z);
++    endfunction
++
++    wide_t parity_low;
++    wide_t parity_high;
++    wide_t pairs_low;
++    wide_t pairs_high;
++    wide_t paired_parity;
++    wide_t ones;
++    wide_t twos;
++    wide_t fours;
++    assign parity_low = diagonal[0] ^ diagonal[1] ^ diagonal[2];
++    assign parity_high = diagonal[3] ^ diagonal[4] ^ diagonal[5];
++    assign pairs_low = majority(diagonal[0], diagonal[1], diagonal[2]);
++    assign pairs_high = majority(diagonal[3], diagonal[4], diagonal[5]);
++    assign paired_parity = parity_low & parity_high;
++    assign ones = parity_low ^ parity_high;
++    assign twos = pairs_low ^ pairs_high ^ paired_parity;
++    assign fours = majority(pairs_low, pairs_high, paired_parity);
++
++    wide_t middle_bits;
++    wide_t upper_bits;
++    wide_t reduced;
++    wide_t transferred;
++    assign middle_bits = twos << 1;
++    assign upper_bits = fours << 2;
++    assign reduced = ones ^ middle_bits ^ upper_bits;
++    assign transferred = majority(ones, middle_bits, upper_bits);
++
++    // The largest shift puts bit 52 of C at 115. The two remaining
++    // bits cover a carry and the sign of a difference. Feed the
++    // two's-complement increment into bit zero below the carries.
 +    logic [52:0] addend;
 +    logic [5:0] amount;
 +    logic negate;
-+    logic [117:0] aligned;
-+    logic subtracting;
++    wide_t aligned;
++    assign aligned = (wide_t'(addend) << amount) ^ {118{negate}};
++
 +    always_ff @(posedge clk) begin
 +        addend <= c;
 +        amount <= shift;
 +        negate <= subtract;
-+        aligned <= (118'(addend) << amount) ^ {118{negate}};
-+        subtracting <= negate;
-+    end
-+
-+    // The carry vector starts in column one. Column zero supplies
-+    // the increment in the two's complement of C on subtraction.
-+    always_ff @(posedge clk) begin
-+        product <= sum + (carry << 1);
-+        total <= 118'(sum) + 118'({carry, subtracting}) + aligned;
++        total <= reduced + {transferred[116:0], negate} + aligned;
 +    end
 +endmodule
 diff --git a/source/core_tiles/forge/rtl/forge_round.sv b/source/core_tiles/forge/rtl/forge_round.sv
@@ -9335,17 +9504,19 @@ index 0000000..44ed8db
 +endmodule
 diff --git a/source/core_tiles/forge/tb/forge_csr_tb.sv b/source/core_tiles/forge/tb/forge_csr_tb.sv
 new file mode 100644
-index 0000000..0de19fa
+index 0000000..2572ed4
 --- /dev/null
 +++ b/source/core_tiles/forge/tb/forge_csr_tb.sv
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,179 @@
 +`timescale 1ns/1ps
 +`include "riscv_pkg.vh"
 +`include "trap_causes_pkg.vh"
++`include "core_uarch_pkg.vh"
 +
 +// Drive CSR transactions, commit counts and interrupt levels directly.
 +// Check split counter rollover, interrupt priority, locally enabled wake,
-+// trap and MRET status changes, FP gating and sticky flags.
++// trap and MRET status changes, FP gating, sticky flags and read legality
++// across the 12-bit CSR address space.
 +// Run: make sim configs/forge.toml BENCH=forge_csr_tb
 +module forge_csr_tb;
 +    import riscv_pkg::*;
@@ -9377,6 +9548,8 @@ index 0000000..0de19fa
 +    logic irq;
 +    word_t irq_cause;
 +    logic masked;
++    core_uarch_pkg::csr_read_t reads;
++    assign reads = core_uarch_pkg::decode_csr(instruction[31:20]);
 +    forge_csr #(.HART_ID(3)) dut (.*);
 +    always #5 clk = !clk;
 +
@@ -9479,23 +9652,51 @@ index 0000000..0de19fa
 +        @(negedge clk);
 +        accrued = 0;
 +        check_csr(FCSR, 32'h51);
++        check_csr(12'h001, 1 | 16); // fflags NX and NV
++        check_csr(12'h002, 2); // frm RDN
 +        assert (fp_enabled && frm == 2);
 +        write_csr(FCSR, 0);
 +        check_csr(FCSR, 0);
++        // With FS enabled every implemented address can be read.
++        // A write to a read-only alias still traps, even with rs1 zero.
++        for (int i = 0; i < 4096; i++) begin
++            csridx_t idx;
++            logic implemented;
++            idx = csridx_t'(i);
++            implemented = idx inside {
++                12'h001, 12'h002, 12'h003, // fflags, frm, fcsr
++                CSR_MSTATUS, CSR_MISA, CSR_MIE, CSR_MTVEC, CSR_MSTATUSH,
++                CSR_MSCRATCH, CSR_MEPC, CSR_MCAUSE, CSR_MTVAL, CSR_MIP,
++                CSR_MCYCLE, CSR_MCYCLEH, CSR_MINSTRET, CSR_MINSTRETH,
++                CSR_MHARTID, CSR_MWBERR,
++                12'h306, 12'h30a, 12'h31a, 12'h320, // counter and environment controls
++                12'hc00, 12'hc80, 12'hc02, 12'hc82, // cycle and instret aliases
++                12'hf11, 12'hf12, 12'hf13, 12'hf15 // machine IDs and mconfigptr
++            };
++            instruction = {idx, 5'd0, 3'd2, 5'd1, SYSTEM}; // csrrs x1,idx,zero
++            #1;
++            assert (illegal == !implemented && $onehot0(reads))
++            else begin
++                $fatal(1, "CSR %h implemented=%b illegal=%b reads=%h", idx, implemented, illegal, reads);
++            end
++            instruction = {idx, 5'd0, 3'd1, 5'd1, SYSTEM}; // csrrw x1,idx,zero
++            #1;
++            assert (illegal == (!implemented || &idx[11:10]));
++        end
 +        $display("PASS forge_csr");
 +        $finish;
 +    end
 +endmodule
 diff --git a/source/core_tiles/forge/tb/forge_divider_tb.sv b/source/core_tiles/forge/tb/forge_divider_tb.sv
 new file mode 100644
-index 0000000..58806b2
+index 0000000..a2e5bd2
 --- /dev/null
 +++ b/source/core_tiles/forge/tb/forge_divider_tb.sv
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,173 @@
 +`timescale 1ns/1ps
 +`include "riscv_pkg.vh"
 +
-+// Exercise radix eight (trial 0) and radix four (trial 1). Prepare a divide
++// Exercise radix sixteen (trial 0) and radix four (trial 1). Prepare a divide
 +// on the preceding response and compare all four RV32M operations with
 +// integer arithmetic. Check reuse after a canceled request,
 +// division by zero and signed overflow. Reset abandons a partial quotient.
@@ -9582,7 +9783,7 @@ index 0000000..58806b2
 +                $fatal(1, "missed bypass kind=%0d %h/%h", operation, a, b);
 +            end
 +        end
-+        for (int step = 0; !done && step < (compact ? 17 : 12); step++) begin
++        for (int step = 0; !done && step < (compact ? 17 : 9); step++) begin
 +            @(negedge clk);
 +        end
 +        assert (done && result === answer)
@@ -9633,6 +9834,16 @@ index 0000000..58806b2
 +        check(3, '1, 32'h80000000, 1);
 +        check(0, 7, 21, 1);
 +        check(0, 21, 11, 1);
++
++        // Cover both signs of A - 3D, including a triple above 2^32.
++        check(1, '1, 32'h7fffffff, 1);
++        check(3, '1, 32'h7fffffff, 1);
++        check(0, 62, 21, 1);
++        check(2, 62, 21, 1);
++        check(0, 63, 21, 1);
++        check(2, 63, 21, 1);
++        check(1, '1, 32'h40000000, 1);
++        check(3, '1, 32'h40000000, 1);
 +        check(1, '1, 3, 1);
 +
 +        for (int pair = 0; pair < 8192; pair++) begin
@@ -10164,10 +10375,10 @@ index 0000000..e0a7989
 +endmodule
 diff --git a/source/core_tiles/forge/tb/forge_fpu_tb.sv b/source/core_tiles/forge/tb/forge_fpu_tb.sv
 new file mode 100644
-index 0000000..2e536cb
+index 0000000..f714521
 --- /dev/null
 +++ b/source/core_tiles/forge/tb/forge_fpu_tb.sv
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,242 @@
 +`timescale 1ns/1ps
 +`include "riscv_pkg.vh"
 +
@@ -10304,17 +10515,19 @@ index 0000000..2e536cb
 +            // complement represents an exact carry into the fraction.
 +            send(32'h1a208147, D_ONE, D_ONE, D_TWO,
 +                64'hbff0000000000000, 0); // fmsub.d f2,f1,f2,f3,rne
-+            repeat (3) @(negedge clk);
++            repeat (2) @(negedge clk);
 +            if (mode == 1) begin
 +                assert (complete);
 +            end
++            @(negedge clk);
 +            // FMUL.D ignores the third input and its exponent.
 +            send(32'h12208153, D_TWO, D_TWO, 64'hfff0000000000000,
 +                64'h4010000000000000, 0); // fmul.d f2,f1,f2,rne
-+            repeat (3) @(negedge clk);
++            repeat (2) @(negedge clk);
 +            if (mode == 1) begin
 +                assert (complete);
 +            end
++            @(negedge clk);
 +            // Pairs of half ulps on either side of an odd low bit.
 +            send(32'h1a208147, D_ONE+1, 64'h3fe0000000000000, D_TWO,
 +                64'hbff8000000000000, NX); // fmsub.d f2,f1,f2,f3,rne
@@ -10363,8 +10576,8 @@ index 0000000..2e536cb
 +                64'h3ff6a09e667f3bcd, NX); // fsqrt.d f12,f1,rne
 +            repeat (21) @(negedge clk);
 +            assert (complete);
-+            // A directed sum occupies the rounding pipeline when
-+            // the following single quotient finishes its recurrence.
++            // The preceding directed sum must enter normalization
++            // before the quotient uses the same port.
 +            send(32'h0220b153, D_ONE, D_ONE, 0, D_TWO, 0); // fadd.d f2,f1,f2,rup
 +            send(32'h182085d3, S_ONE, 64'hffffffff40400000, 0,
 +                64'hffffffff3eaaaaab, NX); // fdiv.s f11,f1,f2,rne, 1/3
@@ -10684,10 +10897,10 @@ index 0000000..4bfab8b
 +endmodule
 diff --git a/source/core_tiles/forge/tb/forge_product_tb.sv b/source/core_tiles/forge/tb/forge_product_tb.sv
 new file mode 100644
-index 0000000..11b640d
+index 0000000..6fdbabc
 --- /dev/null
 +++ b/source/core_tiles/forge/tb/forge_product_tb.sv
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,63 @@
 +`timescale 1ns/1ps
 +
 +// Feed one pair per clock. Check the pipelined product with a full-width
@@ -10734,11 +10947,13 @@ index 0000000..11b640d
 +            aligned = 118'(c) << shift;
 +            expected_total[i%4] = 118'(expected[i%4]) + (subtract ? -aligned : aligned);
 +            @(negedge clk);
-+            if (i >= 2) begin
-+                assert (total === expected_total[(i-2)%4])
++            if (i >= 1) begin
++                assert (total === expected_total[(i-1)%4])
 +                else begin
-+                    $fatal(1, "sum %0d expected %h, got %h", i-2, expected_total[(i-2)%4], total);
++                    $fatal(1, "sum %0d expected %h, got %h", i-1, expected_total[(i-1)%4], total);
 +                end
++            end
++            if (i >= 2) begin
 +                assert (product === expected[(i-2)%4])
 +                else begin
 +                    $fatal(1, "pair %0d expected %h, got %h", i-2, expected[(i-2)%4], product);
@@ -13166,10 +13381,10 @@ index 0000000..ce34db5
 +endmodule
 diff --git a/source/memory_fabrics/broadcast/rtl/fp_arbiter.sv b/source/memory_fabrics/broadcast/rtl/fp_arbiter.sv
 new file mode 100644
-index 0000000..75e7148
+index 0000000..ec809a8
 --- /dev/null
 +++ b/source/memory_fabrics/broadcast/rtl/fp_arbiter.sv
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,186 @@
 +`include "fp_channel_pkg.vh"
 +
 +// CLIENTS synchronous tiles share one F/D pipeline. Client zero connects
@@ -13223,12 +13438,16 @@ index 0000000..75e7148
 +    assign dispatch = pipeline.ready && (!grant[0] || requests[0].valid);
 +    assign push = dispatch && packet.fp_write;
 +
++    // Select registered requests separately so the direct client's
++    // result bypass crosses only the final choice before the multiplier.
++    (* keep = "true" *) operands_t queued_inputs;
 +    always_comb begin
-+        packet = '0;
-+        for (int h = 0; h < CLIENTS; h++) begin
-+            packet |= candidates[h] & {$bits(operands_t){grant[h]}};
++        queued_inputs = '0;
++        for (int h = 1; h < CLIENTS; h++) begin
++            queued_inputs |= candidates[h] & {$bits(operands_t){grant[h]}};
 +        end
 +    end
++    assign packet = queued_inputs | (candidates[0] & {$bits(operands_t){grant[0]}});
 +
 +    mask_t early;
 +    mask_t complete;
@@ -13331,10 +13550,9 @@ index 0000000..75e7148
 +`ifndef SYNTHESIS
 +    logic integer_pending;
 +    always_ff @(posedge clk or negedge n_rst) begin
-+        if (!n_rst) begin
-+            integer_pending <= 1'b0;
-+        end
-+        else begin
++        // The first clock edge can coincide with reset assertion.
++        // Check the grant only after observing reset deasserted.
++        if (n_rst) begin
 +            assert ($onehot(grant));
 +            assert (|waiting ? |(grant & waiting) : grant[0]);
 +            assert (!waiting[0] || requests[0].valid);
@@ -13346,6 +13564,9 @@ index 0000000..75e7148
 +            assert (!pipeline.early || integer_pending);
 +            assert (!dispatch || packet.fp_write || !integer_pending || pipeline.early);
 +            integer_pending <= (integer_pending && !pipeline.early) || (dispatch && !packet.fp_write);
++        end
++        else begin
++            integer_pending <= 1'b0;
 +        end
 +    end
 +`endif
@@ -14022,7 +14243,7 @@ index b2fe6ac..90fb01b 100644
          output valid, operation, address, byte_enable, write_data,
          input complete, error, read_data
 diff --git a/source/soc/memory/rtl/ram.sv b/source/soc/memory/rtl/ram.sv
-index bdb56b2..05bbec4 100644
+index bdb56b2..21fcd16 100644
 --- a/source/soc/memory/rtl/ram.sv
 +++ b/source/soc/memory/rtl/ram.sv
 @@ -18,10 +18,11 @@
@@ -14046,7 +14267,7 @@ index bdb56b2..05bbec4 100644
  
      if (LAT < 1 || LAT > 16) begin : invalid_latency
          $error("RAM LAT must be in 1..16");
-@@ -118,18 +120,64 @@ module ram (
+@@ -118,18 +120,66 @@ module ram (
  
      assign debug_address_valid = 32'(dbg_addr) < WORD_DEPTH;
      assign debug_write_selected = dbg_write && reset_active && debug_address_valid && write_lanes == '0;
@@ -14067,8 +14288,10 @@ index bdb56b2..05bbec4 100644
 +    assign addresses[1:0] = {BEAT_ADDR_W'(dbg_addr >> 1), BEAT_ADDR_W'(ramif.address >> 3)};
 +    assign {debug_beat, q} = replies[1:0];
 +    for (genvar port = 0; port < PARALLEL_READS; port++) begin : parallel_reads
-+        assign enables[port+2] = ramif.port_enable[port];
++        // A speculative probe can reach an uninstalled row when
++        // the capacity is not a power of two. Only enable valid reads.
 +        assign addresses[port+2] = ramif.port_offset[port][3 +: BEAT_ADDR_W];
++        assign enables[port+2] = ramif.port_enable[port] && 32'(addresses[port+2]) < BEAT_DEPTH;
 +        assign ramif.port_data[port] = replies[port+2];
 +    end
 +
@@ -14120,7 +14343,7 @@ index bdb56b2..05bbec4 100644
          .WRITE_LANES(BEAT_BYTES),
          .INIT_FILE(MEM_INIT_FILE),
          .INIT_WIDTH(32)
-@@ -138,11 +186,84 @@ module ram (
+@@ -138,11 +188,84 @@ module ram (
          .write_enable(storage_write_lanes),
          .write_address(storage_write_address),
          .write_data(storage_write_payload),
@@ -14208,7 +14431,7 @@ index bdb56b2..05bbec4 100644
      always_ff @(posedge clk) begin
          debug_beat_valid <= debug_address_valid;
          debug_high_selected <= dbg_addr[0];
-@@ -157,18 +278,12 @@ module ram (
+@@ -157,18 +280,12 @@ module ram (
  
  `ifndef SYNTHESIS
  
